@@ -1648,6 +1648,34 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderReportsFatalBuildFailureAndStillThrowsOriginalException()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock UnknownProperty="value" /></Window>""";
+        var sink = new TestRuntimeDiagnosticSink();
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(diagnosticSink: sink).BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.RuntimeBuildFailed, diagnostic.Code);
+        Assert.Equal(WclDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Same(exception, diagnostic.Exception);
+        Assert.Equal(nameof(WclAvaloniaBuilder.BuildRuntimeWindow), diagnostic.Operation);
+        Assert.NotNull(diagnostic.SourceLocation);
+    }
+
+    [Fact]
+    public void ThrowingBuildDiagnosticSinkDoesNotReplaceOriginalBuildException()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock UnknownProperty="value" /></Window>""";
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(diagnosticSink: new ThrowingBuildDiagnosticSink())
+                .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("UnknownProperty", exception.Message);
+    }
+
+    [Fact]
     public void RuntimeBuilderForwardsBindingDiagnosticsToHostSink()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Count, Mode=TwoWay}" /></Window>""";
@@ -1690,6 +1718,11 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new ReadOnlyTwoWayBindingModel()));
         Assert.Contains("public writable property", exception.Message);
+    }
+
+    private sealed class ThrowingBuildDiagnosticSink : IWclRuntimeDiagnosticSink
+    {
+        public void Report(WclRuntimeDiagnostic diagnostic) => throw new InvalidOperationException("sink failed");
     }
 
     private sealed class TestRuntimeDiagnosticSink : IWclRuntimeDiagnosticSink

@@ -132,6 +132,32 @@ public sealed class WclAvaloniaBuilder
         WclTheme applicationTheme = WclTheme.Light)
     {
         ArgumentNullException.ThrowIfNull(document);
+        try
+        {
+            return BuildRuntimeWindowCore(document, dataContext, applicationTheme);
+        }
+        catch (Exception exception)
+        {
+            var sourceLocation = exception is WclException wclException && wclException.Location.Line > 0
+                ? wclException.Location.ToString()
+                : null;
+            WclRuntimeDiagnostics.ReportSafely(diagnosticSink, new WclRuntimeDiagnostic(
+                WclRuntimeDiagnosticCodes.RuntimeBuildFailed,
+                WclDiagnosticSeverity.Error,
+                exception.Message,
+                Exception: exception,
+                Operation: nameof(BuildRuntimeWindow),
+                SourceLocation: sourceLocation));
+            throw;
+        }
+    }
+
+    private Window BuildRuntimeWindowCore(
+        WclDocument document,
+        object? dataContext,
+        WclTheme applicationTheme)
+    {
+        ArgumentNullException.ThrowIfNull(document);
         WclBuildTreeValidator.Validate(document.Root);
         if (!Enum.IsDefined(applicationTheme))
             throw new ArgumentOutOfRangeException(nameof(applicationTheme));
