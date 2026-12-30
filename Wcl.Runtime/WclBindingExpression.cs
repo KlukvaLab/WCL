@@ -366,28 +366,31 @@ public sealed class WclBindingExpression : IDisposable
 
     private void RefreshPath(int changedSegment = 0)
     {
+        int refreshGeneration;
         lock (_dispatchGate)
         {
             if (_disposed) return;
-            // An owner-thread refresh supersedes any queued worker notification.
-            _dispatchGeneration++;
+            // An owner-thread refresh supersedes any queued worker notification and
+            // any older refresh currently executing user-controlled getters/accessors.
+            refreshGeneration = ++_dispatchGeneration;
             _refreshPending = false;
             _pendingRefreshSegment = int.MaxValue;
         }
         ClearSubscriptionsFrom(changedSegment);
+        if (!IsRefreshCurrent(refreshGeneration)) return;
         object? value;
         try
         {
             object? current = changedSegment == 0 ? _sourceResolver() : GetValueAt(changedSegment - 1);
-            if (_disposed) return;
-            if (current is null) { ApplyFallbackIfActive(); return; }
+            if (!IsRefreshCurrent(refreshGeneration)) return;
+            if (current is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
             for (var index = changedSegment; index < _segments.Length; index++)
             {
-                if (_disposed) return;
-                if (current is null) { ApplyFallbackIfActive(); return; }
+                if (!IsRefreshCurrent(refreshGeneration)) return;
+                if (current is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
                 var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
-                if (_disposed) return;
-                if (property is null) { ApplyFallbackIfActive(); return; }
+                if (!IsRefreshCurrent(refreshGeneration)) return;
+                if (property is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
 
                 // Check the requested member before attaching to the current object.
                 // Custom event accessors are executable application code too; a denied
@@ -400,7 +403,7 @@ public sealed class WclBindingExpression : IDisposable
                         args => OnSourcePropertyChanged(segmentIndex, args));
                     _subscriptions[index] = subscription;
                     subscription.Attach();
-                    if (_disposed) return;
+                    if (!IsRefreshCurrent(refreshGeneration)) return;
                 }
                 else if (current is FrameworkElement frameworkElement)
                 {
@@ -410,31 +413,33 @@ public sealed class WclBindingExpression : IDisposable
                     var subscription = SourceSubscription.ForFramework(frameworkElement, handler, dataContextHandler);
                     _subscriptions[index] = subscription;
                     subscription.Attach();
-                    if (_disposed) return;
+                    if (!IsRefreshCurrent(refreshGeneration)) return;
                 }
                 if (_twoWay && index == _segments.Length - 1 && property.SetMethod is not { IsPublic: true })
                     throw new InvalidOperationException($"TwoWay binding path '{Path}' must end in a public writable property.");
                 current = property.GetValue(current);
-                if (_disposed) return;
+                if (!IsRefreshCurrent(refreshGeneration)) return;
             }
             value = current is null && _hasTargetNullValue ? _targetNullValue : current;
         }
         catch (InvalidOperationException exception) when (exception.Message.StartsWith("TwoWay binding path", StringComparison.Ordinal))
         {
-            ClearSubscriptionsFrom(changedSegment);
+            if (IsRefreshCurrent(refreshGeneration)) ClearSubscriptionsFrom(changedSegment);
             throw;
         }
         catch (Exception exception)
         {
+            if (!IsRefreshCurrent(refreshGeneration)) return;
             ClearSubscriptionsFrom(changedSegment);
+            if (!IsRefreshCurrent(refreshGeneration)) return;
             ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingSourceReadFailed,
                 WclDiagnosticSeverity.Warning,
                 $"Binding '{Path}' could not read its source; the configured fallback value was applied.",
                 "SourceRefresh", _segments[Math.Min(changedSegment, _segments.Length - 1)], exception);
-            ApplyFallbackIfActive();
+            ApplyFallbackIfCurrent(refreshGeneration);
             return;
         }
-        if (_disposed) return;
+        if (!IsRefreshCurrent(refreshGeneration)) return;
         // Applying to the target is application-controlled and deliberately remains
         // observable to the caller; only source reflection failures are contained.
         _apply(value);
@@ -476,9 +481,14 @@ public sealed class WclBindingExpression : IDisposable
 
     private void ApplyFallback() => _apply(_hasFallbackValue ? _fallbackValue : null);
 
-    private void ApplyFallbackIfActive()
+    private bool IsRefreshCurrent(int generation)
     {
-        if (!_disposed) ApplyFallback();
+        lock (_dispatchGate) return !_disposed && generation == _dispatchGeneration;
+    }
+
+    private void ApplyFallbackIfCurrent(int generation)
+    {
+        if (IsRefreshCurrent(generation)) _apply(_hasFallbackValue ? _fallbackValue : null);
     }
 
     private object? GetValueAt(int segmentIndex)
@@ -498,10 +508,18 @@ public sealed class WclBindingExpression : IDisposable
 
     private void ClearSubscriptionsFrom(int index)
     {
+        // Detach the complete old set from the slots before invoking any custom event
+        // remove accessor. A remove accessor can reenter RefreshPath and install a new
+        // subscription set; the outer cleanup must never consume those new entries.
+        var detached = new List<SourceSubscription?>();
         for (var i = index; i < _subscriptions.Count; i++)
         {
-            var subscription = _subscriptions[i];
+            detached.Add(_subscriptions[i]);
             _subscriptions[i] = null;
+        }
+
+        foreach (var subscription in detached)
+        {
             try
             {
                 subscription?.Dispose();

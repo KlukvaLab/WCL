@@ -299,6 +299,53 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void ReentrantDataContextChangeDuringRemovePreservesNewPathSubscriptions()
+    {
+        var oldNested = new ObservableValue("old");
+        var target = new WclTextBlock { DataContext = new ReentrantRemovalPath(oldNested) };
+        var finalNested = new ObservableValue("final");
+        var finalSource = new ObservablePath(finalNested);
+        var appliedValues = new List<string?>();
+        using var binding = WclBindingExpression.Bind(target, "Nested.Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        });
+        var intermediateSource = new ObservablePath(new ObservableValue("intermediate"));
+        ((ReentrantRemovalPath)target.DataContext!).OnRemove = () => target.DataContext = finalSource;
+
+        target.DataContext = intermediateSource;
+
+        Assert.Equal("final", target.Text);
+        Assert.Equal(1, finalNested.ActiveSubscriptions);
+        finalNested.Value = "updated";
+        Assert.Equal("updated", target.Text);
+        Assert.Equal(0, oldNested.ActiveSubscriptions);
+    }
+
+    [Fact]
+    public void ReentrantDataContextChangeDuringGetterPreventsStaleOuterApply()
+    {
+        var source = new ReentrantDataContextGetterModel("stale");
+        var target = new WclTextBlock { DataContext = source };
+        var appliedValues = new List<string?>();
+        using var binding = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        });
+        source.OnRead = () => target.DataContext = new ObservableValue("current");
+
+        source.NotifyValueChanged();
+
+        Assert.Equal("current", target.Text);
+        Assert.Equal(new[] { "stale", "current" }, appliedValues);
+        Assert.Equal(0, source.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void DisposeDuringCustomEventAddDetachesHandlerAfterAddCompletes()
     {
         var initial = new ObservableValue("initial");
@@ -863,6 +910,48 @@ public sealed class WclBindingLifecycleTests
                 if (OnRead is null) return "initial";
                 OnRead();
                 return "updated";
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => _propertyChanged -= value;
+        }
+        public void NotifyValueChanged() =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class ReentrantRemovalPath(ObservableValue nested) : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public Action? OnRemove { get; set; }
+        public ObservableValue Nested { get; } = nested;
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove
+            {
+                _propertyChanged -= value;
+                var callback = OnRemove;
+                OnRemove = null;
+                callback?.Invoke();
+            }
+        }
+    }
+
+    private sealed class ReentrantDataContextGetterModel(string value) : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public Action? OnRead { get; set; }
+        public int ActiveSubscriptions => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public string Value
+        {
+            get
+            {
+                var callback = OnRead;
+                OnRead = null;
+                callback?.Invoke();
+                return value;
             }
         }
         public event PropertyChangedEventHandler? PropertyChanged
