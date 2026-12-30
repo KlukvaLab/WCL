@@ -29,6 +29,15 @@
 - `WclResourceDictionary` is a separate synchronized data container: entry operations and lookup are protected, merged/theme graph edits are serialized, and `Changed` is raised outside internal locks. DynamicResource expressions that consume those notifications remain bound to their FrameworkElement owner thread.
 - `VisualChildren`, `PresentedContent`, VisualState setters/states/groups, resource dictionary collections, and layout-result properties expose guarded or stable read-only snapshots, not mutable backing lists.
 
+## Measure/Arrange validity and invalidation
+
+- `Measure` and `Arrange` are owner-thread operations and cannot re-enter either layout phase on the same element. Cross-phase re-entry (calling Arrange from MeasureOverride or Measure from ArrangeOverride) is rejected as well.
+- Every Measure invalidates the element's previous Arrange result. Each pass captures the invalidation generation at its start and marks its result valid only when that generation is unchanged at completion.
+- An invalidation raised during `MeasureOverride` or `ArrangeOverride` is retained. The outer pass cannot overwrite it by setting the corresponding validity flag to `true` after the callback returns.
+- `Arrange` performs a Measure first when necessary. If that Measure itself becomes invalid, Arrange stops before changing `LayoutSlot` or calling `ArrangeOverride`; it waits for a later valid Measure.
+- If a child invalidates its parent during a parent layout pass, the parent pass may finish its current computation, but the parent's validity remains false. A child that did not itself invalidate can remain valid for its own current slot.
+- Exceptions leave the active phase invalid and always release the per-element layout-pass guard, so the caller may retry after correcting the cause.
+
 ## Initial visual-state model
 
 - `WclVisualStateGroup` owns uniquely named states and tracks one optional current state.

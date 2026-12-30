@@ -34,6 +34,10 @@ public partial class FrameworkElement
     private WclRect _arrangedRect;
     private bool _isMeasureValid;
     private bool _isArrangeValid;
+    private bool _isMeasuring;
+    private bool _isArranging;
+    private long _measureInvalidationVersion;
+    private long _arrangeInvalidationVersion;
 
     /// <summary>Gets the most recently calculated desired size.</summary>
     public WclSize DesiredSize
@@ -73,6 +77,8 @@ public partial class FrameworkElement
     internal void MarkMeasureInvalid()
     {
         VerifyAccess();
+        _measureInvalidationVersion++;
+        _arrangeInvalidationVersion++;
         IsMeasureValid = false;
         IsArrangeValid = false;
     }
@@ -80,6 +86,7 @@ public partial class FrameworkElement
     internal void MarkArrangeInvalid()
     {
         VerifyAccess();
+        _arrangeInvalidationVersion++;
         IsArrangeValid = false;
     }
 
@@ -88,28 +95,42 @@ public partial class FrameworkElement
     {
         VerifyAccess();
         ValidateConstraint(availableSize);
-        if (Visibility == WclVisibility.Collapsed)
+        if (_isMeasuring || _isArranging)
+            throw new InvalidOperationException("Layout cannot be re-entered for the same element.");
+
+        _isMeasuring = true;
+        IsMeasureValid = false;
+        MarkArrangeInvalid();
+        var invalidationVersion = _measureInvalidationVersion;
+        try
         {
-            DesiredSize = WclSize.Zero;
-            IsMeasureValid = true;
-            IsArrangeValid = false;
-            return;
+            if (Visibility == WclVisibility.Collapsed)
+            {
+                DesiredSize = WclSize.Zero;
+                IsMeasureValid = _measureInvalidationVersion == invalidationVersion;
+                return;
+            }
+
+            var margin = Margin;
+            var availableWidth = SubtractFinite(availableSize.Width, margin.Left + margin.Right);
+            var availableHeight = SubtractFinite(availableSize.Height, margin.Top + margin.Bottom);
+            var widthConstraint = double.IsNaN(Width) ? availableWidth : Math.Min(Width, availableWidth);
+            var heightConstraint = double.IsNaN(Height) ? availableHeight : Math.Min(Height, availableHeight);
+            var desired = MeasureOverride(new WclSize(widthConstraint, heightConstraint));
+            if (!IsValidDesiredSize(desired))
+                throw new InvalidOperationException("MeasureOverride returned an invalid desired size.");
+
+            var desiredWidth = Math.Min(Math.Max(desired.Width, double.IsNaN(Width) ? 0 : Width), widthConstraint) + margin.Left + margin.Right;
+            var desiredHeight = Math.Min(Math.Max(desired.Height, double.IsNaN(Height) ? 0 : Height), heightConstraint) + margin.Top + margin.Bottom;
+            DesiredSize = new WclSize(desiredWidth, desiredHeight);
+            // An invalidation raised from inside MeasureOverride belongs to a later
+            // layout pass. Do not let the outer pass overwrite that invalid state.
+            IsMeasureValid = _measureInvalidationVersion == invalidationVersion;
         }
-
-        var margin = Margin;
-        var availableWidth = SubtractFinite(availableSize.Width, margin.Left + margin.Right);
-        var availableHeight = SubtractFinite(availableSize.Height, margin.Top + margin.Bottom);
-        var widthConstraint = double.IsNaN(Width) ? availableWidth : Math.Min(Width, availableWidth);
-        var heightConstraint = double.IsNaN(Height) ? availableHeight : Math.Min(Height, availableHeight);
-        var desired = MeasureOverride(new WclSize(widthConstraint, heightConstraint));
-        if (!IsValidDesiredSize(desired))
-            throw new InvalidOperationException("MeasureOverride returned an invalid desired size.");
-
-        var desiredWidth = Math.Min(Math.Max(desired.Width, double.IsNaN(Width) ? 0 : Width), widthConstraint) + margin.Left + margin.Right;
-        var desiredHeight = Math.Min(Math.Max(desired.Height, double.IsNaN(Height) ? 0 : Height), heightConstraint) + margin.Top + margin.Bottom;
-        DesiredSize = new WclSize(desiredWidth, desiredHeight);
-        IsMeasureValid = true;
-        IsArrangeValid = false;
+        finally
+        {
+            _isMeasuring = false;
+        }
     }
 
     /// <summary>Arranges this element inside the supplied layout slot.</summary>
@@ -120,31 +141,55 @@ public partial class FrameworkElement
             !double.IsFinite(finalRect.Width) || !double.IsFinite(finalRect.Height) ||
             finalRect.Width < 0 || finalRect.Height < 0)
             throw new ArgumentOutOfRangeException(nameof(finalRect), "Layout slot coordinates and dimensions must be finite; dimensions cannot be negative.");
+        if (_isArranging || _isMeasuring)
+            throw new InvalidOperationException("Layout cannot be re-entered for the same element.");
 
         if (!IsMeasureValid)
-            Measure(new WclSize(finalRect.Width, finalRect.Height));
-
-        LayoutSlot = finalRect;
-        if (Visibility == WclVisibility.Collapsed)
         {
-            ArrangedRect = new WclRect(finalRect.X, finalRect.Y, 0, 0);
-            ArrangeOverride(WclSize.Zero);
-            IsArrangeValid = true;
-            return;
+            Measure(new WclSize(finalRect.Width, finalRect.Height));
+            // Measure can be invalidated from inside MeasureOverride. Do not arrange
+            // from a desired size that the Runtime has already marked as stale.
+            if (!IsMeasureValid) return;
         }
 
-        var margin = Margin;
-        var availableWidth = Math.Max(0, finalRect.Width - margin.Left - margin.Right);
-        var availableHeight = Math.Max(0, finalRect.Height - margin.Top - margin.Bottom);
-        var desiredWidth = Math.Max(0, DesiredSize.Width - margin.Left - margin.Right);
-        var desiredHeight = Math.Max(0, DesiredSize.Height - margin.Top - margin.Bottom);
-        var width = ResolveAlignedSize(availableWidth, desiredWidth, Width, HorizontalAlignment == WclHorizontalAlignment.Stretch);
-        var height = ResolveAlignedSize(availableHeight, desiredHeight, Height, VerticalAlignment == WclVerticalAlignment.Stretch);
-        var x = finalRect.X + margin.Left + AlignmentOffset(availableWidth - width, HorizontalAlignment);
-        var y = finalRect.Y + margin.Top + AlignmentOffset(availableHeight - height, VerticalAlignment);
-        ArrangedRect = new WclRect(x, y, width, height);
-        ArrangeOverride(new WclSize(width, height));
-        IsArrangeValid = true;
+        _isArranging = true;
+        IsArrangeValid = false;
+        try
+        {
+            var measureVersion = _measureInvalidationVersion;
+            var arrangeVersion = _arrangeInvalidationVersion;
+            LayoutSlot = finalRect;
+            if (Visibility == WclVisibility.Collapsed)
+            {
+                ArrangedRect = new WclRect(finalRect.X, finalRect.Y, 0, 0);
+                ArrangeOverride(WclSize.Zero);
+                IsArrangeValid = IsMeasureValid &&
+                    _measureInvalidationVersion == measureVersion &&
+                    _arrangeInvalidationVersion == arrangeVersion;
+                return;
+            }
+
+            var margin = Margin;
+            var availableWidth = Math.Max(0, finalRect.Width - margin.Left - margin.Right);
+            var availableHeight = Math.Max(0, finalRect.Height - margin.Top - margin.Bottom);
+            var desiredWidth = Math.Max(0, DesiredSize.Width - margin.Left - margin.Right);
+            var desiredHeight = Math.Max(0, DesiredSize.Height - margin.Top - margin.Bottom);
+            var width = ResolveAlignedSize(availableWidth, desiredWidth, Width, HorizontalAlignment == WclHorizontalAlignment.Stretch);
+            var height = ResolveAlignedSize(availableHeight, desiredHeight, Height, VerticalAlignment == WclVerticalAlignment.Stretch);
+            var x = finalRect.X + margin.Left + AlignmentOffset(availableWidth - width, HorizontalAlignment);
+            var y = finalRect.Y + margin.Top + AlignmentOffset(availableHeight - height, VerticalAlignment);
+            ArrangedRect = new WclRect(x, y, width, height);
+            ArrangeOverride(new WclSize(width, height));
+            // Invalidation raised by an ArrangeOverride (or by a child while it is
+            // being arranged) must survive this pass and schedule another one.
+            IsArrangeValid = IsMeasureValid &&
+                _measureInvalidationVersion == measureVersion &&
+                _arrangeInvalidationVersion == arrangeVersion;
+        }
+        finally
+        {
+            _isArranging = false;
+        }
     }
 
     /// <summary>Calculates the desired size for the supplied constraint.</summary>

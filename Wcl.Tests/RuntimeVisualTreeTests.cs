@@ -399,6 +399,132 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void MeasureInvalidationRaisedInsideMeasureOverrideSurvivesThePass()
+    {
+        var element = new CallbackLayoutElement();
+        element.DuringMeasure = element.InvalidateMeasure;
+
+        element.Measure(new WclSize(100, 50));
+
+        Assert.False(element.IsMeasureValid);
+        Assert.False(element.IsArrangeValid);
+        Assert.Equal(new WclSize(20, 10), element.DesiredSize);
+
+        element.Measure(new WclSize(100, 50));
+        Assert.True(element.IsMeasureValid);
+        Assert.False(element.IsArrangeValid);
+    }
+
+    [Fact]
+    public void ArrangeInvalidationRaisedInsideArrangeOverrideSurvivesThePass()
+    {
+        var element = new CallbackLayoutElement();
+        element.Measure(new WclSize(100, 50));
+        element.DuringArrange = element.InvalidateArrange;
+
+        element.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.True(element.IsMeasureValid);
+        Assert.False(element.IsArrangeValid);
+
+        element.Arrange(new WclRect(0, 0, 100, 50));
+        Assert.True(element.IsArrangeValid);
+    }
+
+    [Fact]
+    public void ArrangeWaitsForAValidMeasureAndDoesNotUseAnInvalidatedDesiredSize()
+    {
+        var element = new CallbackLayoutElement();
+        element.DuringMeasure = element.InvalidateMeasure;
+
+        element.Arrange(new WclRect(10, 20, 100, 50));
+
+        Assert.False(element.IsMeasureValid);
+        Assert.False(element.IsArrangeValid);
+        Assert.Equal(0, element.ArrangeCount);
+        Assert.Equal(default, element.LayoutSlot);
+
+        element.Arrange(new WclRect(10, 20, 100, 50));
+        Assert.True(element.IsMeasureValid);
+        Assert.True(element.IsArrangeValid);
+        Assert.Equal(1, element.ArrangeCount);
+        Assert.Equal(new WclRect(10, 20, 100, 50), element.LayoutSlot);
+    }
+
+    [Fact]
+    public void ChildInvalidationDuringMeasureLeavesParentMeasureInvalid()
+    {
+        var parent = new WclStackPanel();
+        var child = new CallbackLayoutElement();
+        parent.AddChild(child);
+        child.DuringMeasure = parent.InvalidateMeasure;
+
+        parent.Measure(new WclSize(100, 50));
+
+        Assert.False(parent.IsMeasureValid);
+        Assert.False(parent.IsArrangeValid);
+        Assert.True(child.IsMeasureValid);
+
+        parent.Measure(new WclSize(100, 50));
+        Assert.True(parent.IsMeasureValid);
+    }
+
+    [Fact]
+    public void ChildInvalidationDuringArrangeLeavesParentMeasureAndArrangeInvalid()
+    {
+        var parent = new WclStackPanel();
+        var child = new CallbackLayoutElement();
+        parent.AddChild(child);
+        parent.Measure(new WclSize(100, 50));
+        Assert.True(parent.IsMeasureValid);
+
+        child.DuringArrange = parent.InvalidateMeasure;
+        parent.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.False(parent.IsMeasureValid);
+        Assert.False(parent.IsArrangeValid);
+        Assert.True(child.IsArrangeValid);
+    }
+
+    [Fact]
+    public void ReentrantMeasureAndArrangeAreRejectedAndLeaveTheElementRetryable()
+    {
+        var element = new CallbackLayoutElement();
+        element.DuringMeasure = () => element.Measure(new WclSize(100, 50));
+
+        Assert.Throws<InvalidOperationException>(() => element.Measure(new WclSize(100, 50)));
+        Assert.False(element.IsMeasureValid);
+
+        element.DuringMeasure = null;
+        element.Measure(new WclSize(100, 50));
+        Assert.True(element.IsMeasureValid);
+
+        element.DuringMeasure = () => element.Arrange(new WclRect(0, 0, 100, 50));
+        Assert.Throws<InvalidOperationException>(() => element.Measure(new WclSize(100, 50)));
+        Assert.False(element.IsMeasureValid);
+
+        element.DuringMeasure = null;
+        element.Measure(new WclSize(100, 50));
+        Assert.True(element.IsMeasureValid);
+
+        element.DuringArrange = () => element.Arrange(new WclRect(0, 0, 100, 50));
+        Assert.Throws<InvalidOperationException>(() => element.Arrange(new WclRect(0, 0, 100, 50)));
+        Assert.False(element.IsArrangeValid);
+
+        element.DuringArrange = null;
+        element.Arrange(new WclRect(0, 0, 100, 50));
+        Assert.True(element.IsArrangeValid);
+
+        element.DuringArrange = () => element.Measure(new WclSize(100, 50));
+        Assert.Throws<InvalidOperationException>(() => element.Arrange(new WclRect(0, 0, 100, 50)));
+        Assert.False(element.IsArrangeValid);
+
+        element.DuringArrange = null;
+        element.Arrange(new WclRect(0, 0, 100, 50));
+        Assert.True(element.IsArrangeValid);
+    }
+
+    [Fact]
     public void FrameworkElementConsumesMarginAndAppliesAlignment()
     {
         var element = new FixedElement(20, 10)
@@ -443,6 +569,29 @@ public sealed class RuntimeVisualTreeTests
         public WclSize LastArrangeSize { get; private set; }
         protected override WclSize MeasureOverride(WclSize availableSize) => new(width, height);
         protected override void ArrangeOverride(WclSize finalSize) => LastArrangeSize = finalSize;
+    }
+
+    private sealed class CallbackLayoutElement : FrameworkElement
+    {
+        public Action? DuringMeasure { get; set; }
+        public Action? DuringArrange { get; set; }
+        public int ArrangeCount { get; private set; }
+
+        protected override WclSize MeasureOverride(WclSize availableSize)
+        {
+            var callback = DuringMeasure;
+            DuringMeasure = null;
+            callback?.Invoke();
+            return new WclSize(20, 10);
+        }
+
+        protected override void ArrangeOverride(WclSize finalSize)
+        {
+            ArrangeCount++;
+            var callback = DuringArrange;
+            DuringArrange = null;
+            callback?.Invoke();
+        }
     }
 
     private sealed class MeasuringElement : FrameworkElement

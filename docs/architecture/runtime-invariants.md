@@ -109,6 +109,28 @@ rather than inferred from the presence of a corresponding native Avalonia object
   non-invertible matrix; any future Runtime-owned hit-test implementation must
   define this case explicitly rather than assume an inverse exists.
 
+### Measure/Arrange invalidation and reentrancy
+
+- Each element tracks independent Measure and Arrange invalidation generations.
+  A Measure pass marks the previous Arrange result stale and captures the current
+  Measure generation. Its `IsMeasureValid` result becomes true only if no new
+  Measure invalidation was raised while `MeasureOverride` ran.
+- Arrange uses both generations. `IsArrangeValid` becomes true only if the
+  element remained Measure-valid and neither generation changed during the
+  arrange pass. A child invalidating its parent during arrangement therefore
+  leaves the parent invalid for a later pass.
+- If Arrange has to invoke Measure and that Measure is invalidated before it
+  completes, Arrange stops before changing `LayoutSlot` or invoking
+  `ArrangeOverride`; stale `DesiredSize` is not used to publish geometry.
+- Same-element layout reentrancy is rejected across both phases, including
+  Measure-from-MeasureOverride, Arrange-from-MeasureOverride,
+  Arrange-from-ArrangeOverride, and Measure-from-ArrangeOverride. Per-pass flags
+  are restored in `finally`, so failed passes can be retried.
+- An invalidation generation is distinct from the `Is*Valid` flag: callbacks may
+  raise another invalidation while the current pass is already marked invalid.
+  The monotonically advancing generation prevents the outer pass from erasing
+  that newer request when it returns.
+
 ### Layout, rendering, and input are separate contracts
 
 - `RenderTransform` is applied after layout and does not change measure, arrange,
