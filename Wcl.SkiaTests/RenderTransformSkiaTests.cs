@@ -516,6 +516,105 @@ public sealed class RenderTransformSkiaTests
     }
 
     [Fact]
+    public void PointerMovedReportsCoordinatesInEachTransformedVisualSpace()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="120" Height="80">
+                <Grid>
+                    <Border Width="80" Height="50"
+                            HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Border.RenderTransform>
+                            <TranslateTransform X="30" Y="10" />
+                        </Border.RenderTransform>
+                        <Grid>
+                            <Button Width="20" Height="20"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    Background="#FFFF0000">
+                                <Button.RenderTransform>
+                                    <TranslateTransform X="20" Y="10" />
+                                </Button.RenderTransform>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            Point? buttonPosition = null;
+            Point? presenterPosition = null;
+            button.PointerMoved += (_, args) =>
+            {
+                buttonPosition = args.GetPosition(button);
+                presenterPosition = args.GetPosition(presenter);
+            };
+
+            window.MouseMove(new Point(55, 25));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(new Point(5, 5), buttonPosition);
+            Assert.Equal(new Point(55, 25), presenterPosition);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void NearSingularScaleProducesFiniteTransformedCoordinates()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="100" Height="80">
+                <Grid>
+                    <Button Width="40" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            RenderTransformOrigin="0,0">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform ScaleX="0.01" ScaleY="1" />
+                                <TranslateTransform X="30" Y="0" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            var transformedCenter = button.TranslatePoint(new Point(20, 10), window);
+            Assert.NotNull(transformedCenter);
+            Assert.True(double.IsFinite(transformedCenter!.Value.X), $"Transformed X was {transformedCenter.Value.X}.");
+            Assert.True(double.IsFinite(transformedCenter.Value.Y), $"Transformed Y was {transformedCenter.Value.Y}.");
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
     public void NestedClipToBoundsRegionsBothRestrictTransformedPointerInput()
     {
         const string xaml = """
