@@ -54,7 +54,9 @@ If stronger support is needed later, add an explicit synchronization callback / 
 5. [x] Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
 6. [x] Route live binding source notifications through the Runtime dispatcher; add worker-thread, coalescing, and stale-callback regression tests.
 7. [x] Route dynamic-resource dictionary/theme notifications through the Runtime dispatcher; add a worker-thread regression test.
-8. [x] Gate all Avalonia proxy state-to-native synchronization through a shared UI-thread scheduler; verify a worker-thread Runtime property change is applied after the UI queue drains.
+8. [x] Gate all Avalonia proxy state-to-native synchronization through a shared UI-thread scheduler; verify worker-originated Runtime notifications are applied after the UI queue drains.
+
+The end-to-end binding regression `WorkerPropertyNotificationUpdatesBoundNativeControlOnAvaloniaUiThread` exercises the complete path: a model raises `PropertyChanged` from a worker, the native TextBlock remains unchanged before the UI dispatcher is pumped, and the bound value is then applied on the Avalonia owner thread. Separate Runtime tests continue to verify that direct `RenderTransform` / `RenderTransformOrigin` mutation from a worker is rejected before Runtime state, notifications, or native state can change.
 
 ## Non-goals
 
@@ -192,28 +194,34 @@ It must not interpret the inline dispatcher as a worker-to-owner thread bridge.
 
 ### Enforcement decision
 
-No implicit dispatcher was added to `DependencyObject` or `UIElement`. These base
-objects do not currently know their host, owner thread, or dispatcher, and making
-`SetValue`/`RaiseEvent` silently asynchronous would break their synchronous API
-semantics and ordering. Capturing a thread ID at construction would also be
-insufficient: Runtime objects can be constructed before attachment, and the
-correct owner is established by the host. A future explicit owner/dispatcher
-attachment contract may add optional fail-fast access checks, but that is a
-separate API design and should not be approximated with ad-hoc locks.
+No implicit dispatcher was added to `DependencyObject` or `UIElement`. Their
+synchronous mutation and event APIs remain synchronous and fail fast when called
+from a foreign thread. `DependencyObject` captures its construction thread and
+exposes `CheckAccess()` / `VerifyAccess()`; the Runtime ownership audit extended
+those checks across the initial visual tree, dependency properties, layout,
+routed-event registrations, namescopes, template/visual-state state, binding
+lifecycle and item snapshots. The Avalonia builder rejects materialization away
+from `Dispatcher.UIThread`, so the construction thread is the intended UI owner.
 
-Audit conclusion: existing dispatcher paths cover the asynchronous notification
-sources they were designed for. Direct Runtime object mutation and event delivery
-remain caller-serialized owner-thread operations; no general thread-safety claim
-is made.
+This is enforcement of thread affinity, not a transfer mechanism and not general
+thread safety. An attached object graph cannot be moved to another UI thread;
+worker results must arrive through a dispatcher-aware notification path or be
+explicitly posted by the host before Runtime state is mutated.
+
+Audit conclusion: the known asynchronous notification sources use the injected
+dispatcher, and direct Runtime mutation/event delivery remains owner-thread-only.
+The remaining audit is limited to foreign model event accessors, native callback
+entry points, and host teardown boundaries.
 
 ## Runtime ownership lifecycle: current Avalonia host
 
 An Avalonia-backed Runtime tree is created together with native Avalonia controls.
-The host must therefore call `BuildRuntimeWindow` on the Avalonia UI thread; the
-resulting Runtime object graph is treated as owned by that thread from creation.
-This is a usage contract, not currently a Runtime-wide runtime check. The
-`IWclDispatcher` used for selected notifications does not establish or enforce
-ownership for every object in the graph.
+`BuildRuntimeWindow` requires `Dispatcher.UIThread`; each Runtime `DependencyObject`
+then captures the thread on which it is constructed. Owner checks are enforced at
+the audited mutation/read boundaries rather than inferred from the later
+`AttachedToVisualTree` event. `IWclDispatcher` is used only for the specific
+external-notification paths described above; it is not the owner registry for the
+whole object graph.
 
 Ownership does not depend on the later `AttachedToVisualTree` event. A root may
 be built before its Window is shown, and a Window may be hidden or detached and
@@ -222,8 +230,8 @@ reparenting a Runtime child also does not transfer ownership: the whole object
 graph remains UI-thread-affine. There is no supported transfer of an existing
 Runtime tree to another dispatcher or UI thread.
 
-A general fail-fast ownership mechanism remains deferred. It would need to cover
-root and descendant adoption, detach/reparent semantics, templates, and
-binding/resource lifetimes together. A dispatcher field on each `DependencyObject`
-would not by itself define those transitions, and silently dispatching synchronous
-mutation APIs would change their semantics.
+The current fail-fast checks cover the initial Runtime object graph and its major
+mutable subsystems, but the audit is not declared complete. Continue checking custom
+model event accessors, callbacks entering from native controls, and shutdown/cleanup
+ordering. Do not silently dispatch synchronous mutation APIs: that would change
+their semantics, ordering and exception behavior.

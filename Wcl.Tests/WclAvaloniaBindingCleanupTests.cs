@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Wcl.Avalonia;
 using Wcl.Parser;
 using Xunit;
@@ -32,6 +33,53 @@ public sealed class WclAvaloniaBindingCleanupTests
         Assert.Equal(0, source.ActiveSubscriptions);
         source.Value = "after close";
         Assert.Equal("live update", text.Text);
+    }
+
+    [Fact]
+    public void WorkerPropertyNotificationUpdatesBoundNativeControlOnAvaloniaUiThread()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBlock Text="{Binding Value}" />
+            </Window>
+            """;
+        var source = new ObservableModel("before worker update");
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
+        var text = Assert.IsType<TextBlock>(window.Content);
+        var ownerThreadId = Environment.CurrentManagedThreadId;
+        Exception? workerError = null;
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("before worker update", text.Text);
+            Assert.Equal(1, source.ActiveSubscriptions);
+
+            var worker = new Thread(() =>
+            {
+                try { source.Value = "after worker update"; }
+                catch (Exception exception) { workerError = exception; }
+            });
+            worker.Start();
+            Assert.True(worker.Join(TimeSpan.FromSeconds(5)), "The model notification worker did not finish.");
+
+            Assert.Null(workerError);
+            Assert.Equal("before worker update", text.Text);
+
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("after worker update", text.Text);
+            Assert.Equal(ownerThreadId, Environment.CurrentManagedThreadId);
+            Assert.Equal(1, source.ActiveSubscriptions);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.Equal(0, source.ActiveSubscriptions);
     }
 
     private sealed class ObservableModel(string value) : INotifyPropertyChanged
