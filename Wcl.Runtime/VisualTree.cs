@@ -399,7 +399,7 @@ public partial class FrameworkElement : UIElement
     /// <summary>Identifies the normalized origin used by RenderTransform.</summary>
     public static readonly DependencyProperty<WclPoint> RenderTransformOriginProperty =
         DependencyProperty<WclPoint>.Register<FrameworkElement>(nameof(RenderTransformOrigin),
-            new PropertyMetadata<WclPoint>(new WclPoint(0.5, 0.5), propertyChanged: OnPresentationPropertyChanged));
+            new PropertyMetadata<WclPoint>(new WclPoint(0.5, 0.5), WclTransformValidation.IsFinite, OnPresentationPropertyChanged));
 
     /// <summary>Identifies the optional render transform applied after layout.</summary>
     public static readonly DependencyProperty<WclTransform?> RenderTransformProperty =

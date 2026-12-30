@@ -255,3 +255,13 @@ Added backend-neutral `FrameworkElement.RenderTransform` and immutable Runtime v
 ### Transform composition and origin (2026-12-30)
 
 Extended `RenderTransform` with nested `TransformGroup` support (up to 32 levels) and `RenderTransformOrigin` as a normalized pair of finite literal coordinates, defaulting to `0.5,0.5`. Transform child order is preserved and mapped to Avalonia's native `TransformGroup`; the origin maps to Avalonia's relative origin. Added a regression test for group composition and origin. `dotnet test Wcl.Tests/Wcl.Tests.csproj --no-restore -m:1` passes 469/469. Bindings, resources, style setters, animation and pixel-level/hit-test verification remain open.
+
+
+## Runtime invariants and transformed input parity
+
+- [x] Define explicit Runtime invariants for ownership, validity, invalidation, and failure.
+- [x] Make transform descriptions immutable snapshots and reject non-finite values.
+- [ ] Add Skia integration coverage for transformed pixels and transform composition order.
+- [ ] Verify pointer targeting after translation, scale, and rotation.
+- [ ] Verify transformed hit testing together with `ClipToBounds` and `IsHitTestVisible`.
+- [ ] Decide and document behavior for non-invertible transforms (for example, zero scale) in any WCL-owned hit-test path.

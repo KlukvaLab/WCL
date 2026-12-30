@@ -67,6 +67,41 @@ public sealed class RuntimeControlTests
     }
 
     [Fact]
+    public void TransformGroupTakesAnImmutableSnapshotOfItsChildren()
+    {
+        var children = new List<WclTransform>
+        {
+            new WclTranslateTransform(4, 8),
+            new WclRotateTransform(90)
+        };
+        var group = new WclTransformGroup(children);
+        children.Clear();
+
+        Assert.Equal(2, group.Children.Count);
+        Assert.IsType<WclTranslateTransform>(group.Children[0]);
+        Assert.IsType<WclRotateTransform>(group.Children[1]);
+        Assert.Throws<NotSupportedException>(() => ((IList<WclTransform>)group.Children).Add(new WclScaleTransform(2, 2)));
+    }
+
+    [Fact]
+    public void TransformDescriptionsRejectNonFiniteValues()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WclTranslateTransform(double.NaN, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WclScaleTransform(1, double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WclRotateTransform(double.NegativeInfinity));
+
+        var element = new WclButton();
+        Assert.Throws<ArgumentException>(() => element.RenderTransformOrigin = new WclPoint(double.NaN, 0.5));
+        Assert.Equal(new WclPoint(0.5, 0.5), element.RenderTransformOrigin);
+    }
+
+    [Fact]
+    public void TransformGroupRejectsEmptyChildren()
+    {
+        Assert.Throws<ArgumentException>(() => new WclTransformGroup(Array.Empty<WclTransform>()));
+    }
+
+    [Fact]
     public void ButtonClickBubblesToAnyUiElementAncestor()
     {
         var root = new WclStackPanel();

@@ -1421,8 +1421,8 @@ public sealed class WclAvaloniaBuilder
 
         static WclTransform ParseTransform(WclElement transform, int depth)
         {
-            if (depth > 32)
-                throw new WclException("TransformGroup nesting exceeds the maximum depth of 32.", transform.Source);
+            if (depth > WclTransformGroup.MaximumDepth)
+                throw new WclException($"TransformGroup nesting exceeds the maximum depth of {WclTransformGroup.MaximumDepth}.", transform.Source);
             if (transform.Events.Count != 0 || transform.PropertyElements.Count != 0)
                 throw new WclException("Transform declarations cannot contain events or property elements.", transform.Source);
 

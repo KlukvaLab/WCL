@@ -1,8 +1,10 @@
 # Runtime render transforms
 
 WCL Runtime exposes an optional `FrameworkElement.RenderTransform` value. It is
-render-only: it does not change `Measure`, `Arrange`, layout slots, or hit-test
-geometry maintained by the Runtime.
+render-only: it does not change `Measure`, `Arrange`, or layout slots. WCL does
+not currently maintain an independent hit-test geometry engine; native pointer
+hit testing is delegated to Avalonia, and transformed input parity still needs
+integration verification.
 
 The initial supported XAML property-element forms are:
 
@@ -29,9 +31,11 @@ Avalonia adapter maps them to Avalonia media transforms when synchronizing a
 native control. The property is registered as a Runtime dependency property
 and changes raise the regular presentation-state notification.
 
-The current automated coverage verifies XAML materialization and the native
-Avalonia transform values. Pixel-level rendering and hit-testing parity still
-need separate Skia/headless visual verification.
+The current automated coverage verifies XAML materialization and native
+Avalonia transform values. Pixel-level rendering and transformed pointer
+targeting still need separate Skia/headless integration verification. Runtime
+transform values are immutable and validated at construction; see
+[Runtime invariants](runtime-invariants.md).
 
 
 ## Composition and origin
