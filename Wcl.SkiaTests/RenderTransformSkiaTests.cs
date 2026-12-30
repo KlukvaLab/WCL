@@ -581,7 +581,7 @@ public sealed class RenderTransformSkiaTests
                 <Grid>
                     <Button Width="40" Height="20"
                             HorizontalAlignment="Left" VerticalAlignment="Top"
-                            RenderTransformOrigin="0,0">
+                            RenderTransformOrigin="0,0" Background="#FFFF0000">
                         <Button.RenderTransform>
                             <TransformGroup>
                                 <ScaleTransform ScaleX="0.01" ScaleY="1" />
@@ -606,6 +606,59 @@ public sealed class RenderTransformSkiaTests
             Assert.NotNull(transformedCenter);
             Assert.True(double.IsFinite(transformedCenter!.Value.X), $"Transformed X was {transformedCenter.Value.X}.");
             Assert.True(double.IsFinite(transformedCenter.Value.Y), $"Transformed Y was {transformedCenter.Value.Y}.");
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.05)]
+    [InlineData(0.01)]
+    public void NarrowTransformedButtonCanReceivePointerInput(double scaleX)
+    {
+        var xaml = $"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="100" Height="80">
+                <Grid>
+                    <Button Width="40" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            RenderTransformOrigin="0,0" Background="#FFFF0000">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform ScaleX="{scaleX.ToString(System.Globalization.CultureInfo.InvariantCulture)}" ScaleY="1" />
+                                <TranslateTransform X="30" Y="0" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+            var transformedCenter = button.TranslatePoint(new Point(20, 10), window);
+            Assert.NotNull(transformedCenter);
+            Click(window, transformedCenter!.Value);
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            using var pixels = Render(presenter, 100, 80);
+            var expectedPixelX = (int)Math.Floor(30 + (20 * scaleX));
+            Assert.True(IsRed(pixels.GetPixel(expectedPixelX, 10)),
+                $"Expected transformed pixel at ({expectedPixelX},10) for ScaleX={scaleX}; red={DescribeColorBounds(pixels, IsRed)}.");
+            Assert.True(clicks > 0,
+                $"No click at transformed center {transformedCenter.Value} for ScaleX={scaleX}; bounds={button.Bounds}; transform={button.RenderTransform}.");
         }
         finally
         {
