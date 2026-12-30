@@ -3022,6 +3022,41 @@ public sealed class AvaloniaBuilderTests
 
 
     [Fact]
+    public void RuntimeBuilderMaterializesBooleanDynamicResourceForIsHitTestVisible()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Boolean x:Key="HitTestVisible">False</x:Boolean>
+                </Window.Resources>
+                <Grid>
+                    <Button Content="Target" IsHitTestVisible="{DynamicResource HitTestVisible}" />
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeGrid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(Assert.Single(runtimeGrid.VisualChildren));
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
+
+        Assert.False(runtimeButton.IsHitTestVisible);
+        Assert.False(nativeButton.IsHitTestVisible);
+        Assert.True(runtimeGrid.Resources.TryGetValue("HitTestVisible", out var initialResource));
+        Assert.False(Assert.IsType<bool>(initialResource));
+
+        runtimeGrid.Resources.Set("HitTestVisible", true);
+        Assert.True(runtimeButton.IsHitTestVisible);
+        Assert.True(nativeButton.IsHitTestVisible);
+
+        runtimeGrid.Resources.Set("HitTestVisible", false);
+        Assert.False(runtimeButton.IsHitTestVisible);
+        Assert.False(nativeButton.IsHitTestVisible);
+    }
+
+    [Fact]
     public void RuntimeBuilderUsesApplicationThemeAndRefreshesDynamicResourcesWhenThemeChanges()
     {
         const string xaml = """

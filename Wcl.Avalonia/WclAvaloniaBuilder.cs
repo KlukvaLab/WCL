@@ -2749,7 +2749,7 @@ public sealed class WclAvaloniaBuilder
                     "HorizontalAlignment" => ParseStyleEnum<WclHorizontalAlignment>(setter.Value),
                     "VerticalAlignment" => ParseStyleEnum<WclVerticalAlignment>(setter.Value),
                     "Visibility" => ParseStyleEnum<WclVisibility>(setter.Value),
-                    "IsEnabled" => bool.Parse(setter.Value),
+                    "IsEnabled" or "IsHitTestVisible" => bool.Parse(setter.Value),
                     "IsChecked" or "IsThreeState" => bool.Parse(setter.Value),
                     "SelectedIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
                     "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" => ParseStyleEnum<WclScrollBarVisibility>(setter.Value),
@@ -2866,6 +2866,8 @@ public sealed class WclAvaloniaBuilder
                     target.SetValueFromStyle(FrameworkElement.VisibilityProperty, setter, visibility); break;
                 case "IsEnabled" when setter.Value is bool enabled:
                     target.SetValueFromStyle(FrameworkElement.IsEnabledProperty, setter, enabled); break;
+                case "IsHitTestVisible" when setter.Value is bool hitTestVisible:
+                    target.SetValueFromStyle(FrameworkElement.IsHitTestVisibleProperty, setter, hitTestVisible); break;
                 case "Opacity" when setter.Value is double opacity:
                     target.SetValueFromStyle(FrameworkElement.OpacityProperty, setter, opacity); break;
                 case "Focusable" when setter.Value is bool focusable:
@@ -2969,6 +2971,24 @@ public sealed class WclAvaloniaBuilder
                     value = new WclSolidColorBrush(color.Value.Trim());
                     break;
                 }
+                case "Boolean":
+                {
+                    if (!string.Equals(resource.NamespaceUri, "http://schemas.microsoft.com/winfx/2006/xaml", StringComparison.Ordinal))
+                        throw new WclException("Boolean resources must use the XAML language namespace (x:Boolean).", resource.Source);
+                    if (resource.Children.Count != 0 || resource.PropertyElements.Count != 0)
+                        throw new WclException("Boolean resources cannot contain child or property elements.", resource.Source);
+                    if (resource.Properties.Any(property => property.Name != "Value"))
+                        throw new WclException("Boolean resources support only inline Boolean text.", resource.Source);
+                    var boolean = resource.FindProperty("Value");
+                    if (boolean is null || string.IsNullOrWhiteSpace(boolean.Value))
+                        throw new WclException("Boolean resources require a non-empty Boolean value.", resource.Source);
+                    if (boolean.StaticResourceReference is not null)
+                        throw new WclException("A Boolean resource cannot itself use StaticResource in this subset.", boolean.Source);
+                    if (!bool.TryParse(boolean.Value.Trim(), out var parsed))
+                        throw new WclException($"Invalid Boolean resource value '{boolean.Value}'.", boolean.Source);
+                    value = parsed;
+                    break;
+                }
                 case "Double":
                 {
                     if (!string.Equals(resource.NamespaceUri, "http://schemas.microsoft.com/winfx/2006/xaml", StringComparison.Ordinal))
@@ -3023,7 +3043,7 @@ public sealed class WclAvaloniaBuilder
                 }
                 default:
                     throw new WclException(
-                        $"Resource type '{resource.TypeName}' is not supported. The current allow-list contains SolidColorBrush, Thickness and x:Double.",
+                        $"Resource type '{resource.TypeName}' is not supported. The current allow-list contains SolidColorBrush, Thickness, x:Boolean and x:Double.",
                         resource.Source);
             }
 
@@ -3088,12 +3108,15 @@ public sealed class WclAvaloniaBuilder
             case "Opacity":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Opacity = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "IsHitTestVisible":
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(key, value => runtimeElement.IsHitTestVisible = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "ClipToBounds":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(key, value => runtimeElement.ClipToBounds = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, Margin, Width, Height and Opacity, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Padding, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }

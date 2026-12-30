@@ -138,6 +138,42 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void IsHitTestVisibleStyleSetterRespectsLocalValuePrecedenceAndSynchronizesNativeControl()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style x:Key="NonHitTestableButton" TargetType="Button">
+                        <Setter Property="IsHitTestVisible" Value="False" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <Button Style="{StaticResource NonHitTestableButton}" IsHitTestVisible="True" />
+                    <Button Style="{StaticResource NonHitTestableButton}" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeRoot = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot);
+        var runtimeLocal = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(runtimeRoot.VisualChildren[0]);
+        var runtimeStyled = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(runtimeRoot.VisualChildren[1]);
+        var nativeLocal = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeStyled = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
+
+        Assert.True(runtimeLocal.IsHitTestVisible);
+        Assert.False(runtimeStyled.IsHitTestVisible);
+        Assert.True(nativeLocal.IsHitTestVisible);
+        Assert.False(nativeStyled.IsHitTestVisible);
+
+        runtimeLocal.ClearValue(Wcl.Runtime.FrameworkElement.IsHitTestVisibleProperty);
+        Assert.False(runtimeLocal.IsHitTestVisible);
+        Assert.False(nativeLocal.IsHitTestVisible);
+    }
+
+    [Fact]
     public void ClipToBoundsIsAppliedAndUpdatedOnNativeControls()
     {
         const string xaml = """

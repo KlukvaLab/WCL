@@ -144,7 +144,10 @@ public static class WclXamlParser
         var isDoubleResource = isResource &&
             string.Equals(element.Name.NamespaceName, XamlLanguageNamespace, StringComparison.Ordinal) &&
             string.Equals(element.Name.LocalName, "Double", StringComparison.Ordinal);
-        if (!isDoubleResource &&
+        var isBooleanResource = isResource &&
+            string.Equals(element.Name.NamespaceName, XamlLanguageNamespace, StringComparison.Ordinal) &&
+            string.Equals(element.Name.LocalName, "Boolean", StringComparison.Ordinal);
+        if (!isDoubleResource && !isBooleanResource &&
             !string.Equals(
                 element.Name.NamespaceName,
                 PresentationNamespace,
@@ -395,6 +398,7 @@ public static class WclXamlParser
                 "Button" => "Content",
                 "Thickness" when isResource => "Value",
                 "Double" when isDoubleResource => "Value",
+                "Boolean" when isBooleanResource => "Value",
                 _ => null
             };
 
