@@ -33,7 +33,6 @@ Runtime deliberately has no dependency on `Wcl.IR`; source coordinates cross the
 - `WCLBND002`: a TwoWay target value could not be converted to the source property type; write-back is skipped.
 - `WCLBND003`: a TwoWay source getter or setter failed; the exception is contained.
 - `WCLBND004`: a caller-supplied property access policy threw; access fails closed and the policy exception is reported.
-- `WCLBND004`: a caller-supplied property access policy threw; access fails closed and the policy exception is reported.
 - `WCLRES001`: a DynamicResource lookup failed. A required initial lookup remains an error; a later missing value preserves the last applied value.
 - `WCLRES002`: a DynamicResource value has the wrong type. Initial resolution fails; a later mismatch preserves the last applied value.
 - `WCLRES003`: applying a DynamicResource value failed. The exception is reported and rethrown, and the cached value is not advanced.
