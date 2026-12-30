@@ -84,9 +84,17 @@ public class UIElement : DependencyObject
     protected bool RemoveVisualChild(UIElement child)
     {
         ArgumentNullException.ThrowIfNull(child);
-        if (!_visualChildren.Remove(child))
+        var childIndex = _visualChildren.IndexOf(child);
+        if (childIndex < 0)
+        {
+            if (ReferenceEquals(child.Parent, this))
+                throw new InvalidOperationException("The visual child references this parent but is missing from its child collection.");
             return false;
+        }
+        if (!ReferenceEquals(child.Parent, this))
+            throw new InvalidOperationException("The visual child collection and parent link are inconsistent.");
 
+        _visualChildren.RemoveAt(childIndex);
         child.Parent = null;
         child.OnVisualParentChanged();
         child.NotifyVisualTreeChangedRecursively();
@@ -99,6 +107,10 @@ public class UIElement : DependencyObject
     {
         if (ReferenceEquals(oldChild, newChild))
             return;
+
+        if (oldChild is not null &&
+            (!ReferenceEquals(oldChild.Parent, this) || !_visualChildren.Contains(oldChild)))
+            throw new InvalidOperationException("The old visual child is not owned by this parent.");
 
         if (newChild is not null)
         {

@@ -261,6 +261,7 @@ Extended `RenderTransform` with nested `TransformGroup` support (up to 32 levels
 
 - [x] Define explicit Runtime invariants for ownership, validity, invalidation, and failure.
 - [x] Make transform descriptions immutable snapshots and reject non-finite values.
+- [x] Reject visual-child replacement when the old child is not owned by the parent; detect parent/collection disagreement during removal.
 - [ ] Add Skia integration coverage for transformed pixels and transform composition order.
 - [ ] Verify pointer targeting after translation, scale, and rotation.
 - [ ] Verify transformed hit testing together with `ClipToBounds` and `IsHitTestVisible`.

@@ -23,6 +23,7 @@ rather than inferred from the presence of a corresponding native Avalonia object
 ### Runtime object graph
 
 - A visual element has at most one visual parent.
+- A parent link and the parent's child collection must agree; detach/replace operations reject inconsistent ownership before mutation.
 - The visual tree is acyclic.
 - Visual-tree mutation, dependency-property mutation, binding delivery, and
   routed-event delivery are UI-owner-thread operations.
@@ -67,6 +68,7 @@ Use the strongest practical enforcement at each boundary:
 4. Owner-thread dispatch for cross-thread notifications.
 5. Regression tests for every invariant and for invalid input.
 6. Diagnostics for unsupported behavior; never silently claim parity.
+7. Validate both sides of ownership relationships before changing either side.
 
 C# cannot statically prove the full ownership/lifetime model of the Runtime.
 Where compile-time enforcement is unavailable, the Runtime must keep mutable

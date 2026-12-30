@@ -33,6 +33,25 @@ public sealed class RuntimeVisualTreeTests
         Assert.Throws<InvalidOperationException>(() => parent.AddChild(parent));
     }
 
+
+    [Fact]
+    public void ReplaceVisualChildRejectsAnOldChildOwnedByAnotherParentWithoutMutatingEitherTree()
+    {
+        var firstParent = new ReplaceTestPanel();
+        var secondParent = new ReplaceTestPanel();
+        var firstChild = new FrameworkElement();
+        var secondChild = new FrameworkElement();
+        firstParent.AddChild(firstChild);
+        secondParent.AddChild(secondChild);
+
+        Assert.Throws<InvalidOperationException>(() => firstParent.Replace(secondChild, null));
+
+        Assert.Same(firstParent, firstChild.Parent);
+        Assert.Same(secondParent, secondChild.Parent);
+        Assert.Same(firstChild, Assert.Single(firstParent.VisualChildren));
+        Assert.Same(secondChild, Assert.Single(secondParent.VisualChildren));
+    }
+
     [Fact]
     public void ContentControlReplacesAndDetachesContent()
     {
@@ -309,6 +328,11 @@ public sealed class RuntimeVisualTreeTests
     }
 
     private sealed class TestPanel : WclPanel { }
+
+    private sealed class ReplaceTestPanel : WclPanel
+    {
+        public void Replace(UIElement? oldChild, UIElement? newChild) => ReplaceVisualChild(oldChild, newChild);
+    }
 
 
     [Fact]
