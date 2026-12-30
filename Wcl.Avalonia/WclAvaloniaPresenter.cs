@@ -597,7 +597,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             if (!ReferenceEquals(_nativeItemsSnapshot, Items))
             {
                 NativeControl.Items.Clear();
-                if ((ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null)
+                if ((GridView is not null || ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null)
                 {
                     foreach (var item in SourceItems) NativeControl.Items.Add(item);
                 }

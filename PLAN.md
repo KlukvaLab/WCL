@@ -214,7 +214,8 @@ dotnet run --project Wcl.PreviewHost
 - [x] Add parser regression tests for valid columns and missing bindings.
 - [x] Carry parsed GridView columns into the backend-neutral `Wcl.Runtime.WclListView` model and render data rows with one bound cell per column in Avalonia. Fixed pixel widths and Auto columns are represented in the native row grid; regression coverage verifies the model and generated row structure.
 - [ ] Render the GridView header row and align its columns with data rows. Auto-sized data columns now use Avalonia shared-size groups within the ListView scope; the header is still absent.
-- [ ] Verify sizing, clipping, horizontal scrolling, and dynamic ItemsSource updates in headless and desktop rendering. Headless coverage currently verifies column definitions, shared-size metadata, and row construction, not final viewport geometry.
+- [x] Verify that live observable ItemsSource additions continue to use the GridView row template and preserve original source objects; regression coverage checks the newly materialized row and its shared-size metadata.
+- [ ] Verify sizing, clipping, and horizontal scrolling in headless and desktop rendering. Headless coverage currently verifies column definitions, shared-size metadata, row construction, and live additions, not final viewport geometry. Header implementation must keep the header outside the vertically scrolling item presenter while synchronizing horizontal offset with the item viewport; do not insert a fake header item because that would alter selection and scrolling semantics.
 
 - [x] Marshal native `ListView`, `ComboBox`, and `ItemsControl` synchronization through Avalonia's UI dispatcher when item-source or item-property notifications arrive from a worker thread. Runtime collection mutation/snapshot creation is still not generally thread-safe; callers must serialize source writes on the owning UI thread. A dedicated worker-thread dispatcher regression test remains open.
 

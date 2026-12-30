@@ -99,6 +99,16 @@ public sealed class WclListViewTests
         Assert.Equal(new GridLength(180, GridUnitType.Pixel), row.ColumnDefinitions[0].Width);
         Assert.Equal(GridLength.Auto, row.ColumnDefinitions[1].Width);
         Assert.Equal("WclListViewColumn1", row.ColumnDefinitions[1].SharedSizeGroup);
+
+        // GridView templates must remain active when the observable source changes;
+        // the adapter should retain the original source objects rather than snapshots.
+        var added = new ListViewPerson("Grace");
+        model.Entries.Add(added);
+        Assert.Equal(2, native.Items.Count);
+        Assert.Same(added, native.Items[1]);
+        var addedRow = Assert.IsType<Grid>(native.ItemTemplate!.Build(added));
+        Assert.Equal(2, addedRow.ColumnDefinitions.Count);
+        Assert.Equal("WclListViewColumn1", addedRow.ColumnDefinitions[1].SharedSizeGroup);
     }
 
     [Fact]
