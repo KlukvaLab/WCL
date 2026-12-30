@@ -54,6 +54,7 @@ public sealed class WclTemplateBindingExpression : IDisposable
             nameof(FrameworkElement.Visibility) => () => source.Visibility,
             nameof(FrameworkElement.IsEnabled) => () => source.IsEnabled,
             nameof(FrameworkElement.IsHitTestVisible) => () => source.IsHitTestVisible,
+            nameof(FrameworkElement.ClipToBounds) => () => source.ClipToBounds,
             nameof(FrameworkElement.Opacity) => () => source.Opacity,
             nameof(FrameworkElement.Focusable) => () => source.Focusable,
             nameof(FrameworkElement.TabIndex) => () => source.TabIndex,

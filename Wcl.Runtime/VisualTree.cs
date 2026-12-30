@@ -396,6 +396,11 @@ public partial class FrameworkElement : UIElement
         DependencyProperty<bool>.Register<FrameworkElement>(
             nameof(IsHitTestVisible), new PropertyMetadata<bool>(true, propertyChanged: OnPresentationPropertyChanged));
 
+    /// <summary>Identifies whether the element clips its visual content to its bounds.</summary>
+    public static readonly DependencyProperty<bool> ClipToBoundsProperty =
+        DependencyProperty<bool>.Register<FrameworkElement>(
+            nameof(ClipToBounds), new PropertyMetadata<bool>(false, propertyChanged: OnPresentationPropertyChanged));
+
     /// <summary>Identifies the optional focusability override.</summary>
     public static readonly DependencyProperty<bool?> FocusableProperty =
         DependencyProperty<bool?>.Register<FrameworkElement>(nameof(Focusable), new PropertyMetadata<bool?>(null, propertyChanged: OnPresentationPropertyChanged));
@@ -434,6 +439,8 @@ public partial class FrameworkElement : UIElement
     public double Opacity { get => GetValue(OpacityProperty); set => SetValue(OpacityProperty, value); }
     /// <summary>Gets or sets whether the element can be a pointer hit-test target.</summary>
     public bool IsHitTestVisible { get => GetValue(IsHitTestVisibleProperty); set => SetValue(IsHitTestVisibleProperty, value); }
+    /// <summary>Gets or sets whether visual content is clipped to the element's bounds.</summary>
+    public bool ClipToBounds { get => GetValue(ClipToBoundsProperty); set => SetValue(ClipToBoundsProperty, value); }
 
     /// <summary>Gets or sets an optional native focusability override.</summary>
     public bool? Focusable { get => GetValue(FocusableProperty); set => SetValue(FocusableProperty, value); }

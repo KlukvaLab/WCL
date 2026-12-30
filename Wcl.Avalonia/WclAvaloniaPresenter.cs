@@ -902,6 +902,9 @@ internal static class WclAvaloniaControlSync
     {
         target.IsEnabled = source.IsEnabled;
         target.IsHitTestVisible = source.IsHitTestVisible;
+        // The root presenter is the window content viewport and must always clip
+        // overflow, independently of the root Runtime element's own clip setting.
+        target.ClipToBounds = target is WclAvaloniaPresenter || source.ClipToBounds;
         target.Opacity = source.Opacity;
         if (source.Focusable is { } focusable) target.Focusable = focusable;
         else target.ClearValue(InputElement.FocusableProperty);

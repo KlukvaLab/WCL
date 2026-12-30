@@ -51,7 +51,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [x] Support Window `MinWidth` / `MinHeight` constraints and verify they reach the native Avalonia window.
 - [ ] Complete resize-focused layout validation across Grid track types, nested panels, min/max constraints, and small-window overflow/clipping behavior. Regression coverage now includes zero/infinite constraints, Pixel/Auto/Star combinations, empty axes, spans, collapsed children, row/column spacing and repeated host-size Measure/Arrange passes. Nested Grid/StackPanel remeasurement, narrow-window MinWidth overflow and Avalonia presenter resize are also covered; the root presenter clips overflow at the Window content viewport; per-element clipping parity remains open.
 - [x] Implement Grid measure/arrange algorithms and connect WCL runtime geometry to the Avalonia backend.
-- [ ] Define focus, enabled-state inheritance, padding, clipping, and transforms behavior. Added the first `IsHitTestVisible` slice: Runtime dependency property, Avalonia synchronization, literal XAML support, OneWay/OneTime Binding target support, TemplateBinding, and compatibility-registry declarations. Style/DynamicResource coverage and dedicated native hit-test interaction regressions remain open.
+- [ ] Define focus, enabled-state inheritance, padding, clipping, and transforms behavior. `IsHitTestVisible` now has Runtime, Avalonia, literal XAML, OneWay/OneTime Binding, TemplateBinding and compatibility-registry support; style/DynamicResource and pointer-interaction parity remain open. `ClipToBounds` now has Runtime, Avalonia, literal XAML, OneWay/OneTime Binding, TemplateBinding, DynamicResource and Style-setter support, with a regression test; pixel-level clipping verification remains open.
 
 ### Phase 4 — Resources, styles, and templates
 
@@ -114,7 +114,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 
 ### Phase 7 — Composition, animation, and compatibility hardening
 
-- [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities.
+- [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities. Opacity and element-level `ClipToBounds` are implemented; transforms, transitions and animations remain open.
 - [ ] Evaluate effects and advanced composition features individually; do not promise full Microsoft.UI.Composition compatibility.
 - [ ] Maintain a compatibility matrix for supported, partial, unsupported, and intentionally unsafe features.
 - [ ] Implement WCL Runtime Host loading of Kotlin/Native shared libraries (`.so` on Linux; `.dll` on Windows) and the `wcl_app_start` Application ABI described in `docs/architecture/kotlin-application-host.md`. The proposed C header and Linux x86-64 Kotlin/Native export/struct proof of concept exist; host loading is not implemented.

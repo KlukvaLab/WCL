@@ -93,6 +93,30 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void ClipToBoundsIsAppliedAndUpdatedOnNativeControls()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Clipped" ClipToBounds="True" />
+                    <TextBlock Text="Default" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var textBlock = Assert.IsType<TextBlock>(presenter.Children[1]);
+
+        Assert.True(button.ClipToBounds);
+        Assert.False(textBlock.ClipToBounds);
+
+        button.ClipToBounds = false;
+        Assert.False(button.ClipToBounds);
+    }
+
+    [Fact]
     public void ItemControlsExposeFocusableAndAutomationMetadataOnNativeControls()
     {
         const string xaml = """
