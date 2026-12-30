@@ -31,6 +31,24 @@ rather than inferred from the presence of a corresponding native Avalonia object
 - Cross-thread notifications must be dispatched to the owning thread before
   mutating Runtime state.
 
+### Dependency-property callbacks and value-source mutation
+
+- Dependency-property stores belong to one Runtime object and are mutated only
+  on its owner thread.
+- Effective-value change callbacks run only when the effective value changes.
+  They may read the current property and may mutate a different property.
+- A validation or property-changed callback cannot mutate the same
+  object/property pair while it is active. WCL rejects this with
+  `InvalidOperationException` before the nested mutation changes a value source.
+- This restriction prevents recursive same-property notification and avoids an
+  outer failed mutation rolling back over a nested write. It is a deliberate WCL
+  policy, not a claim of exact WinUI reentrancy parity.
+- If a property-changed callback throws, the initiating value-source mutation
+  is rolled back before the exception propagates. Changes the callback made to
+  other properties or external objects are not implicitly part of that
+  transaction. Multi-property visual-state transitions have their own snapshot
+  and reverse-rollback boundary.
+
 ### Transform descriptions
 
 - Transform values are immutable after construction.

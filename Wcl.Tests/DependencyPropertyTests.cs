@@ -191,6 +191,55 @@ public sealed class DependencyPropertyTests
         Assert.Equal(6, owner.GetValue(ThrowingOwner.ValueProperty));
     }
 
+    [Fact]
+    public void PropertyChangedCallbackCannotReenterMutationOfTheSameProperty()
+    {
+        var owner = new ReentrantOwner();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            owner.SetValue(ReentrantOwner.ValueProperty, 1));
+
+        Assert.Contains("cannot be mutated from its own validation/change callback", exception.Message);
+        Assert.Equal(0, owner.GetValue(ReentrantOwner.ValueProperty));
+        Assert.False(owner.HasLocalValue(ReentrantOwner.ValueProperty));
+    }
+
+    [Fact]
+    public void PropertyChangedCallbackCanMutateADifferentProperty()
+    {
+        var owner = new CascadingOwner();
+
+        owner.SetValue(CascadingOwner.SourceProperty, 4);
+
+        Assert.Equal(4, owner.GetValue(CascadingOwner.SourceProperty));
+        Assert.Equal(5, owner.GetValue(CascadingOwner.DerivedProperty));
+    }
+
+    private sealed class ReentrantOwner : DependencyObject
+    {
+        public static readonly DependencyProperty<int> ValueProperty =
+            DependencyProperty<int>.Register<ReentrantOwner>(
+                "Value",
+                new PropertyMetadata<int>(0, propertyChanged: OnValueChanged));
+
+        private static void OnValueChanged(DependencyObject owner, int _, int newValue) =>
+            ((ReentrantOwner)owner).SetValue(ValueProperty, newValue + 1);
+    }
+
+    private sealed class CascadingOwner : DependencyObject
+    {
+        public static readonly DependencyProperty<int> SourceProperty =
+            DependencyProperty<int>.Register<CascadingOwner>(
+                "Source",
+                new PropertyMetadata<int>(0, propertyChanged: OnSourceChanged));
+
+        public static readonly DependencyProperty<int> DerivedProperty =
+            DependencyProperty<int>.Register<CascadingOwner>("Derived", new PropertyMetadata<int>());
+
+        private static void OnSourceChanged(DependencyObject owner, int _, int newValue) =>
+            ((CascadingOwner)owner).SetValue(DerivedProperty, newValue + 1);
+    }
+
     private sealed class ThrowingOwner : DependencyObject
     {
         public static readonly DependencyProperty<int> ValueProperty =

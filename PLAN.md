@@ -259,9 +259,15 @@ Extended `RenderTransform` with nested `TransformGroup` support (up to 32 levels
 
 ## Runtime invariants and transformed input parity
 
+### Dependency-property callback transaction safety (2026-12-30)
+
+Dependency-property validation and property-changed callbacks now have a per-object/property reentrancy guard. A callback can read its property and update other properties, but a write/clear/style/visual-state mutation of that same property is rejected before touching any value-source dictionary. This prevents recursive notification and avoids an outer callback failure rolling back over a nested write. Added regressions for same-property rejection/rollback and permitted cross-property updates. Verification: DependencyProperty tests 12/12; full Wcl.Tests 475/475; Wcl.SkiaTests 1/1; `dotnet build Wcl.sln --no-restore -m:1` completed with 0 warnings and 0 errors.
+
+
 - [x] Define explicit Runtime invariants for ownership, validity, invalidation, and failure.
 - [x] Make transform descriptions immutable snapshots and reject non-finite values.
 - [x] Reject visual-child replacement when the old child is not owned by the parent; detect parent/collection disagreement during removal.
+- [x] Reject same-object/same-property mutation from validation and property-changed callbacks; preserve allowed cross-property callback updates.
 - [ ] Add Skia integration coverage for transformed pixels and transform composition order.
 - [ ] Verify pointer targeting after translation, scale, and rotation.
 - [ ] Verify transformed hit testing together with `ClipToBounds` and `IsHitTestVisible`.

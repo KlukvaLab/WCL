@@ -102,6 +102,7 @@ public class DependencyObject
     private readonly Dictionary<object, object?> _localValues = new();
     private readonly Dictionary<object, Dictionary<object, object?>> _styleValues = new();
     private readonly Dictionary<object, Dictionary<object, ValueEntry>> _visualStateValues = new();
+    private readonly HashSet<object> _propertiesInCallbacks = new(ReferenceEqualityComparer.Instance);
     private long _valueSequence;
 
     /// <summary>Gets the effective value from the highest-priority active source.</summary>
@@ -132,6 +133,7 @@ public class DependencyObject
     public void SetValue<T>(DependencyProperty<T> property, T value)
     {
         ValidateAndValidateValue(property, value);
+        EnsurePropertyCanBeMutated(property);
         var oldValue = GetValue(property);
         var hadLocalValue = _localValues.TryGetValue(property, out var previousLocalValue);
         _localValues[property] = value;
@@ -151,6 +153,7 @@ public class DependencyObject
     public void ClearValue<T>(DependencyProperty<T> property)
     {
         ValidateTarget(property);
+        EnsurePropertyCanBeMutated(property);
         var oldValue = GetValue(property);
         if (!_localValues.Remove(property, out var previousLocalValue))
             return;
@@ -171,6 +174,7 @@ public class DependencyObject
     {
         ValidateAndValidateValue(property, value);
         ArgumentNullException.ThrowIfNull(source);
+        EnsurePropertyCanBeMutated(property);
         var oldValue = GetValue(property);
         if (!_styleValues.TryGetValue(property, out var styles))
             _styleValues.Add(property, styles = new Dictionary<object, object?>(ReferenceEqualityComparer.Instance));
@@ -191,6 +195,7 @@ public class DependencyObject
     {
         ValidateTarget(property);
         ArgumentNullException.ThrowIfNull(source);
+        EnsurePropertyCanBeMutated(property);
         if (!_styleValues.TryGetValue(property, out var styles) || !styles.ContainsKey(source)) return false;
         var oldValue = GetValue(property);
         var previous = styles[source];
@@ -234,6 +239,7 @@ public class DependencyObject
     {
         ValidateAndValidateValue(property, value);
         ArgumentNullException.ThrowIfNull(source);
+        EnsurePropertyCanBeMutated(property);
 
         var oldValue = GetValue(property);
         if (!_visualStateValues.TryGetValue(property, out var sources))
@@ -262,6 +268,7 @@ public class DependencyObject
     {
         ValidateTarget(property);
         ArgumentNullException.ThrowIfNull(source);
+        EnsurePropertyCanBeMutated(property);
         if (!_visualStateValues.TryGetValue(property, out var sources) || !sources.ContainsKey(source))
             return false;
 
@@ -321,6 +328,7 @@ public class DependencyObject
         ArgumentNullException.ThrowIfNull(source);
         if (snapshot is not VisualStateSourceSnapshot typedSnapshot)
             throw new ArgumentException("The visual-state snapshot is invalid.", nameof(snapshot));
+        EnsurePropertyCanBeMutated(property);
 
         var oldValue = GetValue(property);
         if (typedSnapshot.Entry is null)
@@ -348,8 +356,22 @@ public class DependencyObject
     private void ValidateAndValidateValue<T>(DependencyProperty<T> property, T value)
     {
         ValidateTarget(property);
-        if (property.Metadata.ValidateValue is not null && !property.Metadata.ValidateValue(value))
-            throw new ArgumentException($"Value is invalid for dependency property '{property.Name}'.", nameof(value));
+        if (property.Metadata.ValidateValue is null)
+            return;
+
+        if (!_propertiesInCallbacks.Add(property))
+            throw new InvalidOperationException(
+                $"Dependency property '{property.OwnerType.Name}.{property.Name}' has a recursive validation/change callback.");
+
+        try
+        {
+            if (!property.Metadata.ValidateValue(value))
+                throw new ArgumentException($"Value is invalid for dependency property '{property.Name}'.", nameof(value));
+        }
+        finally
+        {
+            _propertiesInCallbacks.Remove(property);
+        }
     }
 
     private void NotifyIfEffectiveValueChanged<T>(
@@ -357,8 +379,28 @@ public class DependencyObject
         T oldValue,
         T newValue)
     {
-        if (!EqualityComparer<T>.Default.Equals(oldValue, newValue))
-            property.Metadata.PropertyChanged?.Invoke(this, oldValue, newValue);
+        if (EqualityComparer<T>.Default.Equals(oldValue, newValue) || property.Metadata.PropertyChanged is null)
+            return;
+
+        if (!_propertiesInCallbacks.Add(property))
+            throw new InvalidOperationException(
+                $"Dependency property '{property.OwnerType.Name}.{property.Name}' has a recursive change notification.");
+
+        try
+        {
+            property.Metadata.PropertyChanged.Invoke(this, oldValue, newValue);
+        }
+        finally
+        {
+            _propertiesInCallbacks.Remove(property);
+        }
+    }
+
+    private void EnsurePropertyCanBeMutated<T>(DependencyProperty<T> property)
+    {
+        if (_propertiesInCallbacks.Contains(property))
+            throw new InvalidOperationException(
+                $"Dependency property '{property.OwnerType.Name}.{property.Name}' cannot be mutated from its own validation/change callback.");
     }
 
     private void ValidateTarget<T>(DependencyProperty<T> property)
