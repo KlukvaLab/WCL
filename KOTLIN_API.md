@@ -26,7 +26,7 @@ The first integration transport should be a local JSON-RPC-style protocol over
 stdio or a private local socket, with explicit request IDs, protocol version,
 message-size limits, cancellation, and structured diagnostics. This is
 callable from Kotlin/JVM and Kotlin/Native without requiring either runtime to
-+load the other directly. The preview process owns Avalonia's UI thread and
+load the other directly. The preview process owns Avalonia's UI thread and
 returns lifecycle/session identifiers rather than serializing native controls.
 
 Keep the transport behind an interface so a later Windows-only C ABI/NativeAOT
@@ -44,7 +44,7 @@ handoff need a separate platform-host contract.
 
 The exact transport and whether Kotlin needs an embedded native surface or only
 document/preview services must be decided before promising an in-process ABI.
-+EOF
+
 # Remove accidental leading plus signs from heredoc patch-style lines
 sed -i 's/^+//' KOTLIN_API.md
 git add .github/workflows/ci.yml KOTLIN_API.md && git commit -m "docs: define Kotlin integration API boundary" && git push origin main
