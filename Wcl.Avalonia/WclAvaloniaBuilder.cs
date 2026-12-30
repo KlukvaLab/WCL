@@ -66,6 +66,7 @@ public sealed class WclAvaloniaBuilder
 
     public Window BuildWindow(WclDocument document)
     {
+        VerifyAvaloniaUiThread();
         ArgumentNullException.ThrowIfNull(document);
         WclBuildTreeValidator.Validate(document.Root);
 
@@ -157,6 +158,7 @@ public sealed class WclAvaloniaBuilder
         object? dataContext,
         WclTheme applicationTheme)
     {
+        VerifyAvaloniaUiThread();
         ArgumentNullException.ThrowIfNull(document);
         WclBuildTreeValidator.Validate(document.Root);
         if (!Enum.IsDefined(applicationTheme))
@@ -3070,6 +3072,13 @@ public sealed class WclAvaloniaBuilder
                 source)
         };
     }
+    private static void VerifyAvaloniaUiThread()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+            throw new InvalidOperationException(
+                "WCL XAML must be materialized on the Avalonia UI thread that will own the resulting Runtime tree.");
+    }
+
     private sealed class AvaloniaWclDispatcher : IWclDispatcher
     {
         public bool CheckAccess() => Dispatcher.UIThread.CheckAccess();

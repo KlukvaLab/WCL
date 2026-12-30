@@ -9,6 +9,7 @@ public partial class FrameworkElement
     public IDisposable BindDynamicResource<T>(string key, Action<T> apply, IWclDispatcher? dispatcher = null,
         IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
     {
+        VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(apply);
         var expression = new WclDynamicResourceExpression<T>(this, key, apply, dispatcher ?? WclInlineDispatcher.Instance, diagnosticSink, sourceLocation);
@@ -82,6 +83,7 @@ public partial class FrameworkElement
 
         public void RefreshScope()
         {
+            _owner.VerifyAccess();
             lock (_dispatchGate)
             {
                 if (_disposed) return;
@@ -105,6 +107,7 @@ public partial class FrameworkElement
 
         public void Refresh(bool requireValue)
         {
+            _owner.VerifyAccess();
             if (_disposed) return;
             if (_refreshing)
             {
@@ -190,7 +193,7 @@ public partial class FrameworkElement
 
         private void ScheduleRefresh()
         {
-            if (_dispatcher.CheckAccess())
+            if (_owner.CheckAccess() && _dispatcher.CheckAccess())
             {
                 Refresh(false);
                 return;
@@ -228,6 +231,7 @@ public partial class FrameworkElement
 
         public void Dispose()
         {
+            _owner.VerifyAccess();
             lock (_dispatchGate)
             {
                 if (_disposed) return;

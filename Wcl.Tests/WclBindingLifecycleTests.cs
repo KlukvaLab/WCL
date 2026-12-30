@@ -38,6 +38,63 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void BindingCreationAndDisposalRequireTheTargetOwnerThread()
+    {
+        var source = new ObservableValue("before");
+        var target = new WclTextBlock { DataContext = source };
+        WclBindingExpression? binding = null;
+        Exception? creationError = null;
+        var creationWorker = new Thread(() =>
+        {
+            try
+            {
+                binding = WclBindingExpression.Bind(target, "Value",
+                    value => target.Text = value?.ToString() ?? string.Empty);
+            }
+            catch (Exception exception) { creationError = exception; }
+        });
+        creationWorker.Start();
+        Assert.True(creationWorker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(creationError);
+        Assert.Null(binding);
+        Assert.Equal(0, source.ActiveSubscriptions);
+
+        binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty);
+        Exception? disposalError = null;
+        var disposalWorker = new Thread(() =>
+        {
+            try { binding.Dispose(); }
+            catch (Exception exception) { disposalError = exception; }
+        });
+        disposalWorker.Start();
+        Assert.True(disposalWorker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(disposalError);
+        Assert.Equal(1, source.ActiveSubscriptions);
+        source.Value = "still-bound";
+        Assert.Equal("still-bound", target.Text);
+        binding.Dispose();
+        Assert.Equal(0, source.ActiveSubscriptions);
+    }
+
+    [Fact]
+    public void ElementNameBindingRejectsForeignNamescopeBeforeSubscribing()
+    {
+        var target = new WclTextBlock();
+        WclNameScope? foreignScope = null;
+        var creator = new Thread(() => foreignScope = new WclNameScope());
+        creator.Start();
+        Assert.True(creator.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = WclBindingExpression.BindElementName(target, foreignScope!, "Source", "Value", _ => { });
+        });
+    }
+
+    [Fact]
     public void SourcePropertyNotificationsAreDispatchedToTheRuntimeOwnerThread()
     {
         var dispatcher = new QueuedBindingDispatcher();

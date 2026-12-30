@@ -3,21 +3,30 @@ namespace Wcl.Runtime;
 /// <summary>A named visual state with optional dependency-property setters.</summary>
 public sealed class WclVisualState
 {
+    private readonly Thread _ownerThread = Thread.CurrentThread;
     private readonly List<WclVisualStateSetter> _setters = new();
-    private readonly IReadOnlyList<WclVisualStateSetter> _readOnlySetters;
 
     public WclVisualState(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
-        _readOnlySetters = _setters.AsReadOnly();
     }
 
     public string Name { get; }
-    public IReadOnlyList<WclVisualStateSetter> Setters => _readOnlySetters;
+    public IReadOnlyList<WclVisualStateSetter> Setters
+    {
+        get { VerifyAccess(); return Array.AsReadOnly(_setters.ToArray()); }
+    }
+
+    internal void VerifyAccess()
+    {
+        if (!ReferenceEquals(Thread.CurrentThread, _ownerThread))
+            throw new InvalidOperationException($"Visual state '{Name}' can only be accessed from its owning thread.");
+    }
 
     public void AddSetter(WclVisualStateSetter setter)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(setter);
         if (_setters.Any(existing =>
             string.Equals(existing.TargetName, setter.TargetName, StringComparison.Ordinal) &&
@@ -147,8 +156,8 @@ public sealed class WclVisualStateChangedEventArgs(
 /// <summary>A mutually-exclusive collection of visual states with one optional current state.</summary>
 public sealed class WclVisualStateGroup
 {
+    private readonly Thread _ownerThread = Thread.CurrentThread;
     private readonly List<WclVisualState> _states = new();
-    private readonly IReadOnlyList<WclVisualState> _readOnlyStates;
     private readonly Dictionary<WclVisualState, List<(UIElement Target, WclVisualStateSetter Setter)>> _applied = new();
     private WclVisualStateGroupCollection? _owner;
 
@@ -156,30 +165,59 @@ public sealed class WclVisualStateGroup
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
-        _readOnlyStates = _states.AsReadOnly();
     }
 
     public string Name { get; }
-    public IReadOnlyList<WclVisualState> States => _readOnlyStates;
+    public IReadOnlyList<WclVisualState> States
+    {
+        get { VerifyAccess(); return Array.AsReadOnly(_states.ToArray()); }
+    }
+
+    internal void VerifyAccess()
+    {
+        if (!ReferenceEquals(Thread.CurrentThread, _ownerThread))
+            throw new InvalidOperationException($"Visual state group '{Name}' can only be accessed from its owning thread.");
+        _owner?.VerifyAccess();
+    }
     /// <summary>Optional duration for backend-supported property transitions in this group.</summary>
     public TimeSpan? GeneratedDuration
     {
-        get => _generatedDuration;
+        get { VerifyAccess(); return _generatedDuration; }
         set
         {
+            VerifyAccess();
             if (value is { } duration && (duration < TimeSpan.Zero || duration > TimeSpan.FromMinutes(1)))
                 throw new ArgumentOutOfRangeException(nameof(value), "Transition duration must be between zero and one minute.");
             _generatedDuration = value;
         }
     }
     private TimeSpan? _generatedDuration;
-    public WclVisualState? CurrentState { get; private set; }
-    public event EventHandler<WclVisualStateChangedEventArgs>? CurrentStateChanging;
-    public event EventHandler<WclVisualStateChangedEventArgs>? CurrentStateChanged;
+    private WclVisualState? _currentState;
+    public WclVisualState? CurrentState
+    {
+        get { VerifyAccess(); return _currentState; }
+        private set => _currentState = value;
+    }
+    private EventHandler<WclVisualStateChangedEventArgs>? _currentStateChanging;
+    private EventHandler<WclVisualStateChangedEventArgs>? _currentStateChanged;
+
+    public event EventHandler<WclVisualStateChangedEventArgs>? CurrentStateChanging
+    {
+        add { VerifyAccess(); _currentStateChanging += value; }
+        remove { VerifyAccess(); _currentStateChanging -= value; }
+    }
+
+    public event EventHandler<WclVisualStateChangedEventArgs>? CurrentStateChanged
+    {
+        add { VerifyAccess(); _currentStateChanged += value; }
+        remove { VerifyAccess(); _currentStateChanged -= value; }
+    }
 
     public void AddState(WclVisualState state)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(state);
+        state.VerifyAccess();
         if (_states.Any(existing => string.Equals(existing.Name, state.Name, StringComparison.Ordinal)))
             throw new InvalidOperationException($"Visual state '{state.Name}' is already present in group '{Name}'.");
         _owner?.ValidateStateName(this, state.Name);
@@ -188,6 +226,8 @@ public sealed class WclVisualStateGroup
 
     internal void AttachTo(WclVisualStateGroupCollection collection)
     {
+        VerifyAccess();
+        collection.VerifyAccess();
         if (_owner is not null && !ReferenceEquals(_owner, collection))
             throw new InvalidOperationException($"Visual state group '{Name}' is already attached to another template root.");
         _owner = collection;
@@ -195,6 +235,9 @@ public sealed class WclVisualStateGroup
 
     internal void SetCurrentState(WclVisualState state, WclControl control)
     {
+        VerifyAccess();
+        state.VerifyAccess();
+        control.VerifyAccess();
         if (!_states.Contains(state))
             throw new InvalidOperationException("The state does not belong to this group.");
         if (ReferenceEquals(CurrentState, state))
@@ -242,7 +285,7 @@ public sealed class WclVisualStateGroup
             CaptureValueSource(item.Target, item.Setter);
 
         // Preflight and snapshot the complete transition before notifying listeners or mutating values.
-        CurrentStateChanging?.Invoke(this, transition);
+        _currentStateChanging?.Invoke(this, transition);
 
         try
         {
@@ -286,22 +329,34 @@ public sealed class WclVisualStateGroup
             _applied.Remove(CurrentState);
         _applied[state] = resolved;
         CurrentState = state;
-        CurrentStateChanged?.Invoke(this, transition);
+        _currentStateChanged?.Invoke(this, transition);
     }
 }
 
 /// <summary>Ordered visual-state groups attached to one template visual root.</summary>
 public sealed class WclVisualStateGroupCollection
 {
+    private readonly UIElement _root;
     private readonly List<WclVisualStateGroup> _groups = new();
-    private readonly IReadOnlyList<WclVisualStateGroup> _readOnlyGroups;
 
-    internal WclVisualStateGroupCollection() => _readOnlyGroups = _groups.AsReadOnly();
-    public IReadOnlyList<WclVisualStateGroup> Groups => _readOnlyGroups;
+    internal WclVisualStateGroupCollection(UIElement root)
+    {
+        _root = root ?? throw new ArgumentNullException(nameof(root));
+        _root.VerifyAccess();
+    }
+
+    internal void VerifyAccess() => _root.VerifyAccess();
+
+    public IReadOnlyList<WclVisualStateGroup> Groups
+    {
+        get { VerifyAccess(); return Array.AsReadOnly(_groups.ToArray()); }
+    }
 
     public void Add(WclVisualStateGroup group)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(group);
+        group.VerifyAccess();
         if (_groups.Any(existing => string.Equals(existing.Name, group.Name, StringComparison.Ordinal)))
             throw new InvalidOperationException($"Visual state group '{group.Name}' is already present on this root.");
         foreach (var state in group.States)
@@ -312,6 +367,8 @@ public sealed class WclVisualStateGroupCollection
 
     internal void ValidateStateName(WclVisualStateGroup owner, string stateName)
     {
+        VerifyAccess();
+        owner.VerifyAccess();
         if (_groups.Any(group => !ReferenceEquals(group, owner) &&
             group.States.Any(state => string.Equals(state.Name, stateName, StringComparison.Ordinal))))
             throw new InvalidOperationException($"Visual state '{stateName}' is duplicated in this template.");
@@ -326,7 +383,8 @@ public static class WclVisualStateManager
     public static WclVisualStateGroupCollection GetVisualStateGroups(UIElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
-        return GroupsByRoot.GetValue(root, static _ => new WclVisualStateGroupCollection());
+        root.VerifyAccess();
+        return GroupsByRoot.GetValue(root, static element => new WclVisualStateGroupCollection(element));
     }
 
     /// <summary>Creates a typed setter and stores its immutable value.</summary>
@@ -353,6 +411,7 @@ public static class WclVisualStateManager
     public static bool GoToState(WclControl control, string stateName)
     {
         ArgumentNullException.ThrowIfNull(control);
+        control.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(stateName);
         if (control.Template is null || control.PresentedContent is not { } root ||
             !GroupsByRoot.TryGetValue(root, out var collection))
@@ -370,6 +429,7 @@ public static class WclVisualStateManager
     public static bool GoToState(WclControl control, string groupName, string stateName)
     {
         ArgumentNullException.ThrowIfNull(control);
+        control.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(groupName);
         ArgumentException.ThrowIfNullOrWhiteSpace(stateName);
         if (control.Template is null || control.PresentedContent is not { } root ||

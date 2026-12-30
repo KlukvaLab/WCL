@@ -14,6 +14,7 @@ public sealed class WclControlTemplate
     public UIElement Build(WclControl templatedParent)
     {
         ArgumentNullException.ThrowIfNull(templatedParent);
+        templatedParent.VerifyAccess();
         using var guard = WclTemplateBuildGuard.Enter(this);
         var root = _factory(templatedParent);
         return root ?? throw new WclTemplateValidationException(new WclRuntimeDiagnostic(
@@ -69,7 +70,10 @@ public class WclContentPresenter : FrameworkElement
     }
 
     /// <summary>Gets the visual element currently generated from Content and ContentTemplate.</summary>
-    public UIElement? PresentedContent => _presentedContent;
+    public UIElement? PresentedContent
+    {
+        get { VerifyAccess(); return _presentedContent; }
+    }
 
     /// <inheritdoc />
     protected override WclSize MeasureOverride(WclSize availableSize)
@@ -108,10 +112,15 @@ public class WclContentPresenter : FrameworkElement
             _ => new WclTextBlock { Text = Content.ToString() ?? string.Empty }
         };
 
-    protected void RefreshPresentedContent() => UpdatePresentedContent();
+    protected void RefreshPresentedContent()
+    {
+        VerifyAccess();
+        UpdatePresentedContent();
+    }
 
     private void UpdatePresentedContent()
     {
+        VerifyAccess();
         var next = CreatePresentedContent();
         var previous = _presentedContent;
 

@@ -51,6 +51,25 @@ public sealed class AvaloniaBuilderTests
 
 
     [Fact]
+    public void RuntimeBuilderRejectsMaterializationOffTheAvaloniaUiThread()
+    {
+        Assert.True(Dispatcher.UIThread.CheckAccess());
+        var document = WclXamlParser.Parse(
+            """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="x" /></Window>""");
+        Exception? buildError = null;
+        var worker = new Thread(() =>
+        {
+            try { _ = new WclAvaloniaBuilder().BuildRuntimeWindow(document); }
+            catch (Exception exception) { buildError = exception; }
+        });
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(buildError);
+        Assert.Contains("Avalonia UI thread", buildError!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RuntimeButtonMaterializesFlyoutMenuItems()
     {
         const string xaml = """

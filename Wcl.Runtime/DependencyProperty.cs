@@ -99,11 +99,24 @@ public static class DependencyPropertyRegistry
 /// </summary>
 public class DependencyObject
 {
+    private readonly Thread _ownerThread = Thread.CurrentThread;
     private readonly Dictionary<object, object?> _localValues = new();
     private readonly Dictionary<object, Dictionary<object, ValueEntry>> _styleValues = new();
     private readonly Dictionary<object, Dictionary<object, ValueEntry>> _visualStateValues = new();
     private readonly HashSet<object> _propertiesInCallbacks = new(ReferenceEqualityComparer.Instance);
     private long _valueSequence;
+
+    /// <summary>Returns whether the current thread owns this object's mutable state.</summary>
+    public bool CheckAccess() => ReferenceEquals(Thread.CurrentThread, _ownerThread);
+
+    /// <summary>Throws when the current thread does not own this object's mutable state.</summary>
+    public void VerifyAccess()
+    {
+        if (!CheckAccess())
+            throw new InvalidOperationException(
+                $"'{GetType().Name}' can only be accessed from its owning thread " +
+                $"({_ownerThread.ManagedThreadId}); current thread is {Thread.CurrentThread.ManagedThreadId}.");
+    }
 
     /// <summary>Gets the effective value from the highest-priority active source.</summary>
     public T GetValue<T>(DependencyProperty<T> property)
@@ -415,6 +428,7 @@ public class DependencyObject
 
     private void ValidateTarget<T>(DependencyProperty<T> property)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(property);
         if (!property.IsAttached && !property.OwnerType.IsInstanceOfType(this))
             throw new InvalidOperationException(

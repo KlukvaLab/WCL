@@ -174,7 +174,7 @@ Remaining implementation, before stabilizing the public ABI:
 The order below is deliberate: later layers must consume stable semantics from earlier ones. Avoid expanding the external API or Kotlin host while these contracts are still moving.
 
 1. **Dependency-property and state-source semantics.** Make Local / Style / VisualState precedence deterministic, preserve source priority across failed mutations and transitions, define callback/reentrancy rules, and cover duplicate setters and multi-property rollback. Current slice: explicit last-applied Style source ordering and rollback, duplicate VisualState setter rejection, and same-property callback mutation rejection.
-2. **Runtime ownership and dispatch.** Enforce the single-owner-thread contract at Runtime mutation boundaries (DependencyObject, visual tree, routed events, resources and layout), define how detached/unbound objects acquire ownership, and preserve dispatcher coalescing for cross-thread notifications. Do not make the Runtime appear generally thread-safe.
+2. **Runtime ownership and dispatch.** Initial enforcement now captures each DependencyObject creation thread and guards DP, visual tree, layout results, routed events, namescopes, template state, bindings, item snapshots and Avalonia builder materialization. Resource entries are synchronized separately and external notifications still enter through dispatchers. Remaining work: audit foreign model event accessors, native callback entry points and host teardown boundaries; never make the Runtime appear generally thread-safe.
 3. **Layout and invalidation foundation.** Audit Measure/Arrange validity, parent propagation, repeated invalidation, re-entrant layout mutations, Grid track constraints and GridView's header/row/overflow geometry. Keep layout rules backend-neutral; Avalonia should schedule and render, not silently own WCL semantics.
 4. **Resource, binding and lifecycle contracts.** Finish deterministic apply/clear/replace behavior, owner-thread disposal, subscription rollback, DataContext/name/tree re-resolution and diagnostic consistency. Retain the restricted data-only parser boundary.
 5. **Template and visual-state lifecycle.** Strengthen target/property uniqueness, template replacement, namescope ownership, state rollback and cleanup before adding more template features. Template resources, selectors and complete WinUI lifecycle semantics remain deferred.
@@ -274,6 +274,9 @@ Dependency-property validation and property-changed callbacks now have a per-obj
 - [x] Reject visual-child replacement when the old child is not owned by the parent; detect parent/collection disagreement during removal.
 - [x] Reject same-object/same-property mutation from validation and property-changed callbacks; preserve allowed cross-property callback updates.
 - [x] Make Style source precedence explicit and transactional; reject duplicate target/property setters within one VisualState.
+- [x] Capture `DependencyObject` construction-thread ownership and enforce owner access across the initial Runtime tree, DP, layout, bindings, item snapshots and visual states.
+- [x] Keep `WclResourceDictionary` entry access synchronized and invoke change notifications outside internal locks.
+- [ ] Audit foreign model event accessors, native callback entry points and host teardown boundaries for safe dispatch/owner checks.
 - [ ] Add Skia integration coverage for transformed pixels and transform composition order.
 - [ ] Verify pointer targeting after translation, scale, and rotation.
 - [ ] Verify transformed hit testing together with `ClipToBounds` and `IsHitTestVisible`.

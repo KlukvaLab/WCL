@@ -86,6 +86,59 @@ public sealed class VisualStateSetterTests
     }
 
     [Fact]
+    public void VisualStateCollectionsAreStableSnapshotsAndConfigurationIsThreadAffine()
+    {
+        var state = new WclVisualState("Ready");
+        state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "Label", WclTextBlock.TextProperty, "ready"));
+        var settersSnapshot = state.Setters;
+        state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, double>(
+            "Label", FrameworkElement.OpacityProperty, 0.5));
+        Assert.Single(settersSnapshot);
+        Assert.Equal(2, state.Setters.Count);
+
+        var group = new WclVisualStateGroup("CommonStates");
+        group.AddState(state);
+        var statesSnapshot = group.States;
+        var disabled = new WclVisualState("Disabled");
+        group.AddState(disabled);
+        Assert.Single(statesSnapshot);
+        Assert.Equal(2, group.States.Count);
+
+        var root = new WclStackPanel();
+        var groups = WclVisualStateManager.GetVisualStateGroups(root);
+        groups.Add(group);
+        var groupsSnapshot = groups.Groups;
+        var focusGroup = new WclVisualStateGroup("FocusStates");
+        groups.Add(focusGroup);
+        Assert.Single(groupsSnapshot);
+        Assert.Equal(2, groups.Groups.Count);
+
+        Exception? stateError = null;
+        Exception? groupError = null;
+        Exception? collectionError = null;
+        var worker = new Thread(() =>
+        {
+            try { state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, bool>(
+                "Label", FrameworkElement.IsHitTestVisibleProperty, true)); }
+            catch (Exception exception) { stateError = exception; }
+            try { group.AddState(new WclVisualState("Worker")); }
+            catch (Exception exception) { groupError = exception; }
+            try { groups.Add(new WclVisualStateGroup("WorkerGroup")); }
+            catch (Exception exception) { collectionError = exception; }
+        });
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(stateError);
+        Assert.IsType<InvalidOperationException>(groupError);
+        Assert.IsType<InvalidOperationException>(collectionError);
+        Assert.Equal(2, state.Setters.Count);
+        Assert.Equal(2, group.States.Count);
+        Assert.Equal(2, groups.Groups.Count);
+    }
+
+    [Fact]
     public void VisualStateRejectsDuplicateSettersForTheSameTargetAndProperty()
     {
         var state = new WclVisualState("Duplicate");

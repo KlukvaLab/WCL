@@ -63,18 +63,58 @@ public abstract class WclGridDefinition
     protected WclGridDefinition(WclGridLength length) => _length = ValidateLength(length);
 
     /// <summary>Gets the calculated size after the owning Grid's most recent Arrange.</summary>
-    public double ActualSize { get; private set; }
-    internal double Minimum => _minimum;
-    internal double Maximum => Math.Max(_maximum, _minimum);
-    internal object? Owner { get; set; }
-    internal void SetActualSize(double value) => ActualSize = value;
+    public double ActualSize
+    {
+        get
+        {
+            if (Owner is WclGridDefinitionCollection<WclRowDefinition> rows) rows.VerifyAccess();
+            else if (Owner is WclGridDefinitionCollection<WclColumnDefinition> columns) columns.VerifyAccess();
+            return _actualSize;
+        }
+        private set => _actualSize = value;
+    }
+    private double _actualSize;
+    internal double Minimum { get { VerifyOwnerAccess(); return _minimum; } }
+    internal double Maximum { get { VerifyOwnerAccess(); return Math.Max(_maximum, _minimum); } }
+
+    private object? _owner;
+    internal object? Owner
+    {
+        get { VerifyOwnerThread(_owner); return _owner; }
+        set
+        {
+            VerifyOwnerThread(_owner);
+            VerifyOwnerThread(value);
+            _owner = value;
+        }
+    }
+
+    internal void SetActualSize(double value)
+    {
+        VerifyOwnerAccess();
+        ActualSize = value;
+    }
+
+    private void VerifyOwnerAccess() => VerifyOwnerThread(_owner);
+
+    private static void VerifyOwnerThread(object? owner)
+    {
+        if (owner is WclGridDefinitionCollection<WclRowDefinition> rows) rows.VerifyAccess();
+        else if (owner is WclGridDefinitionCollection<WclColumnDefinition> columns) columns.VerifyAccess();
+    }
 
     /// <summary>Gets or sets the declared track length and invalidates its owning Grid on change.</summary>
     public WclGridLength Length
     {
-        get => _length;
+        get
+        {
+            if (Owner is WclGridDefinitionCollection<WclRowDefinition> rows) rows.VerifyAccess();
+            else if (Owner is WclGridDefinitionCollection<WclColumnDefinition> columns) columns.VerifyAccess();
+            return _length;
+        }
         set
         {
+            VerifyOwnerAccess();
             value = ValidateLength(value);
             if (_length == value) return;
             EnsureOwnerCanMutate();
@@ -86,9 +126,15 @@ public abstract class WclGridDefinition
     /// <summary>Gets or sets the minimum size of this definition.</summary>
     protected double MinimumSize
     {
-        get => _minimum;
+        get
+        {
+            if (Owner is WclGridDefinitionCollection<WclRowDefinition> rows) rows.VerifyAccess();
+            else if (Owner is WclGridDefinitionCollection<WclColumnDefinition> columns) columns.VerifyAccess();
+            return _minimum;
+        }
         set
         {
+            VerifyOwnerAccess();
             if (!double.IsFinite(value) || value < 0)
                 throw new ArgumentOutOfRangeException(nameof(value), "Minimum track size must be finite and non-negative.");
             if (_minimum == value) return;
@@ -101,9 +147,15 @@ public abstract class WclGridDefinition
     /// <summary>Gets or sets the maximum size of this definition.</summary>
     protected double MaximumSize
     {
-        get => _maximum;
+        get
+        {
+            if (Owner is WclGridDefinitionCollection<WclRowDefinition> rows) rows.VerifyAccess();
+            else if (Owner is WclGridDefinitionCollection<WclColumnDefinition> columns) columns.VerifyAccess();
+            return _maximum;
+        }
         set
         {
+            VerifyOwnerAccess();
             if (double.IsNaN(value) || double.IsNegativeInfinity(value) || value < 0)
                 throw new ArgumentOutOfRangeException(nameof(value), "Maximum track size must be non-negative and finite or positive infinity.");
             if (_maximum == value) return;

@@ -18,20 +18,35 @@ public class WclControl : WclContentControl
         Array.Empty<WclRuntimeDiagnostic>();
 
     /// <summary>Gets the isolated namescope for the currently instantiated ControlTemplate.</summary>
-    public WclNameScope TemplateNameScope => _templateNameScope;
+    public WclNameScope TemplateNameScope { get { VerifyAccess(); return _templateNameScope; } }
 
     /// <summary>Finds a named element in the current template instance, or null when absent.</summary>
-    public UIElement? FindTemplateName(string name) => _templateNameScope.FindName(name);
+    public UIElement? FindTemplateName(string name)
+    {
+        VerifyAccess();
+        return _templateNameScope.FindName(name);
+    }
 
     /// <summary>Gets the validation issues found in the current template instance.</summary>
-    public IReadOnlyList<WclTemplatePartValidationIssue> TemplatePartValidationIssues =>
-        _templatePartValidationIssues;
+    public IReadOnlyList<WclTemplatePartValidationIssue> TemplatePartValidationIssues
+    {
+        get { VerifyAccess(); return _templatePartValidationIssues; }
+    }
 
     /// <summary>Gets stable runtime diagnostics for the currently applied template.</summary>
-    public IReadOnlyList<WclRuntimeDiagnostic> TemplateDiagnostics => _templateDiagnostics;
+    public IReadOnlyList<WclRuntimeDiagnostic> TemplateDiagnostics
+    {
+        get { VerifyAccess(); return _templateDiagnostics; }
+    }
+
+    private EventHandler? _templateDiagnosticsChanged;
 
     /// <summary>Raised after the diagnostic snapshot for the current template changes.</summary>
-    public event EventHandler? TemplateDiagnosticsChanged;
+    public event EventHandler? TemplateDiagnosticsChanged
+    {
+        add { VerifyAccess(); _templateDiagnosticsChanged += value; }
+        remove { VerifyAccess(); _templateDiagnosticsChanged -= value; }
+    }
 
     /// <summary>Gets a named child from the currently applied ControlTemplate.</summary>
     protected UIElement? GetTemplateChild(string childName) => _templateNameScope.FindName(childName);
@@ -101,9 +116,10 @@ public class WclControl : WclContentControl
 
     private void SetTemplateDiagnostics(IReadOnlyList<WclTemplatePartValidationIssue> issues)
     {
+        VerifyAccess();
         _templatePartValidationIssues = Array.AsReadOnly(issues.ToArray());
         _templateDiagnostics = Array.AsReadOnly(issues.Select(issue => issue.ToDiagnostic()).ToArray());
-        TemplateDiagnosticsChanged?.Invoke(this, EventArgs.Empty);
+        _templateDiagnosticsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private static void OnTemplateChanged(DependencyObject target, WclControlTemplate? oldValue, WclControlTemplate? newValue)
@@ -155,6 +171,7 @@ public class WclCheckBox : WclControl
 
     public void UpdateIsCheckedFromPlatform(bool? value)
     {
+        VerifyAccess();
         if (IsChecked == value) return;
         IsChecked = value;
         NotifyBindingTargetValueChanged(nameof(IsChecked), value);
@@ -229,24 +246,32 @@ public class WclListView : WclControl
     /// <summary>Gets or sets the backend-neutral GridView column model.</summary>
     public IReadOnlyList<WclListViewColumn>? GridView
     {
-        get => _gridView;
-        set { if (ReferenceEquals(_gridView, value)) return; _gridView = value; NotifyStateChanged(); }
+        get { VerifyAccess(); return _gridView; }
+        set { VerifyAccess(); if (ReferenceEquals(_gridView, value)) return; _gridView = value; NotifyStateChanged(); }
     }
 
     public WclDataTemplate? ItemTemplate
     {
-        get => _itemTemplate;
-        set { if (ReferenceEquals(_itemTemplate, value)) return; _itemTemplate = value; NotifyStateChanged(); }
+        get { VerifyAccess(); return _itemTemplate; }
+        set { VerifyAccess(); if (ReferenceEquals(_itemTemplate, value)) return; _itemTemplate = value; NotifyStateChanged(); }
     }
 
-    public string DisplayMemberPath { get => _itemsView.DisplayMemberPath; set => _itemsView.DisplayMemberPath = value; }
+    public string DisplayMemberPath
+    {
+        get { VerifyAccess(); return _itemsView.DisplayMemberPath; }
+        set { VerifyAccess(); _itemsView.DisplayMemberPath = value; }
+    }
 
-    public IReadOnlyList<object?> SourceItems => _itemsView.SourceItems;
+    public IReadOnlyList<object?> SourceItems { get { VerifyAccess(); return _itemsView.SourceItems; } }
 
-    public System.Collections.IEnumerable? ItemsSource { get => _itemsView.ItemsSource; set => _itemsView.ItemsSource = value; }
+    public System.Collections.IEnumerable? ItemsSource
+    {
+        get { VerifyAccess(); return _itemsView.ItemsSource; }
+        set { VerifyAccess(); _itemsView.ItemsSource = value; }
+    }
 
     /// <summary>Gets the immutable snapshot of the ListView's static items.</summary>
-    public IReadOnlyList<WclListViewItemData> Items => _items;
+    public IReadOnlyList<WclListViewItemData> Items { get { VerifyAccess(); return _items; } }
 
     /// <summary>Gets or sets the selected item index, or -1 when no item is selected.</summary>
     public int SelectedIndex { get => GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
@@ -254,22 +279,28 @@ public class WclListView : WclControl
     /// <summary>Updates the selection from native user interaction and notifies TwoWay bindings.</summary>
     public void UpdateSelectedIndexFromPlatform(int value)
     {
+        VerifyAccess();
         if (SelectedIndex == value) return;
         SelectedIndex = value;
         NotifyBindingTargetValueChanged(nameof(SelectedIndex), value);
     }
 
     /// <summary>Gets the selected item, or null when no item is selected.</summary>
-    public WclListViewItemData? SelectedItem =>
-        SelectedIndex >= 0 && SelectedIndex < _items.Count ? _items[SelectedIndex] : null;
+    public WclListViewItemData? SelectedItem
+    {
+        get { VerifyAccess(); return SelectedIndex >= 0 && SelectedIndex < _items.Count ? _items[SelectedIndex] : null; }
+    }
 
     /// <summary>Gets the original ItemsSource object at the selected index, or the static item when no source is active.</summary>
-    public object? SelectedSourceItem =>
-        SelectedIndex >= 0 && SelectedIndex < _itemsView.SourceItems.Count ? _itemsView.SourceItems[SelectedIndex] : null;
+    public object? SelectedSourceItem
+    {
+        get { VerifyAccess(); return SelectedIndex >= 0 && SelectedIndex < _itemsView.SourceItems.Count ? _itemsView.SourceItems[SelectedIndex] : null; }
+    }
 
     /// <summary>Replaces all static items while retaining a valid selected index.</summary>
     public void SetItems(IEnumerable<WclListViewItemData> items)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(items);
         ItemsSource = null;
         var oldIndex = SelectedIndex;
@@ -291,6 +322,7 @@ public class WclListView : WclControl
 
     private void RefreshItemsSource(WclItemsSourceViewChangedEventArgs args)
     {
+        VerifyAccess();
         var selected = SelectedIndex >= 0 && SelectedIndex < args.PreviousItems.Count
             ? args.PreviousItems[SelectedIndex] : null;
         var replacement = _itemsView.DisplayValues
@@ -359,29 +391,34 @@ public class WclItemsControl : WclControl
     /// <summary>Gets or sets the template used to materialize each source item.</summary>
     public WclDataTemplate? ItemTemplate
     {
-        get => _itemTemplate;
-        set { if (ReferenceEquals(_itemTemplate, value)) return; _itemTemplate = value; NotifyStateChanged(); }
+        get { VerifyAccess(); return _itemTemplate; }
+        set { VerifyAccess(); if (ReferenceEquals(_itemTemplate, value)) return; _itemTemplate = value; NotifyStateChanged(); }
     }
 
     /// <summary>Gets or sets the property path used to display source items when no ItemTemplate is set.</summary>
     public string DisplayMemberPath
     {
-        get => _itemsView.DisplayMemberPath;
-        set => _itemsView.DisplayMemberPath = value;
+        get { VerifyAccess(); return _itemsView.DisplayMemberPath; }
+        set { VerifyAccess(); _itemsView.DisplayMemberPath = value; }
     }
 
     /// <summary>Gets the current source objects without converting them to display text.</summary>
-    public IReadOnlyList<object?> SourceItems => _itemsView.SourceItems;
+    public IReadOnlyList<object?> SourceItems { get { VerifyAccess(); return _itemsView.SourceItems; } }
 
     /// <summary>Gets the immutable snapshot of the currently presented text items.</summary>
-    public IReadOnlyList<WclItemsControlItem> Items => _items;
+    public IReadOnlyList<WclItemsControlItem> Items { get { VerifyAccess(); return _items; } }
 
     /// <summary>Gets or sets the enumerable source. Observable collections are tracked for changes.</summary>
-    public System.Collections.IEnumerable? ItemsSource { get => _itemsView.ItemsSource; set => _itemsView.ItemsSource = value; }
+    public System.Collections.IEnumerable? ItemsSource
+    {
+        get { VerifyAccess(); return _itemsView.ItemsSource; }
+        set { VerifyAccess(); _itemsView.ItemsSource = value; }
+    }
 
     /// <summary>Replaces all static text items and clears any bound source.</summary>
     public void SetItems(IEnumerable<WclItemsControlItem> items)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(items);
         ItemsSource = null;
         var replacement = items.ToArray();
@@ -391,11 +428,13 @@ public class WclItemsControl : WclControl
 
     private void OnItemsViewChanged(object? sender, EventArgs args)
     {
+        VerifyAccess();
         SetSnapshot(_itemsView.DisplayValues.Select(value => new WclItemsControlItem(value)));
     }
 
     private void SetSnapshot(IEnumerable<WclItemsControlItem> items)
     {
+        VerifyAccess();
         var replacement = items.ToArray();
         if (replacement.Any(item => item is null))
             throw new ArgumentException("ItemsControl items cannot contain null entries.", nameof(items));
@@ -452,18 +491,26 @@ public class WclComboBox : WclControl
 
     public WclDataTemplate? ItemTemplate
     {
-        get => _itemTemplate;
-        set { if (ReferenceEquals(_itemTemplate, value)) return; _itemTemplate = value; NotifyStateChanged(); }
+        get { VerifyAccess(); return _itemTemplate; }
+        set { VerifyAccess(); if (ReferenceEquals(_itemTemplate, value)) return; _itemTemplate = value; NotifyStateChanged(); }
     }
 
-    public string DisplayMemberPath { get => _itemsView.DisplayMemberPath; set => _itemsView.DisplayMemberPath = value; }
+    public string DisplayMemberPath
+    {
+        get { VerifyAccess(); return _itemsView.DisplayMemberPath; }
+        set { VerifyAccess(); _itemsView.DisplayMemberPath = value; }
+    }
 
-    public IReadOnlyList<object?> SourceItems => _itemsView.SourceItems;
+    public IReadOnlyList<object?> SourceItems { get { VerifyAccess(); return _itemsView.SourceItems; } }
 
-    public System.Collections.IEnumerable? ItemsSource { get => _itemsView.ItemsSource; set => _itemsView.ItemsSource = value; }
+    public System.Collections.IEnumerable? ItemsSource
+    {
+        get { VerifyAccess(); return _itemsView.ItemsSource; }
+        set { VerifyAccess(); _itemsView.ItemsSource = value; }
+    }
 
     /// <summary>Gets the immutable display snapshot of ComboBox items.</summary>
-    public IReadOnlyList<WclComboBoxItemData> Items => _items;
+    public IReadOnlyList<WclComboBoxItemData> Items { get { VerifyAccess(); return _items; } }
 
     /// <summary>Gets or sets the zero-based selected item index, or -1 when no item is selected.</summary>
     public int SelectedIndex { get => GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
@@ -471,22 +518,28 @@ public class WclComboBox : WclControl
     /// <summary>Updates the selection from native user interaction and notifies TwoWay bindings.</summary>
     public void UpdateSelectedIndexFromPlatform(int value)
     {
+        VerifyAccess();
         if (SelectedIndex == value) return;
         SelectedIndex = value;
         NotifyBindingTargetValueChanged(nameof(SelectedIndex), value);
     }
 
     /// <summary>Gets the selected display item, or null when no item is selected.</summary>
-    public WclComboBoxItemData? SelectedItem =>
-        SelectedIndex >= 0 && SelectedIndex < _items.Count ? _items[SelectedIndex] : null;
+    public WclComboBoxItemData? SelectedItem
+    {
+        get { VerifyAccess(); return SelectedIndex >= 0 && SelectedIndex < _items.Count ? _items[SelectedIndex] : null; }
+    }
 
     /// <summary>Gets the original ItemsSource object at the selected index.</summary>
-    public object? SelectedSourceItem =>
-        SelectedIndex >= 0 && SelectedIndex < _itemsView.SourceItems.Count ? _itemsView.SourceItems[SelectedIndex] : null;
+    public object? SelectedSourceItem
+    {
+        get { VerifyAccess(); return SelectedIndex >= 0 && SelectedIndex < _itemsView.SourceItems.Count ? _itemsView.SourceItems[SelectedIndex] : null; }
+    }
 
     /// <summary>Replaces all static items while preserving a still-valid selected index.</summary>
     public void SetItems(IEnumerable<WclComboBoxItemData> items)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(items);
         ItemsSource = null;
         var oldIndex = SelectedIndex;
@@ -504,6 +557,7 @@ public class WclComboBox : WclControl
 
     private void OnItemsViewChanged(object? sender, WclItemsSourceViewChangedEventArgs args)
     {
+        VerifyAccess();
         var selected = SelectedIndex >= 0 && SelectedIndex < args.PreviousItems.Count
             ? args.PreviousItems[SelectedIndex] : null;
         var replacement = _itemsView.DisplayValues
@@ -636,8 +690,14 @@ public class WclTextBox : FrameworkElement
     /// <summary>Gets or sets whether the editor accepts newline characters.</summary>
     public bool AcceptsReturn { get => GetValue(AcceptsReturnProperty); set => SetValue(AcceptsReturnProperty, value); }
 
+    private EventHandler? _textEdited;
+
     /// <summary>Updates text from a platform editing event without requiring backend-specific state.</summary>
-    public event EventHandler? TextEdited;
+    public event EventHandler? TextEdited
+    {
+        add { VerifyAccess(); _textEdited += value; }
+        remove { VerifyAccess(); _textEdited -= value; }
+    }
 
     public void UpdateTextFromPlatform(string? text)
     {
@@ -645,7 +705,7 @@ public class WclTextBox : FrameworkElement
         if (string.Equals(Text, normalized, StringComparison.Ordinal)) return;
         Text = normalized;
         NotifyBindingTargetValueChanged(nameof(Text), normalized);
-        TextEdited?.Invoke(this, EventArgs.Empty);
+        _textEdited?.Invoke(this, EventArgs.Empty);
     }
 
     private static void OnTextChanged(DependencyObject target, string oldValue, string newValue)

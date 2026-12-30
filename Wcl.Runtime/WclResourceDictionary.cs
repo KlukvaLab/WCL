@@ -3,6 +3,8 @@ namespace Wcl.Runtime;
 /// <summary>A backend-neutral keyed resource store with deterministic merged and theme lookup.</summary>
 public sealed class WclResourceDictionary
 {
+    private static readonly object s_graphGate = new();
+    private readonly object _gate = new();
     private readonly Dictionary<string, object> _entries = new(StringComparer.Ordinal);
     private readonly List<WclResourceDictionary> _merged = new();
     private readonly Dictionary<WclTheme, WclResourceDictionary> _themeDictionaries = new();
@@ -10,18 +12,31 @@ public sealed class WclResourceDictionary
     /// <summary>Raised after an entry, merged dictionary, or theme dictionary changes.</summary>
     public event EventHandler? Changed;
     /// <summary>Gets the number of local keyed entries.</summary>
-    public int Count => _entries.Count;
-    /// <summary>Gets merged dictionaries in declaration order.</summary>
-    public IReadOnlyList<WclResourceDictionary> MergedDictionaries => _merged.AsReadOnly();
-    /// <summary>Gets the theme dictionaries currently registered on this dictionary.</summary>
-    public IReadOnlyDictionary<WclTheme, WclResourceDictionary> ThemeDictionaries =>
-        new System.Collections.ObjectModel.ReadOnlyDictionary<WclTheme, WclResourceDictionary>(_themeDictionaries);
+    public int Count
+    {
+        get { lock (_gate) return _entries.Count; }
+    }
+    /// <summary>Gets a stable snapshot of merged dictionaries in declaration order.</summary>
+    public IReadOnlyList<WclResourceDictionary> MergedDictionaries
+    {
+        get { lock (_gate) return Array.AsReadOnly(_merged.ToArray()); }
+    }
+    /// <summary>Gets a stable snapshot of the theme dictionaries registered on this dictionary.</summary>
+    public IReadOnlyDictionary<WclTheme, WclResourceDictionary> ThemeDictionaries
+    {
+        get
+        {
+            lock (_gate)
+                return new System.Collections.ObjectModel.ReadOnlyDictionary<WclTheme, WclResourceDictionary>(
+                    new Dictionary<WclTheme, WclResourceDictionary>(_themeDictionaries));
+        }
+    }
 
     /// <summary>Adds a new local resource. Duplicate keys are rejected.</summary>
     public void Add(string key, object value)
     {
         ValidateKeyAndValue(key, value);
-        _entries.Add(key, value);
+        lock (_gate) _entries.Add(key, value);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -29,8 +44,11 @@ public sealed class WclResourceDictionary
     public void Set(string key, object value)
     {
         ValidateKeyAndValue(key, value);
-        if (_entries.TryGetValue(key, out var current) && ReferenceEquals(current, value)) return;
-        _entries[key] = value;
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(key, out var current) && ReferenceEquals(current, value)) return;
+            _entries[key] = value;
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -38,7 +56,10 @@ public sealed class WclResourceDictionary
     public bool Remove(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        if (!_entries.Remove(key)) return false;
+        lock (_gate)
+        {
+            if (!_entries.Remove(key)) return false;
+        }
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -62,21 +83,32 @@ public sealed class WclResourceDictionary
         {
             var dictionary = current.Dictionary;
             if (!visited.Add((dictionary, current.Theme))) continue;
-            if (dictionary._entries.TryGetValue(key, out value)) return true;
+
+            WclResourceDictionary[] merged;
+            WclResourceDictionary? fallback;
+            WclResourceDictionary? themed = null;
+            bool hasFallback;
+            bool hasThemed;
+            lock (dictionary._gate)
+            {
+                if (dictionary._entries.TryGetValue(key, out value)) return true;
+                merged = dictionary._merged.ToArray();
+                hasFallback = dictionary._themeDictionaries.TryGetValue(WclTheme.Default, out fallback);
+                hasThemed = current.Theme != WclTheme.Default &&
+                    dictionary._themeDictionaries.TryGetValue(current.Theme, out themed);
+                if (!hasThemed) themed = null;
+            }
 
             // Push in reverse lookup order so the stack preserves theme and merge precedence.
-            for (var index = 0; index < dictionary._merged.Count; index++)
-                pending.Push((dictionary._merged[index], current.Theme));
+            for (var index = 0; index < merged.Length; index++)
+                pending.Push((merged[index], current.Theme));
 
-            if (dictionary._themeDictionaries.TryGetValue(WclTheme.Default, out var fallback) &&
-                (current.Theme == WclTheme.Default ||
-                 !dictionary._themeDictionaries.TryGetValue(current.Theme, out var selected) ||
-                 !ReferenceEquals(fallback, selected)))
-                pending.Push((fallback, WclTheme.Default));
+            if (hasFallback &&
+                (current.Theme == WclTheme.Default || !hasThemed || !ReferenceEquals(fallback, themed)))
+                pending.Push((fallback!, WclTheme.Default));
 
-            if (current.Theme != WclTheme.Default &&
-                dictionary._themeDictionaries.TryGetValue(current.Theme, out var themed))
-                pending.Push((themed, current.Theme));
+            if (hasThemed)
+                pending.Push((themed!, current.Theme));
         }
 
         value = null;
@@ -98,11 +130,23 @@ public sealed class WclResourceDictionary
     {
         if (!Enum.IsDefined(theme)) throw new ArgumentOutOfRangeException(nameof(theme));
         ArgumentNullException.ThrowIfNull(dictionary);
-        if (_themeDictionaries.TryGetValue(theme, out var current) && ReferenceEquals(current, dictionary)) return;
-        EnsureCanAttach(dictionary);
-        if (_themeDictionaries.TryGetValue(theme, out current)) current.Changed -= OnNestedDictionaryChanged;
-        _themeDictionaries[theme] = dictionary;
-        dictionary.Changed += OnNestedDictionaryChanged;
+        lock (s_graphGate)
+        {
+            lock (_gate)
+            {
+                if (_themeDictionaries.TryGetValue(theme, out var current) && ReferenceEquals(current, dictionary)) return;
+            }
+
+            EnsureCanAttach(dictionary);
+            WclResourceDictionary? previous;
+            lock (_gate)
+            {
+                _themeDictionaries.TryGetValue(theme, out previous);
+                _themeDictionaries[theme] = dictionary;
+            }
+            dictionary.Changed += OnNestedDictionaryChanged;
+            if (previous is not null) previous.Changed -= OnNestedDictionaryChanged;
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -110,8 +154,15 @@ public sealed class WclResourceDictionary
     public bool RemoveThemeDictionary(WclTheme theme)
     {
         if (!Enum.IsDefined(theme)) throw new ArgumentOutOfRangeException(nameof(theme));
-        if (!_themeDictionaries.Remove(theme, out var dictionary)) return false;
-        dictionary.Changed -= OnNestedDictionaryChanged;
+        WclResourceDictionary? dictionary;
+        lock (s_graphGate)
+        {
+            lock (_gate)
+            {
+                if (!_themeDictionaries.Remove(theme, out dictionary)) return false;
+            }
+            dictionary.Changed -= OnNestedDictionaryChanged;
+        }
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -120,9 +171,12 @@ public sealed class WclResourceDictionary
     public void AddMergedDictionary(WclResourceDictionary dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
-        EnsureCanAttach(dictionary);
-        _merged.Add(dictionary);
-        dictionary.Changed += OnNestedDictionaryChanged;
+        lock (s_graphGate)
+        {
+            EnsureCanAttach(dictionary);
+            lock (_gate) _merged.Add(dictionary);
+            dictionary.Changed += OnNestedDictionaryChanged;
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -130,10 +184,16 @@ public sealed class WclResourceDictionary
     public bool RemoveMergedDictionary(WclResourceDictionary dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
-        var index = _merged.FindIndex(candidate => ReferenceEquals(candidate, dictionary));
-        if (index < 0) return false;
-        _merged.RemoveAt(index);
-        dictionary.Changed -= OnNestedDictionaryChanged;
+        lock (s_graphGate)
+        {
+            lock (_gate)
+            {
+                var index = _merged.FindIndex(candidate => ReferenceEquals(candidate, dictionary));
+                if (index < 0) return false;
+                _merged.RemoveAt(index);
+            }
+            dictionary.Changed -= OnNestedDictionaryChanged;
+        }
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -143,9 +203,12 @@ public sealed class WclResourceDictionary
         if (ReferenceEquals(dictionary, this) ||
             dictionary.ContainsDictionary(this, new HashSet<WclResourceDictionary>(ReferenceEqualityComparer.Instance)))
             throw new InvalidOperationException("Merging this dictionary would create a resource lookup cycle.");
-        if (_merged.Any(candidate => ReferenceEquals(candidate, dictionary)) ||
-            _themeDictionaries.Values.Any(candidate => ReferenceEquals(candidate, dictionary)))
-            throw new InvalidOperationException("The same resource dictionary cannot be attached more than once.");
+        lock (_gate)
+        {
+            if (_merged.Any(candidate => ReferenceEquals(candidate, dictionary)) ||
+                _themeDictionaries.Values.Any(candidate => ReferenceEquals(candidate, dictionary)))
+                throw new InvalidOperationException("The same resource dictionary cannot be attached more than once.");
+        }
     }
 
     private bool ContainsDictionary(WclResourceDictionary target, HashSet<WclResourceDictionary> visited)
@@ -156,8 +219,15 @@ public sealed class WclResourceDictionary
         {
             if (!visited.Add(current)) continue;
             if (ReferenceEquals(current, target)) return true;
-            foreach (var merged in current._merged) pending.Push(merged);
-            foreach (var themed in current._themeDictionaries.Values) pending.Push(themed);
+            WclResourceDictionary[] merged;
+            WclResourceDictionary[] themed;
+            lock (current._gate)
+            {
+                merged = current._merged.ToArray();
+                themed = current._themeDictionaries.Values.ToArray();
+            }
+            foreach (var nested in merged) pending.Push(nested);
+            foreach (var nested in themed) pending.Push(nested);
         }
         return false;
     }

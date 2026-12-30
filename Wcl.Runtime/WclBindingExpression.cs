@@ -113,6 +113,7 @@ public sealed class WclBindingExpression : IDisposable
     {
         ValidateArguments(target, path, apply);
         ArgumentNullException.ThrowIfNull(scope);
+        scope.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(elementName);
         var expression = new WclBindingExpression(target, path, apply, () => scope.FindName(elementName), scope, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
         target.RegisterBinding(expression);
@@ -136,6 +137,7 @@ public sealed class WclBindingExpression : IDisposable
     /// <summary>Releases all source and target subscriptions.</summary>
     public void Dispose()
     {
+        _target.VerifyAccess();
         lock (_dispatchGate)
         {
             if (_disposed) return;
@@ -156,6 +158,7 @@ public sealed class WclBindingExpression : IDisposable
     private static void ValidateArguments(FrameworkElement target, string path, Action<object?> apply)
     {
         ArgumentNullException.ThrowIfNull(target);
+        target.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(apply);
         if (path.Length > MaximumPathLength || !IsValidPath(path))
@@ -350,7 +353,7 @@ public sealed class WclBindingExpression : IDisposable
     {
         if (!string.IsNullOrEmpty(args.PropertyName) &&
             !string.Equals(args.PropertyName, _segments[index], StringComparison.Ordinal)) return;
-        if (_dispatcher.CheckAccess())
+        if (_target.CheckAccess() && _dispatcher.CheckAccess())
         {
             RefreshPath(index);
             return;
@@ -399,6 +402,7 @@ public sealed class WclBindingExpression : IDisposable
 
     private void RefreshPath(int changedSegment = 0)
     {
+        _target.VerifyAccess();
         int refreshGeneration;
         lock (_dispatchGate)
         {

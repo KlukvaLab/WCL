@@ -31,6 +31,45 @@ rather than inferred from the presence of a corresponding native Avalonia object
 - Cross-thread notifications must be dispatched to the owning thread before
   mutating Runtime state.
 
+### Thread ownership and external notifications
+
+- Every `DependencyObject` captures its construction `Thread`. `CheckAccess()`
+  compares the current thread with that owner; `VerifyAccess()` rejects access
+  from any other thread. Dependency-property reads are guarded as well as writes.
+- Visual-tree operations verify both the parent and child owners before changing
+  ownership. An element constructed on a different thread cannot be adopted,
+  even when it is detached.
+- Runtime event subscription/delivery, routed-event registration/delivery,
+  layout entry points and layout-result reads, DataContext/name lookup,
+  template/visual-state mutations, control item snapshots, and binding
+  expression construction/disposal are owner-thread work.
+- `WclStackPanel.Orientation` and `Spacing` are ordinary CLR properties, so
+  they explicitly verify owner access and invalidate Measure after an effective
+  value change. `PresentedContent` reads and template factory entry points are
+  guarded before executing user-provided factories.
+- Avalonia's WCL builders create native controls and Runtime elements only on
+  `Dispatcher.UIThread`, so newly created objects have the same owner as the
+  presented tree.
+- Runtime mutations are not automatically posted to a dispatcher. The caller
+  must enter Runtime APIs on the owning thread. WCL is not generally thread-safe.
+- `IWclDispatcher` is an ingress mechanism for external notifications such as
+  `INotifyPropertyChanged`, `INotifyCollectionChanged`, item-property changes,
+  and DynamicResource refreshes. Delivery must still be checked against the
+  actual Runtime target's owner. `WclInlineDispatcher` executes inline and does
+  not marshal; using it for worker-thread notifications causes the owner guard
+  to reject the attempted Runtime update rather than corrupt the tree.
+- `WclItemsSourceView` owns its immutable source/display snapshots on its
+  creation thread. Its source enumerable must not be concurrently mutated while
+  the view enumerates it; change notifications are dispatched after mutation.
+- `WclResourceDictionary` is a distinct synchronized data store. Entry reads
+  and writes use an internal lock; merged/theme graph changes are serialized by
+  a graph lock; `Changed` is raised after locks are released. DynamicResource
+  expressions remain owner-thread-bound even when a dictionary changes on a
+  worker thread.
+- Public collection views are stable snapshots or guarded views. Holding a
+  previously obtained collection reference cannot expose a mutable backing
+  list to a worker thread.
+
 ### Dependency-property callbacks and value-source mutation
 
 - Dependency-property stores belong to one Runtime object and are mutated only

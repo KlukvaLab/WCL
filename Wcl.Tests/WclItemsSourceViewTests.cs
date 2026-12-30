@@ -277,6 +277,51 @@ public sealed class WclItemsSourceViewTests
 
 
     [Fact]
+    public void InlineDispatcherDoesNotAllowWorkerNotificationToMutateTheViewSnapshot()
+    {
+        var source = new ObservableCollection<string> { "initial" };
+        var view = new WclItemsSourceView { ItemsSource = source };
+        Exception? workerError = null;
+
+        var worker = new Thread(() =>
+        {
+            try { source.Add("worker"); }
+            catch (Exception exception) { workerError = exception; }
+        });
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(workerError);
+        Assert.Equal(new[] { "initial" }, view.DisplayValues);
+
+        source.Add("owner");
+        Assert.Equal(new[] { "initial", "worker", "owner" }, view.DisplayValues);
+        view.Dispose();
+    }
+
+    [Fact]
+    public void ViewReadsAndDisposalRequireTheViewOwnerThread()
+    {
+        var view = new WclItemsSourceView { ItemsSource = new[] { "initial" } };
+        Exception? readError = null;
+        Exception? disposeError = null;
+        var worker = new Thread(() =>
+        {
+            try { _ = view.SourceItems; }
+            catch (Exception exception) { readError = exception; }
+            try { view.Dispose(); }
+            catch (Exception exception) { disposeError = exception; }
+        });
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(readError);
+        Assert.IsType<InvalidOperationException>(disposeError);
+        Assert.Equal(new object?[] { "initial" }, view.SourceItems);
+        view.Dispose();
+    }
+
+    [Fact]
     public void WorkerCollectionNotificationsAreDispatchedAndCoalesced()
     {
         var dispatcher = new FakeDispatcher();

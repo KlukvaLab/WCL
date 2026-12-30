@@ -1,5 +1,3 @@
-using System.Collections.ObjectModel;
-
 namespace Wcl.Runtime;
 
 /// <summary>Describes a change to an element's effective data context.</summary>
@@ -17,30 +15,46 @@ public sealed class WclDataContextChangedEventArgs(object? oldValue, object? new
 public class UIElement : DependencyObject
 {
     private readonly List<UIElement> _visualChildren = new();
-    private readonly ReadOnlyCollection<UIElement> _readOnlyVisualChildren;
+    private readonly VisualChildrenCollection _readOnlyVisualChildren;
     private readonly Dictionary<WclRoutedEvent, List<InstanceHandlerRegistration>> _eventHandlers = new();
+    private EventHandler<WclLayoutInvalidatedEventArgs>? _layoutInvalidated;
+    private EventHandler? _visualTreeChanged;
+    private UIElement? _parent;
 
     /// <summary>Initializes an element with an empty visual-child collection.</summary>
     public UIElement()
     {
-        _readOnlyVisualChildren = _visualChildren.AsReadOnly();
+        _readOnlyVisualChildren = new VisualChildrenCollection(this);
     }
 
     /// <summary>Gets the visual parent, or null when this element is detached.</summary>
-    public UIElement? Parent { get; private set; }
+    public UIElement? Parent
+    {
+        get { VerifyAccess(); return _parent; }
+        private set => _parent = value;
+    }
 
     /// <summary>Raised when this element or one of its descendants invalidates layout.</summary>
-    public event EventHandler<WclLayoutInvalidatedEventArgs>? LayoutInvalidated;
+    public event EventHandler<WclLayoutInvalidatedEventArgs>? LayoutInvalidated
+    {
+        add { VerifyAccess(); _layoutInvalidated += value; }
+        remove { VerifyAccess(); _layoutInvalidated -= value; }
+    }
 
     /// <summary>Raised on an element and its descendants when an ancestor relationship changes.</summary>
-    public event EventHandler? VisualTreeChanged;
+    public event EventHandler? VisualTreeChanged
+    {
+        add { VerifyAccess(); _visualTreeChanged += value; }
+        remove { VerifyAccess(); _visualTreeChanged -= value; }
+    }
 
     /// <summary>Marks this element's measure and arrange results as stale.</summary>
     public void InvalidateMeasure()
     {
+        VerifyAccess();
         if (this is FrameworkElement element)
             element.MarkMeasureInvalid();
-        LayoutInvalidated?.Invoke(this, new WclLayoutInvalidatedEventArgs(WclLayoutInvalidationKind.Measure));
+        _layoutInvalidated?.Invoke(this, new WclLayoutInvalidatedEventArgs(WclLayoutInvalidationKind.Measure));
         if (Parent is FrameworkElement parent)
             parent.InvalidateMeasure();
     }
@@ -48,20 +62,26 @@ public class UIElement : DependencyObject
     /// <summary>Marks this element's arrange result as stale.</summary>
     public void InvalidateArrange()
     {
+        VerifyAccess();
         if (this is FrameworkElement element)
             element.MarkArrangeInvalid();
-        LayoutInvalidated?.Invoke(this, new WclLayoutInvalidatedEventArgs(WclLayoutInvalidationKind.Arrange));
+        _layoutInvalidated?.Invoke(this, new WclLayoutInvalidatedEventArgs(WclLayoutInvalidationKind.Arrange));
         if (Parent is FrameworkElement parent)
             parent.InvalidateArrange();
     }
 
     /// <summary>Gets the read-only list of visual children owned by this element.</summary>
-    public IReadOnlyList<UIElement> VisualChildren => _readOnlyVisualChildren;
+    public IReadOnlyList<UIElement> VisualChildren
+    {
+        get { VerifyAccess(); return _readOnlyVisualChildren; }
+    }
 
     /// <summary>Adds a visual child, enforcing single-parent ownership and acyclic trees.</summary>
     protected void AddVisualChild(UIElement child)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(child);
+        child.VerifyAccess();
         if (ReferenceEquals(child, this))
             throw new InvalidOperationException("An element cannot be its own visual child.");
         if (child.Parent is not null)
@@ -83,7 +103,9 @@ public class UIElement : DependencyObject
     /// <summary>Removes a visual child and clears its parent link.</summary>
     protected bool RemoveVisualChild(UIElement child)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(child);
+        child.VerifyAccess();
         var childIndex = _visualChildren.IndexOf(child);
         if (childIndex < 0)
         {
@@ -105,6 +127,9 @@ public class UIElement : DependencyObject
     /// <summary>Atomically replaces a visual child while maintaining parent links.</summary>
     protected void ReplaceVisualChild(UIElement? oldChild, UIElement? newChild)
     {
+        VerifyAccess();
+        oldChild?.VerifyAccess();
+        newChild?.VerifyAccess();
         if (ReferenceEquals(oldChild, newChild))
             return;
 
@@ -146,6 +171,7 @@ public class UIElement : DependencyObject
     /// <summary>Adds an instance handler for a routed event.</summary>
     public void AddHandler(WclRoutedEvent routedEvent, EventHandler<WclRoutedEventArgs> handler, bool handledEventsToo = false)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(routedEvent);
         ArgumentNullException.ThrowIfNull(handler);
         if (!_eventHandlers.TryGetValue(routedEvent, out var handlers))
@@ -156,6 +182,7 @@ public class UIElement : DependencyObject
     /// <summary>Removes the first matching instance handler for a routed event.</summary>
     public bool RemoveHandler(WclRoutedEvent routedEvent, EventHandler<WclRoutedEventArgs> handler)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(routedEvent);
         ArgumentNullException.ThrowIfNull(handler);
         if (!_eventHandlers.TryGetValue(routedEvent, out var handlers))
@@ -173,6 +200,7 @@ public class UIElement : DependencyObject
     /// <summary>Raises a routed event and invokes class and instance handlers along the visual route.</summary>
     public void RaiseEvent(WclRoutedEventArgs args)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(args);
         var routedEvent = args.RoutedEvent ?? throw new ArgumentException("RoutedEvent must be set before raising.", nameof(args));
         if (!routedEvent.OwnerType.IsInstanceOfType(this))
@@ -220,7 +248,8 @@ public class UIElement : DependencyObject
 
     private void NotifyVisualTreeChangedRecursively()
     {
-        VisualTreeChanged?.Invoke(this, EventArgs.Empty);
+        VerifyAccess();
+        _visualTreeChanged?.Invoke(this, EventArgs.Empty);
         foreach (var child in _visualChildren.ToArray())
             child.NotifyVisualTreeChangedRecursively();
     }
@@ -229,6 +258,30 @@ public class UIElement : DependencyObject
     protected virtual void OnVisualChildrenChanged()
     {
         InvalidateMeasure();
+    }
+
+    private sealed class VisualChildrenCollection(UIElement owner) : IReadOnlyList<UIElement>
+    {
+        public int Count
+        {
+            get { owner.VerifyAccess(); return owner._visualChildren.Count; }
+        }
+
+        public UIElement this[int index]
+        {
+            get { owner.VerifyAccess(); return owner._visualChildren[index]; }
+        }
+
+        public IEnumerator<UIElement> GetEnumerator()
+        {
+            owner.VerifyAccess();
+            // Iteration receives a stable immutable snapshot. The collection itself
+            // remains owner-thread-affine, but an already-created enumerator cannot
+            // race a later visual-tree mutation.
+            return owner._visualChildren.ToArray().AsEnumerable().GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed record InstanceHandlerRegistration(
@@ -246,11 +299,23 @@ public sealed class WclBindingTargetValueChangedEventArgs(string propertyName, o
 /// <summary>Base for WCL elements with shared layout and presentation properties.</summary>
 public partial class FrameworkElement : UIElement
 {
+    private EventHandler? _stateChanged;
+    private EventHandler<WclBindingTargetValueChangedEventArgs>? _bindingTargetValueChanged;
+    private EventHandler<WclDataContextChangedEventArgs>? _dataContextChanged;
+
     /// <summary>Raised when a framework property changes and a backend should refresh its native element.</summary>
-    public event EventHandler? StateChanged;
+    public event EventHandler? StateChanged
+    {
+        add { VerifyAccess(); _stateChanged += value; }
+        remove { VerifyAccess(); _stateChanged -= value; }
+    }
 
     /// <summary>Raised only for values changed by user/platform interaction, not by binding application.</summary>
-    public event EventHandler<WclBindingTargetValueChangedEventArgs>? BindingTargetValueChanged;
+    public event EventHandler<WclBindingTargetValueChangedEventArgs>? BindingTargetValueChanged
+    {
+        add { VerifyAccess(); _bindingTargetValueChanged += value; }
+        remove { VerifyAccess(); _bindingTargetValueChanged -= value; }
+    }
 
     private FrameworkElement? _dataContextParent;
     private object? _localDataContext;
@@ -258,23 +323,33 @@ public partial class FrameworkElement : UIElement
     private bool _hasLocalDataContext;
     private readonly List<IDisposable> _bindings = new();
     private bool _disposingBindings;
-    public event EventHandler<WclDataContextChangedEventArgs>? DataContextChanged;
+    public event EventHandler<WclDataContextChangedEventArgs>? DataContextChanged
+    {
+        add { VerifyAccess(); _dataContextChanged += value; }
+        remove { VerifyAccess(); _dataContextChanged -= value; }
+    }
     /// <summary>Gets or sets the local data context, or the value inherited from the visual parent.</summary>
     public object? DataContext
     {
-        get => _hasLocalDataContext ? _localDataContext : _dataContextParent?.DataContext;
-        set { _localDataContext = value; _hasLocalDataContext = true; RaiseDataContextChanged(DataContext); }
+        get { VerifyAccess(); return _hasLocalDataContext ? _localDataContext : _dataContextParent?.DataContext; }
+        set { VerifyAccess(); _localDataContext = value; _hasLocalDataContext = true; RaiseDataContextChanged(DataContext); }
     }
     /// <summary>Clears the local value and resumes inheritance from the visual parent.</summary>
     public void ClearDataContext()
     {
+        VerifyAccess();
         if (!_hasLocalDataContext) return;
         _localDataContext = null;
         _hasLocalDataContext = false;
         RaiseDataContextChanged(DataContext);
     }
     /// <summary>Gets or sets the XAML name of this element within its owning namescope.</summary>
-    public string? Name { get; set; }
+    private string? _name;
+    public string? Name
+    {
+        get { VerifyAccess(); return _name; }
+        set { VerifyAccess(); _name = value; }
+    }
 
     /// <summary>Gets the resources declared directly on this element.</summary>
     public WclResourceDictionary Resources { get; } = new();
@@ -282,6 +357,7 @@ public partial class FrameworkElement : UIElement
     /// <summary>Searches this element's resources and then each visual ancestor's resources.</summary>
     public bool TryFindResource(string key, out object? value)
     {
+        VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         for (UIElement? current = this; current is not null; current = current.Parent)
         {
@@ -301,13 +377,18 @@ public partial class FrameworkElement : UIElement
             : throw new KeyNotFoundException($"Resource '{key}' was not found in the element resource scope.");
 
     /// <summary>Notifies backend adapters that framework state changed.</summary>
-    protected void NotifyStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
+    protected void NotifyStateChanged()
+    {
+        VerifyAccess();
+        _stateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Reports a value changed by platform/user interaction to active TwoWay bindings.</summary>
     protected internal void NotifyBindingTargetValueChanged(string propertyName, object? value)
     {
+        VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
-        BindingTargetValueChanged?.Invoke(this, new WclBindingTargetValueChangedEventArgs(propertyName, value));
+        _bindingTargetValueChanged?.Invoke(this, new WclBindingTargetValueChangedEventArgs(propertyName, value));
     }
     protected override void OnVisualParentChanged()
     {
@@ -323,11 +404,12 @@ public partial class FrameworkElement : UIElement
     {
         var old = _lastEffectiveDataContext;
         _lastEffectiveDataContext = value;
-        if (!ReferenceEquals(old, value)) DataContextChanged?.Invoke(this, new WclDataContextChangedEventArgs(old, value));
+        if (!ReferenceEquals(old, value)) _dataContextChanged?.Invoke(this, new WclDataContextChangedEventArgs(old, value));
     }
 
     internal void RegisterBinding(IDisposable binding)
     {
+        VerifyAccess();
         ArgumentNullException.ThrowIfNull(binding);
         if (_disposingBindings)
         {
@@ -339,13 +421,18 @@ public partial class FrameworkElement : UIElement
 
         _bindings.Add(binding);
     }
-    internal void UnregisterBinding(IDisposable binding) => _bindings.Remove(binding);
+    internal void UnregisterBinding(IDisposable binding)
+    {
+        VerifyAccess();
+        _bindings.Remove(binding);
+    }
 
     /// <summary>Disposes bindings and data-source subscriptions on this element and all descendants.</summary>
     public void DisposeBindings() => DisposeBindingsRecursively();
 
     internal void DisposeBindingsRecursively()
     {
+        VerifyAccess();
         if (_disposingBindings) return;
 
         _disposingBindings = true;
@@ -576,29 +663,44 @@ public class WclBorder : WclContentControl
 /// <summary>A scoped name registry for resolving named elements.</summary>
 public sealed class WclNameScope
 {
+    private readonly Thread _ownerThread = Thread.CurrentThread;
     private readonly Dictionary<string, UIElement> _elements = new(StringComparer.Ordinal);
+    private EventHandler? _changed;
+
+    internal void VerifyAccess()
+    {
+        if (!ReferenceEquals(Thread.CurrentThread, _ownerThread))
+            throw new InvalidOperationException("A WCL namescope can only be accessed from the thread that created it.");
+    }
 
     /// <summary>Raised whenever a name becomes available or is removed.</summary>
-    public event EventHandler? Changed;
+    public event EventHandler? Changed
+    {
+        add { VerifyAccess(); _changed += value; }
+        remove { VerifyAccess(); _changed -= value; }
+    }
 
     /// <summary>Registers a name. Duplicate names are rejected.</summary>
     public void Register(string name, UIElement element)
     {
+        VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(element);
+        element.VerifyAccess();
         if (!_elements.TryAdd(name, element))
             throw new WclTemplateValidationException(new WclRuntimeDiagnostic(
                 WclRuntimeDiagnosticCodes.DuplicateTemplateName,
                 WclDiagnosticSeverity.Error,
                 $"An element named '{name}' is already registered in this namescope.",
                 name));
-        Changed?.Invoke(this, EventArgs.Empty);
+        _changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Creates a namescope containing every named FrameworkElement in a visual subtree.</summary>
     public static WclNameScope CreateFromVisualTree(UIElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        root.VerifyAccess();
         var scope = new WclNameScope();
         var pending = new Stack<UIElement>();
         pending.Push(root);
@@ -619,6 +721,7 @@ public sealed class WclNameScope
     /// <summary>Finds a previously registered element, or null if the name is unknown.</summary>
     public UIElement? FindName(string name)
     {
+        VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return _elements.GetValueOrDefault(name);
     }
@@ -626,8 +729,10 @@ public sealed class WclNameScope
     /// <summary>Unregisters a name only when it currently refers to the supplied element.</summary>
     public bool Unregister(string name, UIElement element)
     {
+        VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(element);
+        element.VerifyAccess();
         return _elements.TryGetValue(name, out var current) &&
                ReferenceEquals(current, element) && RemoveRegisteredName(name);
     }
@@ -635,7 +740,7 @@ public sealed class WclNameScope
     private bool RemoveRegisteredName(string name)
     {
         var removed = _elements.Remove(name);
-        if (removed) Changed?.Invoke(this, EventArgs.Empty);
+        if (removed) _changed?.Invoke(this, EventArgs.Empty);
         return removed;
     }
 }

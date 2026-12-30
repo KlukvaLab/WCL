@@ -29,32 +29,64 @@ public sealed class WclLayoutInvalidatedEventArgs(WclLayoutInvalidationKind kind
 /// <summary>Base measure/arrange contract. Backend adapters translate these calls to their layout engine.</summary>
 public partial class FrameworkElement
 {
+    private WclSize _desiredSize;
+    private WclRect _layoutSlot;
+    private WclRect _arrangedRect;
+    private bool _isMeasureValid;
+    private bool _isArrangeValid;
+
     /// <summary>Gets the most recently calculated desired size.</summary>
-    public WclSize DesiredSize { get; private set; }
+    public WclSize DesiredSize
+    {
+        get { VerifyAccess(); return _desiredSize; }
+        private set => _desiredSize = value;
+    }
 
     /// <summary>Gets the outer slot assigned by the parent panel.</summary>
-    public WclRect LayoutSlot { get; private set; }
+    public WclRect LayoutSlot
+    {
+        get { VerifyAccess(); return _layoutSlot; }
+        private set => _layoutSlot = value;
+    }
 
     /// <summary>Gets the content rectangle after margin and alignment have been applied.</summary>
-    public WclRect ArrangedRect { get; private set; }
+    public WclRect ArrangedRect
+    {
+        get { VerifyAccess(); return _arrangedRect; }
+        private set => _arrangedRect = value;
+    }
 
     /// <summary>Whether the most recent Measure result is current.</summary>
-    public bool IsMeasureValid { get; private set; }
+    public bool IsMeasureValid
+    {
+        get { VerifyAccess(); return _isMeasureValid; }
+        private set => _isMeasureValid = value;
+    }
 
     /// <summary>Whether the most recent Arrange result is current.</summary>
-    public bool IsArrangeValid { get; private set; }
+    public bool IsArrangeValid
+    {
+        get { VerifyAccess(); return _isArrangeValid; }
+        private set => _isArrangeValid = value;
+    }
 
     internal void MarkMeasureInvalid()
     {
+        VerifyAccess();
         IsMeasureValid = false;
         IsArrangeValid = false;
     }
 
-    internal void MarkArrangeInvalid() => IsArrangeValid = false;
+    internal void MarkArrangeInvalid()
+    {
+        VerifyAccess();
+        IsArrangeValid = false;
+    }
 
     /// <summary>Measures this element against an available size.</summary>
     public void Measure(WclSize availableSize)
     {
+        VerifyAccess();
         ValidateConstraint(availableSize);
         if (Visibility == WclVisibility.Collapsed)
         {
@@ -83,6 +115,7 @@ public partial class FrameworkElement
     /// <summary>Arranges this element inside the supplied layout slot.</summary>
     public void Arrange(WclRect finalRect)
     {
+        VerifyAccess();
         if (!double.IsFinite(finalRect.X) || !double.IsFinite(finalRect.Y) ||
             !double.IsFinite(finalRect.Width) || !double.IsFinite(finalRect.Height) ||
             finalRect.Width < 0 || finalRect.Height < 0)

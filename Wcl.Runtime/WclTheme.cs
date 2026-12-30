@@ -27,15 +27,22 @@ public partial class FrameworkElement
     private WclTheme _lastActualTheme = WclTheme.Light;
     private FrameworkElement? _themeParent;
 
+    private EventHandler<WclThemeChangedEventArgs>? _actualThemeChanged;
+
     /// <summary>Raised when this element's effective theme changes.</summary>
-    public event EventHandler<WclThemeChangedEventArgs>? ActualThemeChanged;
+    public event EventHandler<WclThemeChangedEventArgs>? ActualThemeChanged
+    {
+        add { VerifyAccess(); _actualThemeChanged += value; }
+        remove { VerifyAccess(); _actualThemeChanged -= value; }
+    }
 
     /// <summary>Gets or sets the local theme override. Default inherits from the visual parent.</summary>
     public WclTheme RequestedTheme
     {
-        get => _requestedTheme;
+        get { VerifyAccess(); return _requestedTheme; }
         set
         {
+            VerifyAccess();
             if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
             if (_requestedTheme == value) return;
             _requestedTheme = value;
@@ -44,8 +51,14 @@ public partial class FrameworkElement
     }
 
     /// <summary>Gets the effective theme, inherited from the visual parent or Light at the root.</summary>
-    public WclTheme ActualTheme =>
-        _requestedTheme != WclTheme.Default ? _requestedTheme : _themeParent?.ActualTheme ?? WclTheme.Light;
+    public WclTheme ActualTheme
+    {
+        get
+        {
+            VerifyAccess();
+            return _requestedTheme != WclTheme.Default ? _requestedTheme : _themeParent?.ActualTheme ?? WclTheme.Light;
+        }
+    }
 
     internal void OnThemeVisualParentChanged()
     {
@@ -63,6 +76,6 @@ public partial class FrameworkElement
         if (_lastActualTheme == current) return;
         var old = _lastActualTheme;
         _lastActualTheme = current;
-        ActualThemeChanged?.Invoke(this, new WclThemeChangedEventArgs(old, current));
+        _actualThemeChanged?.Invoke(this, new WclThemeChangedEventArgs(old, current));
     }
 }

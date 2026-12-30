@@ -190,6 +190,72 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void ConcurrentResourceReadsAndEntryUpdatesRemainConsistent()
+    {
+        var dictionary = new WclResourceDictionary();
+        dictionary.Set("Counter", 0);
+        Exception? writerError = null;
+        Exception? readerError = null;
+        using var start = new ManualResetEventSlim(false);
+
+        var writer = new Thread(() =>
+        {
+            try
+            {
+                start.Wait();
+                for (var index = 1; index <= 10_000; index++)
+                    dictionary.Set("Counter", index);
+            }
+            catch (Exception exception) { writerError = exception; }
+        });
+        var reader = new Thread(() =>
+        {
+            try
+            {
+                start.Wait();
+                for (var index = 0; index < 10_000; index++)
+                {
+                    Assert.True(dictionary.TryGetValue("Counter", out var value));
+                    Assert.IsType<int>(value);
+                    Assert.IsType<int>(dictionary.Get("Counter"));
+                }
+            }
+            catch (Exception exception) { readerError = exception; }
+        });
+
+        writer.Start();
+        reader.Start();
+        start.Set();
+        Assert.True(writer.Join(TimeSpan.FromSeconds(10)));
+        Assert.True(reader.Join(TimeSpan.FromSeconds(10)));
+
+        Assert.Null(writerError);
+        Assert.Null(readerError);
+        Assert.Equal(10_000, dictionary.Get("Counter"));
+    }
+
+    [Fact]
+    public void MergedAndThemeDictionaryCollectionsAreStableSnapshots()
+    {
+        var root = new WclResourceDictionary();
+        var firstMerged = new WclResourceDictionary();
+        var secondMerged = new WclResourceDictionary();
+        root.AddMergedDictionary(firstMerged);
+        var mergedSnapshot = root.MergedDictionaries;
+        root.AddMergedDictionary(secondMerged);
+        Assert.Single(mergedSnapshot);
+        Assert.Equal(2, root.MergedDictionaries.Count);
+
+        var firstTheme = new WclResourceDictionary();
+        var secondTheme = new WclResourceDictionary();
+        root.SetThemeDictionary(WclTheme.Light, firstTheme);
+        var themeSnapshot = root.ThemeDictionaries;
+        root.SetThemeDictionary(WclTheme.Dark, secondTheme);
+        Assert.Single(themeSnapshot);
+        Assert.Equal(2, root.ThemeDictionaries.Count);
+    }
+
+    [Fact]
     public void DynamicResourceWorkerNotificationsAreCoalesced()
     {
         var root = new WclStackPanel();

@@ -8,30 +8,38 @@ public sealed class WclGrid : WclPanel
     private double _rowSpacing;
     private double _columnSpacing;
     private bool _isLayoutPass;
+    private readonly WclGridDefinitionCollection<WclRowDefinition> _rowDefinitions;
+    private readonly WclGridDefinitionCollection<WclColumnDefinition> _columnDefinitions;
 
     /// <summary>Creates an empty Grid with implicit single-cell behavior.</summary>
     public WclGrid()
     {
-        RowDefinitions = new WclGridDefinitionCollection<WclRowDefinition>(InvalidateMeasure, EnsureDefinitionsMutable);
-        ColumnDefinitions = new WclGridDefinitionCollection<WclColumnDefinition>(InvalidateMeasure, EnsureDefinitionsMutable);
+        _rowDefinitions = new WclGridDefinitionCollection<WclRowDefinition>(InvalidateMeasure, EnsureDefinitionsMutable, VerifyAccess);
+        _columnDefinitions = new WclGridDefinitionCollection<WclColumnDefinition>(InvalidateMeasure, EnsureDefinitionsMutable, VerifyAccess);
     }
 
     /// <summary>Gets the ordered row definitions. An empty axis has one implicit Star track.</summary>
-    public WclGridDefinitionCollection<WclRowDefinition> RowDefinitions { get; }
+    public WclGridDefinitionCollection<WclRowDefinition> RowDefinitions
+    {
+        get { VerifyAccess(); return _rowDefinitions; }
+    }
     /// <summary>Gets the ordered column definitions. An empty axis has one implicit Star track.</summary>
-    public WclGridDefinitionCollection<WclColumnDefinition> ColumnDefinitions { get; }
+    public WclGridDefinitionCollection<WclColumnDefinition> ColumnDefinitions
+    {
+        get { VerifyAccess(); return _columnDefinitions; }
+    }
 
     /// <summary>Gets or sets the gap between adjacent rows.</summary>
     public double RowSpacing
     {
-        get => _rowSpacing;
+        get { VerifyAccess(); return _rowSpacing; }
         set => SetSpacing(ref _rowSpacing, value);
     }
 
     /// <summary>Gets or sets the gap between adjacent columns.</summary>
     public double ColumnSpacing
     {
-        get => _columnSpacing;
+        get { VerifyAccess(); return _columnSpacing; }
         set => SetSpacing(ref _columnSpacing, value);
     }
 
@@ -385,12 +393,14 @@ public sealed class WclGrid : WclPanel
 
     private void EnsureDefinitionsMutable()
     {
+        VerifyAccess();
         if (_isLayoutPass)
             throw new InvalidOperationException("Grid definitions cannot be modified during Measure or Arrange.");
     }
 
     private void SetSpacing(ref double field, double value)
     {
+        VerifyAccess();
         if (!double.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(nameof(value));
         if (field == value) return;
         field = value;

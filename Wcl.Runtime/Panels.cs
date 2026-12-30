@@ -18,22 +18,28 @@ public sealed class WclStackPanel : WclPanel
     /// <summary>Gets or sets the direction in which children are laid out.</summary>
     public WclOrientation Orientation
     {
-        get => _orientation;
+        get { VerifyAccess(); return _orientation; }
         set
         {
+            VerifyAccess();
             if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            if (_orientation == value) return;
             _orientation = value;
+            InvalidateMeasure();
         }
     }
 
     /// <summary>Gets or sets the non-negative gap inserted between participating children.</summary>
     public double Spacing
     {
-        get => _spacing;
+        get { VerifyAccess(); return _spacing; }
         set
         {
+            VerifyAccess();
             if (!double.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+            if (_spacing.Equals(value)) return;
             _spacing = value;
+            InvalidateMeasure();
         }
     }
 

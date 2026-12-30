@@ -102,7 +102,7 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
     }
 
     [Fact]
-    public void RuntimeProxyStateChangesFromWorkerThreadAreAppliedOnAvaloniaUiThread()
+    public void RuntimeProxyRejectsWorkerThreadMutationBeforeNativeSynchronization()
     {
         var window = new WclAvaloniaBuilder().BuildRuntimeWindow(
             WclXamlParser.Parse("<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><StackPanel><TextBlock Text=\"before\" /></StackPanel></Window>"));
@@ -114,13 +114,21 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
         {
             window.Show();
             Dispatcher.UIThread.RunJobs();
-            var worker = new Thread(() => runtimeText.Text = "after");
+            Exception? workerError = null;
+            var worker = new Thread(() =>
+            {
+                try { runtimeText.Text = "after"; }
+                catch (Exception exception) { workerError = exception; }
+            });
             worker.Start();
             Assert.True(worker.Join(TimeSpan.FromSeconds(5)), "The Runtime mutation worker did not finish.");
 
+            Assert.IsType<InvalidOperationException>(workerError);
+            Assert.Contains("owning thread", workerError!.Message, StringComparison.Ordinal);
+            Assert.Equal("before", runtimeText.Text);
             Assert.Equal("before", nativeText.Text);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal("after", nativeText.Text);
+            Assert.Equal("before", nativeText.Text);
         }
         finally
         {

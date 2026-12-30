@@ -38,19 +38,38 @@ public sealed class WclItemsSourceView : IDisposable
     private bool _raisingChanged;
     private readonly Queue<WclItemsSourceViewChangedEventArgs> _pendingChanged = new();
     private const int MaximumSnapshotItems = 100_000;
+    private readonly Thread _ownerThread = Thread.CurrentThread;
 
     public WclItemsSourceView(IWclDispatcher? dispatcher = null)
     {
         _dispatcher = dispatcher ?? WclInlineDispatcher.Instance;
     }
 
-    public event EventHandler<WclItemsSourceViewChangedEventArgs>? Changed;
+    /// <summary>Returns whether the current thread is the owner of the view snapshot.</summary>
+    public bool CheckAccess() => ReferenceEquals(Thread.CurrentThread, _ownerThread);
+
+    /// <summary>Rejects access outside the thread that owns the view snapshot.</summary>
+    public void VerifyAccess()
+    {
+        if (!CheckAccess())
+            throw new InvalidOperationException(
+                $"'{nameof(WclItemsSourceView)}' can only be accessed from its owning thread " +
+                $"({_ownerThread.ManagedThreadId}); current thread is {Thread.CurrentThread.ManagedThreadId}.");
+    }
+
+    private EventHandler<WclItemsSourceViewChangedEventArgs>? _changed;
+    public event EventHandler<WclItemsSourceViewChangedEventArgs>? Changed
+    {
+        add { VerifyAccess(); _changed += value; }
+        remove { VerifyAccess(); _changed -= value; }
+    }
 
     public IEnumerable? ItemsSource
     {
-        get => _itemsSource;
+        get { VerifyAccess(); return _itemsSource; }
         set
         {
+            VerifyAccess();
             ThrowIfDisposed();
             if (ReferenceEquals(_itemsSource, value)) return;
             InvalidatePendingRefresh();
@@ -79,9 +98,10 @@ public sealed class WclItemsSourceView : IDisposable
 
     public string DisplayMemberPath
     {
-        get => _displayMemberPath;
+        get { VerifyAccess(); return _displayMemberPath; }
         set
         {
+            VerifyAccess();
             ThrowIfDisposed();
             value ??= string.Empty;
             if (string.Equals(_displayMemberPath, value, StringComparison.Ordinal)) return;
@@ -90,13 +110,14 @@ public sealed class WclItemsSourceView : IDisposable
         }
     }
 
-    public IReadOnlyList<object?> SourceItems => _sourceItems;
-    public IReadOnlyList<string> DisplayValues => _displayValues;
+    public IReadOnlyList<object?> SourceItems { get { VerifyAccess(); return _sourceItems; } }
+    public IReadOnlyList<string> DisplayValues { get { VerifyAccess(); return _displayValues; } }
 
     /// <summary>Replaces the current source with a static snapshot and detaches collection notifications.</summary>
     public void SetStaticItems(IEnumerable<object?> items)
     {
         ArgumentNullException.ThrowIfNull(items);
+        VerifyAccess();
         ThrowIfDisposed();
         InvalidatePendingRefresh();
         DetachObservedSource();
@@ -106,6 +127,7 @@ public sealed class WclItemsSourceView : IDisposable
 
     public void Dispose()
     {
+        VerifyAccess();
         lock (_dispatchGate)
         {
             if (_disposed) return;
@@ -119,7 +141,7 @@ public sealed class WclItemsSourceView : IDisposable
         _sourceItems = Array.Empty<object?>();
         _displayValues = Array.Empty<string>();
         _pendingChanged.Clear();
-        Changed = null;
+        _changed = null;
     }
 
     private void OnCollectionChanged(
@@ -139,7 +161,7 @@ public sealed class WclItemsSourceView : IDisposable
 
     private void ScheduleRefresh()
     {
-        if (_dispatcher.CheckAccess())
+        if (CheckAccess() && _dispatcher.CheckAccess())
         {
             InvalidatePendingRefresh();
             Refresh();
@@ -187,6 +209,7 @@ public sealed class WclItemsSourceView : IDisposable
 
     private void Refresh()
     {
+        VerifyAccess();
         if (_disposed) return;
         SetSnapshot(_itemsSource is null ? Array.Empty<object?>() : _itemsSource.Cast<object?>());
     }
@@ -219,6 +242,7 @@ public sealed class WclItemsSourceView : IDisposable
 
     private void SetSnapshot(IEnumerable<object?> items)
     {
+        VerifyAccess();
         object?[] source;
         try
         {
@@ -270,6 +294,7 @@ public sealed class WclItemsSourceView : IDisposable
 
     private void RaiseChanged(WclItemsSourceViewChangedEventArgs args)
     {
+        VerifyAccess();
         if (_disposed) return;
         _pendingChanged.Enqueue(args);
         if (_raisingChanged) return;
@@ -281,7 +306,7 @@ public sealed class WclItemsSourceView : IDisposable
             {
                 // Snapshot the invocation list for this transition. Reentrant changes
                 // are queued until every subscriber has observed the current transition.
-                var handlers = Changed?.GetInvocationList();
+                var handlers = _changed?.GetInvocationList();
                 if (handlers is null) continue;
                 foreach (var callback in handlers)
                 {

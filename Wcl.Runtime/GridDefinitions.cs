@@ -6,21 +6,25 @@ public sealed class WclGridDefinitionCollection<T> : IReadOnlyList<T> where T : 
     private readonly List<T> _items = new();
     private readonly Action _changed;
     private readonly Action _ensureMutable;
-    internal WclGridDefinitionCollection(Action changed, Action ensureMutable)
+    private readonly Action _verifyAccess;
+    internal WclGridDefinitionCollection(Action changed, Action ensureMutable, Action verifyAccess)
     {
         _changed = changed;
         _ensureMutable = ensureMutable;
+        _verifyAccess = verifyAccess;
     }
+    internal void VerifyAccess() => _verifyAccess();
     internal void EnsureCanMutate() => _ensureMutable();
     internal void NotifyChanged() => _changed();
     /// <summary>Gets the number of definitions in the collection.</summary>
-    public int Count => _items.Count;
+    public int Count { get { VerifyAccess(); return _items.Count; } }
     /// <summary>Gets or replaces a definition at the specified index.</summary>
     public T this[int index]
     {
-        get => _items[index];
+        get { VerifyAccess(); return _items[index]; }
         set
         {
+            VerifyAccess();
             ArgumentNullException.ThrowIfNull(value);
             if (ReferenceEquals(_items[index], value)) return;
             EnsureCanMutate();
@@ -46,6 +50,8 @@ public sealed class WclGridDefinitionCollection<T> : IReadOnlyList<T> where T : 
     {
         EnsureCanMutate();
         ArgumentNullException.ThrowIfNull(item);
+        if ((uint)index > (uint)_items.Count)
+            throw new ArgumentOutOfRangeException(nameof(index));
         if (item.Owner is not null) throw new InvalidOperationException("A Grid definition can belong to only one collection.");
         item.Owner = this;
         _items.Insert(index, item);
@@ -54,6 +60,7 @@ public sealed class WclGridDefinitionCollection<T> : IReadOnlyList<T> where T : 
     /// <summary>Removes a definition if it is present.</summary>
     public bool Remove(T item)
     {
+        VerifyAccess();
         if (!_items.Contains(item)) return false;
         EnsureCanMutate();
         _items.Remove(item);
@@ -73,6 +80,7 @@ public sealed class WclGridDefinitionCollection<T> : IReadOnlyList<T> where T : 
     /// <summary>Removes all definitions.</summary>
     public void Clear()
     {
+        VerifyAccess();
         if (_items.Count == 0) return;
         EnsureCanMutate();
         foreach (var item in _items) item.Owner = null;
@@ -80,6 +88,10 @@ public sealed class WclGridDefinitionCollection<T> : IReadOnlyList<T> where T : 
         _changed();
     }
     /// <summary>Returns a snapshot enumerator so mutations cannot alter an active iteration.</summary>
-    public IEnumerator<T> GetEnumerator() => _items.ToArray().AsEnumerable().GetEnumerator();
+    public IEnumerator<T> GetEnumerator()
+    {
+        VerifyAccess();
+        return _items.ToArray().AsEnumerable().GetEnumerator();
+    }
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
