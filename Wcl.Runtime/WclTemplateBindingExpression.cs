@@ -46,6 +46,8 @@ public sealed class WclTemplateBindingExpression : IDisposable
         {
             nameof(WclContentPresenter.Content) => () => source.Content,
             nameof(FrameworkElement.Padding) => () => source.Padding,
+            nameof(FrameworkElement.RenderTransform) => () => source.RenderTransform,
+            nameof(FrameworkElement.RenderTransformOrigin) => () => source.RenderTransformOrigin,
             nameof(FrameworkElement.Width) => () => source.Width,
             nameof(FrameworkElement.Height) => () => source.Height,
             nameof(FrameworkElement.Margin) => () => source.Margin,

@@ -494,6 +494,12 @@ public sealed class WclAvaloniaBuilder
                         case "Padding":
                             runtimeBorder.Padding = ParseRuntimeThicknessProperty(property);
                             break;
+                        case "RenderTransform":
+                            runtimeBorder.RenderTransform = ParseRuntimeTransformProperty(property);
+                            break;
+                        case "RenderTransformOrigin":
+                            runtimeBorder.RenderTransformOrigin = ParseRuntimePointProperty(property);
+                            break;
                         case "Background":
                             nativeBorder.Background = ParseBrushProperty(property);
                             break;
@@ -507,7 +513,6 @@ public sealed class WclAvaloniaBuilder
                         case "ClipToBounds": runtimeBorder.ClipToBounds = bool.Parse(value); break;
                         case "Opacity": runtimeBorder.Opacity = double.Parse(value, CultureInfo.InvariantCulture); break;
                         case "Visibility": runtimeBorder.Visibility = Enum.Parse<WclVisibility>(value, true); break;
-                        case "RenderTransformOrigin": break; // Parsed once by ApplyRuntimeRenderTransform.
                         case "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan":
                             // Grid owns attached-property placement; the parent Grid applies it
                             // after the child has been constructed.
@@ -1118,7 +1123,7 @@ public sealed class WclAvaloniaBuilder
             handler(runtimeRoot, EventArgs.Empty);
     }
 
-    private static void ApplyRuntimeVisualStateGroups(UIElement root, WclElement definition)
+    private void ApplyRuntimeVisualStateGroups(UIElement root, WclElement definition)
     {
         if (definition.VisualStateGroups is not { } groupsDefinition)
             return;
@@ -1144,7 +1149,7 @@ public sealed class WclAvaloniaBuilder
                 var transitionTargets = groupDefinition.States
                     .SelectMany(state => state.Setters)
                     .Select(setter => (setter.Target[..setter.Target.LastIndexOf('.')], setter.Target[(setter.Target.LastIndexOf('.') + 1)..]))
-                    .Where(item => item.Item2 is "Opacity" or "Width" or "Height" or "Margin" or "Padding")
+                    .Where(item => item.Item2 is "Opacity" or "Width" or "Height" or "Margin" or "Padding" or "RenderTransform" or "RenderTransformOrigin")
                     .Distinct();
                 foreach (var (targetName, propertyName) in transitionTargets)
                 {
@@ -1189,6 +1194,16 @@ public sealed class WclAvaloniaBuilder
             "Padding" when target is Decorator => new ThicknessTransition { Property = Decorator.PaddingProperty, Duration = duration },
             "Padding" when target is TemplatedControl => new ThicknessTransition { Property = TemplatedControl.PaddingProperty, Duration = duration },
             "Padding" => null,
+            "RenderTransform" => new TransformOperationsTransition
+            {
+                Property = global::Avalonia.Visual.RenderTransformProperty,
+                Duration = duration
+            },
+            "RenderTransformOrigin" => new RelativePointTransition
+            {
+                Property = global::Avalonia.Visual.RenderTransformOriginProperty,
+                Duration = duration
+            },
             _ => null
         };
     }
@@ -1203,7 +1218,7 @@ public sealed class WclAvaloniaBuilder
         return null;
     }
 
-    private static WclVisualStateSetter CreateRuntimeVisualStateSetter(
+    private WclVisualStateSetter CreateRuntimeVisualStateSetter(
         WclVisualStateSetterDefinition definition)
     {
         var separator = definition.Target.LastIndexOf('.');
@@ -1235,6 +1250,10 @@ public sealed class WclAvaloniaBuilder
                 "Text" => WclVisualStateManager.Setter<WclTextBlock, string>(
                     targetName, WclTextBlock.TextProperty, definition.Value),
                 "Padding" => CreatePaddingSetter(targetName, definition),
+                "RenderTransform" => CreateVisualStateTransformSetter(targetName, definition),
+                "RenderTransformOrigin" => WclVisualStateManager.Setter<FrameworkElement, WclPoint>(
+                    targetName, FrameworkElement.RenderTransformOriginProperty,
+                    ParseRuntimePointValue(definition.Value, definition.Source)),
                 _ => throw new WclException(
                     $"Visual-state Setter property '{propertyName}' is not supported in this WCL subset.",
                     definition.Source)
@@ -1251,6 +1270,17 @@ public sealed class WclAvaloniaBuilder
                 definition.Source,
                 exception);
         }
+    }
+
+    private WclVisualStateSetter CreateVisualStateTransformSetter(string targetName, WclVisualStateSetterDefinition definition)
+    {
+        var resource = definition.StaticResourceReference
+            ?? throw new WclException("Visual-state RenderTransform Setter must use a StaticResource transform.", definition.Source);
+        var value = ResolveResourceValue(resource.Key, definition.Source);
+        if (value is not WclTransform transform)
+            throw new WclException($"StaticResource '{resource.Key}' is not a transform.", definition.Source);
+        return WclVisualStateManager.Setter<FrameworkElement, WclTransform?>(
+            targetName, FrameworkElement.RenderTransformProperty, transform);
     }
 
     private static WclVisualStateSetter CreatePaddingSetter(string targetName, WclVisualStateSetterDefinition definition)
@@ -1357,6 +1387,14 @@ public sealed class WclAvaloniaBuilder
             case "Padding":
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
                     value => runtimeElement.Padding = (WclThickness)value!);
+                return true;
+            case "RenderTransform":
+                _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
+                    value => runtimeElement.RenderTransform = (WclTransform?)value);
+                return true;
+            case "RenderTransformOrigin":
+                _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
+                    value => runtimeElement.RenderTransformOrigin = (WclPoint)value!);
                 return true;
             case "Width":
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
@@ -1486,6 +1524,8 @@ public sealed class WclAvaloniaBuilder
             "Height" => x => runtimeElement.Height = BindingSize(x, property),
             "Margin" => x => runtimeElement.Margin = BindingThickness(x, property),
             "Padding" => x => runtimeElement.Padding = BindingThickness(x, property),
+            "RenderTransform" => x => runtimeElement.RenderTransform = BindingTransform(x, property),
+            "RenderTransformOrigin" => x => runtimeElement.RenderTransformOrigin = BindingPoint(x, property),
             "HorizontalAlignment" => x => runtimeElement.HorizontalAlignment = BindingEnum<WclHorizontalAlignment>(x, property),
             "VerticalAlignment" => x => runtimeElement.VerticalAlignment = BindingEnum<WclVerticalAlignment>(x, property),
             "IsEnabled" => x => runtimeElement.IsEnabled = BindingBoolean(x, property),
@@ -1503,6 +1543,21 @@ public sealed class WclAvaloniaBuilder
         var declarations = element.PropertyElements.Where(property => property.Name == "RenderTransform").ToArray();
         if (declarations.Length > 1)
             throw new WclException("RenderTransform can be declared only once.", declarations[1].Source);
+        if (declarations.Length == 0)
+            return;
+
+        var declaration = declarations[0];
+        if (declaration.Items.Count != 1)
+            throw new WclException("RenderTransform must contain exactly one transform element.", declaration.Source);
+        runtimeElement.RenderTransform = ParseRuntimeTransform(declaration.Items[0], 0);
+    }
+
+    private static WclTransform ParseRuntimeTransform(WclElement transform, int depth)
+    {
+        if (depth > WclTransformGroup.MaximumDepth)
+            throw new WclException($"TransformGroup nesting exceeds the maximum depth of {WclTransformGroup.MaximumDepth}.", transform.Source);
+        if (transform.Events.Count != 0 || transform.PropertyElements.Count != 0)
+            throw new WclException("Transform declarations cannot contain events or property elements.", transform.Source);
 
         static double Read(WclElement item, string propertyName, double fallback)
         {
@@ -1510,63 +1565,77 @@ public sealed class WclAvaloniaBuilder
             if (property is null) return fallback;
             if (property.BindingReference is not null || property.StaticResourceReference is not null ||
                 property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
-                throw new WclException($"Transform property '{propertyName}' supports only literal values.", property.Source);
+                throw new WclException($"Transform component property '{propertyName}' must be a literal number in this WCL subset.", property.Source);
             if (!double.TryParse(property.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
-                throw new WclException($"Transform property '{propertyName}' must be a finite number.", property.Source);
+                throw new WclException($"Transform component property '{propertyName}' must be a finite number.", property.Source);
             return value;
         }
 
-        static WclTransform ParseTransform(WclElement transform, int depth)
+        switch (transform.TypeName)
         {
-            if (depth > WclTransformGroup.MaximumDepth)
-                throw new WclException($"TransformGroup nesting exceeds the maximum depth of {WclTransformGroup.MaximumDepth}.", transform.Source);
-            if (transform.Events.Count != 0 || transform.PropertyElements.Count != 0)
-                throw new WclException("Transform declarations cannot contain events or property elements.", transform.Source);
-
-            switch (transform.TypeName)
-            {
-                case "TranslateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "X" or "Y"):
-                    return new WclTranslateTransform(Read(transform, "X", 0), Read(transform, "Y", 0));
-                case "ScaleTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY"):
-                    return new WclScaleTransform(Read(transform, "ScaleX", 1), Read(transform, "ScaleY", 1));
-                case "RotateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name == "Angle"):
-                    return new WclRotateTransform(Read(transform, "Angle", 0));
-                case "TransformGroup" when transform.Properties.Count == 0:
-                    if (transform.Children.Count == 0)
-                        throw new WclException("TransformGroup must contain at least one transform.", transform.Source);
-                    return new WclTransformGroup(transform.Children.Select(child => ParseTransform(child, depth + 1)).ToArray());
-                case "TranslateTransform" or "ScaleTransform" or "RotateTransform" or "TransformGroup":
-                    throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties or children.", transform.Source);
-                default:
-                    throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform, TransformGroup.", transform.Source);
-            }
+            case "TranslateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "X" or "Y"):
+                return new WclTranslateTransform(Read(transform, "X", 0), Read(transform, "Y", 0));
+            case "ScaleTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY"):
+                return new WclScaleTransform(Read(transform, "ScaleX", 1), Read(transform, "ScaleY", 1));
+            case "RotateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name == "Angle"):
+                return new WclRotateTransform(Read(transform, "Angle", 0));
+            case "TransformGroup" when transform.Properties.Count == 0:
+                if (transform.Children.Count == 0)
+                    throw new WclException("TransformGroup must contain at least one transform.", transform.Source);
+                return new WclTransformGroup(transform.Children.Select(child => ParseRuntimeTransform(child, depth + 1)).ToArray());
+            case "TranslateTransform" or "ScaleTransform" or "RotateTransform" or "TransformGroup":
+                throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties or children.", transform.Source);
+            default:
+                throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform, TransformGroup.", transform.Source);
         }
+    }
 
-        if (declarations.Length == 1)
-        {
-            var declaration = declarations[0];
-            if (declaration.Items.Count != 1)
-                throw new WclException("RenderTransform must contain exactly one transform element.", declaration.Source);
-            runtimeElement.RenderTransform = ParseTransform(declaration.Items[0], 0);
-        }
+    private static WclPoint ParseRuntimePoint(WclElement point)
+    {
+        if (point.TypeName != "Point" || point.Children.Count != 0 || point.PropertyElements.Count != 0 || point.Events.Count != 0)
+            throw new WclException("Point resources must be leaf Point elements.", point.Source);
+        var unsupported = point.Properties.FirstOrDefault(property => property.Name is not ("X" or "Y"));
+        if (unsupported is not null)
+            throw new WclException($"Point resource property '{unsupported.Name}' is not supported.", unsupported.Source);
+        var x = ParseTransformCoordinate(point.FindProperty("X"), 0);
+        var y = ParseTransformCoordinate(point.FindProperty("Y"), 0);
+        return new WclPoint(x, y);
+    }
 
-        var origins = element.Properties.Where(property => property.Name == "RenderTransformOrigin").ToArray();
-        if (origins.Length > 1)
-            throw new WclException("RenderTransformOrigin can be declared only once.", origins[1].Source);
-        if (origins.Length == 1)
-        {
-            var property = origins[0];
-            if (property.BindingReference is not null || property.StaticResourceReference is not null ||
-                property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
-                throw new WclException("RenderTransformOrigin supports only literal values.", property.Source);
-            var parts = property.Value.Split(',', StringSplitOptions.TrimEntries);
-            if (parts.Length != 2 ||
-                !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ||
-                !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
-                !double.IsFinite(x) || !double.IsFinite(y))
-                throw new WclException("RenderTransformOrigin must be two finite normalized numbers, for example '0.5,0.5'.", property.Source);
-            runtimeElement.RenderTransformOrigin = new WclPoint(x, y);
-        }
+    private static double ParseTransformCoordinate(WclProperty? property, double fallback)
+    {
+        if (property is null) return fallback;
+        if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+            property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
+            !double.TryParse(property.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+            !double.IsFinite(value))
+            throw new WclException("Transform coordinates must be finite literal numbers.", property.Source);
+        return value;
+    }
+
+    private WclTransform? ParseRuntimeTransformProperty(WclProperty property)
+    {
+        if (property.StaticResourceReference is { } reference)
+            return ResolveResourceValue(reference.Key, property.Source) is WclTransform transform
+                ? transform
+                : throw new WclException($"StaticResource '{reference.Key}' is not a transform.", property.Source);
+        throw new WclException("RenderTransform must use a transform property element or a typed resource/binding reference.", property.Source);
+    }
+
+    private WclPoint ParseRuntimePointProperty(WclProperty property)
+    {
+        if (property.StaticResourceReference is { } reference)
+            return ResolveResourceValue(reference.Key, property.Source) is WclPoint point
+                ? point
+                : throw new WclException($"StaticResource '{reference.Key}' is not a Point.", property.Source);
+
+        var parts = property.Value.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length != 2 ||
+            !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ||
+            !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
+            !double.IsFinite(x) || !double.IsFinite(y))
+            throw new WclException("RenderTransformOrigin must be two finite normalized numbers, for example '0.5,0.5'.", property.Source);
+        return new WclPoint(x, y);
     }
 
     private void ApplyRuntimeFrameworkProperties(FrameworkElement runtimeElement, WclElement element)
@@ -1595,6 +1664,8 @@ public sealed class WclAvaloniaBuilder
                     case "Width": runtimeElement.Width = ParseSizeProperty(property); break;
                     case "Height": runtimeElement.Height = ParseSizeProperty(property); break;
                     case "Margin": runtimeElement.Margin = ParseRuntimeThicknessProperty(property); break;
+                    case "RenderTransform": runtimeElement.RenderTransform = ParseRuntimeTransformProperty(property); break;
+                    case "RenderTransformOrigin": runtimeElement.RenderTransformOrigin = ParseRuntimePointProperty(property); break;
                     case "HorizontalAlignment": runtimeElement.HorizontalAlignment = Enum.Parse<WclHorizontalAlignment>(value, true); break;
                     case "VerticalAlignment": runtimeElement.VerticalAlignment = Enum.Parse<WclVerticalAlignment>(value, true); break;
                     case "IsEnabled": runtimeElement.IsEnabled = bool.Parse(value); break;
@@ -1628,6 +1699,27 @@ public sealed class WclAvaloniaBuilder
         var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0";
         try { return ParseRuntimeThickness(text, property.Source); }
         catch (WclException) { return default; }
+    }
+
+    private static WclTransform? BindingTransform(object? value, WclProperty property) => value switch
+    {
+        null => null,
+        WclTransform transform => transform,
+        _ => throw new WclException($"Binding value for '{property.Name}' must be a WCL transform or null.", property.Source)
+    };
+
+    private static WclPoint BindingPoint(object? value, WclProperty property)
+    {
+        if (value is WclPoint point) return point;
+        if (value is null) return new WclPoint(0.5, 0.5);
+        var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+        var parts = text.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length == 2 &&
+            double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
+            double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) &&
+            double.IsFinite(x) && double.IsFinite(y))
+            return new WclPoint(x, y);
+        throw new WclException($"Binding value for '{property.Name}' must be a WclPoint or two finite numbers.", property.Source);
     }
 
     private static double BindingDouble(object? value, WclProperty property)
@@ -1731,6 +1823,8 @@ public sealed class WclAvaloniaBuilder
                     "Height" => x => runtimeElement.Height = BindingSize(x, property),
                     "Margin" => x => runtimeElement.Margin = BindingThickness(x, property),
                     "Padding" => x => runtimeElement.Padding = BindingThickness(x, property),
+                    "RenderTransform" => x => runtimeElement.RenderTransform = BindingTransform(x, property),
+                    "RenderTransformOrigin" => x => runtimeElement.RenderTransformOrigin = BindingPoint(x, property),
                     "HorizontalAlignment" => x => runtimeElement.HorizontalAlignment = BindingEnum<WclHorizontalAlignment>(x, property),
                     "VerticalAlignment" => x => runtimeElement.VerticalAlignment = BindingEnum<WclVerticalAlignment>(x, property),
                     "IsEnabled" => x => runtimeElement.IsEnabled = BindingBoolean(x, property),
@@ -1814,6 +1908,8 @@ public sealed class WclAvaloniaBuilder
                     case "Width": runtimeElement.Width = ParseSizeProperty(property); break;
                     case "Height": runtimeElement.Height = ParseSizeProperty(property); break;
                     case "Margin": runtimeElement.Margin = ParseRuntimeThicknessProperty(property); break;
+                    case "RenderTransform": runtimeElement.RenderTransform = ParseRuntimeTransformProperty(property); break;
+                    case "RenderTransformOrigin": runtimeElement.RenderTransformOrigin = ParseRuntimePointProperty(property); break;
                     case "HorizontalAlignment": runtimeElement.HorizontalAlignment = Enum.Parse<WclHorizontalAlignment>(value, true); break;
                     case "VerticalAlignment": runtimeElement.VerticalAlignment = Enum.Parse<WclVerticalAlignment>(value, true); break;
                     case "IsEnabled": runtimeElement.IsEnabled = bool.Parse(value); break;
@@ -1821,7 +1917,6 @@ public sealed class WclAvaloniaBuilder
                     case "ClipToBounds": runtimeElement.ClipToBounds = bool.Parse(value); break;
                     case "Opacity": runtimeElement.Opacity = ParseDoubleProperty(property); break;
                     case "Visibility": runtimeElement.Visibility = Enum.Parse<WclVisibility>(value, true); break;
-                    case "RenderTransformOrigin": break; // Parsed once by ApplyRuntimeRenderTransform.
                     case "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan": break;
                     default: throw new WclException($"The WCL Runtime control does not support property '{property.Name}' on '{element.TypeName}'.", property.Source);
                 }
@@ -2755,16 +2850,16 @@ public sealed class WclAvaloniaBuilder
     {
         var allowed = definition.TargetType switch
         {
-            "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ListView" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ListView" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             _ => throw new WclException($"Style TargetType '{definition.TargetType}' is not supported.", definition.Source)
         };
         foreach (var setter in definition.Setters)
@@ -2774,7 +2869,7 @@ public sealed class WclAvaloniaBuilder
         }
     }
 
-    private static WclStyle CreateRuntimeStyle(WclStyleDefinition definition)
+    private WclStyle CreateRuntimeStyle(WclStyleDefinition definition, WclResourceDictionary localResources)
     {
         ValidateStyleTargetAndProperties(definition);
         var setters = new List<WclStyleSetter>();
@@ -2783,26 +2878,45 @@ public sealed class WclAvaloniaBuilder
             object value;
             try
             {
-                value = setter.Property switch
+                if (setter.StaticResourceReference is { } staticResource)
                 {
-                    "Width" or "Height" => ParseStyleSize(setter.Value),
-                    "Margin" or "Padding" => ParseRuntimeThickness(setter.Value, setter.Source),
-                    "HorizontalAlignment" => ParseStyleEnum<WclHorizontalAlignment>(setter.Value),
-                    "VerticalAlignment" => ParseStyleEnum<WclVerticalAlignment>(setter.Value),
-                    "Visibility" => ParseStyleEnum<WclVisibility>(setter.Value),
-                    "IsEnabled" or "IsHitTestVisible" => bool.Parse(setter.Value),
-                    "IsChecked" or "IsThreeState" => bool.Parse(setter.Value),
-                    "SelectedIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
-                    "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" => ParseStyleEnum<WclScrollBarVisibility>(setter.Value),
-                    "BringIntoViewOnFocusChange" => bool.Parse(setter.Value),
-                    "Opacity" => ParseStyleOpacity(setter.Value),
-                    "Focusable" => bool.Parse(setter.Value),
-                    "TabIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
-                    "AutomationProperties.Name" or "AutomationProperties.HelpText" or "AutomationProperties.AutomationId" => setter.Value,
-                    "Text" => setter.Value,
-                    "TextWrapping" => ParseStyleEnum<WclTextWrapping>(setter.Value),
-                    _ => throw new WclException($"Style Setter property '{setter.Property}' is not supported.", setter.Source)
-                };
+                    var resource = ResolveResourceValue(staticResource.Key, setter.Source, localResources);
+                    value = setter.Property switch
+                    {
+                        "RenderTransform" when resource is WclTransform transform => transform,
+                        "RenderTransformOrigin" when resource is WclPoint point => point,
+                        _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
+                    };
+                }
+                else if (setter.DynamicResourceReference is { } dynamicResource)
+                {
+                    value = dynamicResource;
+                }
+                else
+                {
+                    value = setter.Property switch
+                    {
+                        "Width" or "Height" => ParseStyleSize(setter.Value),
+                        "Margin" or "Padding" => ParseRuntimeThickness(setter.Value, setter.Source),
+                        "HorizontalAlignment" => ParseStyleEnum<WclHorizontalAlignment>(setter.Value),
+                        "VerticalAlignment" => ParseStyleEnum<WclVerticalAlignment>(setter.Value),
+                        "Visibility" => ParseStyleEnum<WclVisibility>(setter.Value),
+                        "IsEnabled" or "IsHitTestVisible" => bool.Parse(setter.Value),
+                        "IsChecked" or "IsThreeState" => bool.Parse(setter.Value),
+                        "SelectedIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
+                        "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" => ParseStyleEnum<WclScrollBarVisibility>(setter.Value),
+                        "BringIntoViewOnFocusChange" => bool.Parse(setter.Value),
+                        "Opacity" => ParseStyleOpacity(setter.Value),
+                        "Focusable" => bool.Parse(setter.Value),
+                        "TabIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
+                        "AutomationProperties.Name" or "AutomationProperties.HelpText" or "AutomationProperties.AutomationId" => setter.Value,
+                        "Text" => setter.Value,
+                        "TextWrapping" => ParseStyleEnum<WclTextWrapping>(setter.Value),
+                        "RenderTransformOrigin" => ParseRuntimePointValue(setter.Value, setter.Source),
+                        "RenderTransform" => throw new WclException("Style Setter RenderTransform must use a StaticResource or DynamicResource transform value.", setter.Source),
+                        _ => throw new WclException($"Style Setter property '{setter.Property}' is not supported.", setter.Source)
+                    };
+                }
             }
             catch (WclException) { throw; }
             catch (Exception exception) when (exception is FormatException or ArgumentException or OverflowException)
@@ -2812,6 +2926,17 @@ public sealed class WclAvaloniaBuilder
             setters.Add(new WclStyleSetter(setter.Property, value, setter.Source.Line, setter.Source.Column));
         }
         return new WclStyle(definition.TargetType, setters, definition.Source.Line, definition.Source.Column);
+    }
+
+    private static WclPoint ParseRuntimePointValue(string value, WclSourceLocation source)
+    {
+        var parts = value.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length != 2 ||
+            !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ||
+            !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
+            !double.IsFinite(x) || !double.IsFinite(y))
+            throw new WclException("RenderTransformOrigin must be two finite normalized numbers, for example '0.5,0.5'.", source);
+        return new WclPoint(x, y);
     }
 
     private static double ParseStyleSize(string value)
@@ -2887,7 +3012,7 @@ public sealed class WclAvaloniaBuilder
             ApplyStyleSetter(target, setter, new WclSourceLocation(setter.SourceLine, setter.SourceColumn));
     }
 
-    private static void ApplyStyleSetter(FrameworkElement target, WclStyleSetter setter, WclSourceLocation source)
+    private void ApplyStyleSetter(FrameworkElement target, WclStyleSetter setter, WclSourceLocation source)
     {
         try
         {
@@ -2901,6 +3026,20 @@ public sealed class WclAvaloniaBuilder
                     target.SetValueFromStyle(FrameworkElement.MarginProperty, setter, margin); break;
                 case "Padding" when setter.Value is WclThickness padding:
                     target.SetValueFromStyle(FrameworkElement.PaddingProperty, setter, padding); break;
+                case "RenderTransform" when setter.Value is WclTransform transform:
+                    target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter, transform); break;
+                case "RenderTransformOrigin" when setter.Value is WclPoint transformOrigin:
+                    target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter, transformOrigin); break;
+                case "RenderTransform" when setter.Value is WclDynamicResourceReference transformResource:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclTransform>(
+                        transformResource.Key,
+                        value => target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "RenderTransformOrigin" when setter.Value is WclDynamicResourceReference originResource:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclPoint>(
+                        originResource.Key,
+                        value => target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "HorizontalAlignment" when setter.Value is WclHorizontalAlignment horizontal:
                     target.SetValueFromStyle(FrameworkElement.HorizontalAlignmentProperty, setter, horizontal); break;
                 case "VerticalAlignment" when setter.Value is WclVerticalAlignment vertical:
@@ -2975,11 +3114,20 @@ public sealed class WclAvaloniaBuilder
             object value;
             switch (resource.TypeName)
             {
+                case "TranslateTransform":
+                case "ScaleTransform":
+                case "RotateTransform":
+                case "TransformGroup":
+                    value = ParseRuntimeTransform(resource, 0);
+                    break;
+                case "Point":
+                    value = ParseRuntimePoint(resource);
+                    break;
                 case "Style":
                 {
                     var definition = resource.StyleDefinition
                         ?? throw new WclException("Style resource was not parsed into a supported definition.", resource.Source);
-                    value = CreateRuntimeStyle(definition);
+                    value = CreateRuntimeStyle(definition, dictionary);
                     var styleKey = resource.ResourceKey ?? ImplicitStyleKey(definition.TargetType);
                     if (dictionary.TryGetValue(styleKey, out _))
                         throw new WclException($"Duplicate resource key '{styleKey}'.", resource.Source);
@@ -3127,6 +3275,14 @@ public sealed class WclAvaloniaBuilder
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(
                     key, value => runtimeElement.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "RenderTransform":
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclTransform>(
+                    key, value => runtimeElement.RenderTransform = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "RenderTransformOrigin":
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclPoint>(
+                    key, value => runtimeElement.RenderTransformOrigin = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "Margin":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
@@ -3181,6 +3337,16 @@ public sealed class WclAvaloniaBuilder
     {
         var key = property.StaticResourceReference?.Key
             ?? throw new ArgumentException("The property does not contain a StaticResource reference.", nameof(property));
+        return ResolveResourceValue(key, property.Source);
+    }
+
+    private object ResolveResourceValue(string key, WclSourceLocation source) =>
+        ResolveResourceValue(key, source, localResources: null);
+
+    private object ResolveResourceValue(string key, WclSourceLocation source, WclResourceDictionary? localResources)
+    {
+        if (localResources?.TryGetValue(key, out var localValue) == true)
+            return localValue!;
         foreach (var scope in resourceScopes)
         {
             if (scope.TryGetValue(key, out var value))
@@ -3189,7 +3355,7 @@ public sealed class WclAvaloniaBuilder
 
         throw new WclException(
             $"StaticResource '{key}' was not found in the current element or any parent resource scope.",
-            property.Source);
+            source);
     }
 
     private IBrush ParseBrushProperty(WclProperty property)
@@ -3232,7 +3398,7 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "Margin" or "Width" or "Height" or "Opacity" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Padding" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
                 $"StaticResource is currently supported only for Background, Foreground, Padding, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",

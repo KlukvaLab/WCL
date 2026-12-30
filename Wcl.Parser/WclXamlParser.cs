@@ -453,12 +453,18 @@ public static class WclXamlParser
                     throw new WclException("Style Setter supports only Property and Value attributes.", setter.Source);
                 if (string.IsNullOrWhiteSpace(property.Value) || string.IsNullOrWhiteSpace(value.Value))
                     throw new WclException("Style Setter Property and Value must be non-empty.", setter.Source);
-                if (value.StaticResourceReference is not null || value.DynamicResourceReference is not null ||
-                    value.BindingReference is not null || value.TemplateBindingReference is not null)
-                    throw new WclException("Style Setter values must be literals in this WCL subset.", value.Source);
+                var supportsTransformResource = property.Value is "RenderTransform" or "RenderTransformOrigin";
+                if ((value.StaticResourceReference is not null || value.DynamicResourceReference is not null) && !supportsTransformResource)
+                    throw new WclException("Style Setter resource references are supported only for RenderTransform and RenderTransformOrigin in this WCL subset.", value.Source);
+                if (value.BindingReference is not null || value.TemplateBindingReference is not null)
+                    throw new WclException("Style Setter Binding and TemplateBinding values are not supported in this WCL subset.", value.Source);
                 if (!seenProperties.Add(property.Value))
                     throw new WclException($"Style contains duplicate Setter for '{property.Value}'.", setter.Source);
-                setters.Add(new WclStyleSetterDefinition(property.Value, value.Value, setter.Source));
+                setters.Add(new WclStyleSetterDefinition(property.Value, value.Value, setter.Source)
+                {
+                    StaticResourceReference = value.StaticResourceReference,
+                    DynamicResourceReference = value.DynamicResourceReference
+                });
             }
             styleDefinition = new WclStyleDefinition(targetTypeProperty.Value.Trim(), setters, location);
         }
@@ -545,7 +551,10 @@ public static class WclXamlParser
                         if (setterElement.Name.LocalName != "Setter")
                             throw new WclException("VisualState.Setters may contain only Setter elements.", GetLocation(setterElement));
                         var target = ReadRequiredAttribute(setterElement, "Target");
-                        var value = ReadSetterValueAttribute(setterElement);
+                        var value = ReadSetterValueAttribute(setterElement, out var staticResourceReference);
+                        if (staticResourceReference is not null &&
+                            target[(target.LastIndexOf('.') + 1)..] != "RenderTransform")
+                            throw new WclException("Visual-state Setter StaticResource is currently supported only for RenderTransform.", GetLocation(setterElement));
                         foreach (var attribute in setterElement.Attributes())
                         {
                             if (attribute.IsNamespaceDeclaration) continue;
@@ -559,7 +568,10 @@ public static class WclXamlParser
                         ValidateSetterTarget(target, GetLocation(setterElement));
                         if (!setterTargets.Add(target))
                             throw new WclException($"Visual-state Setter target '{target}' is duplicated in state '{stateName}'.", GetLocation(setterElement));
-                        setters.Add(new WclVisualStateSetterDefinition(target, value, GetLocation(setterElement)));
+                        setters.Add(new WclVisualStateSetterDefinition(target, value, GetLocation(setterElement))
+                        {
+                            StaticResourceReference = staticResourceReference
+                        });
                     }
                 }
                 if (stateElement.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
@@ -615,7 +627,7 @@ public static class WclXamlParser
         return attribute.Value.Trim();
     }
 
-    private static string ReadSetterValueAttribute(XElement element)
+    private static string ReadSetterValueAttribute(XElement element, out WclStaticResourceReference? staticResourceReference)
     {
         var attribute = element.Attribute("Value");
         if (attribute is null)
@@ -623,9 +635,15 @@ public static class WclXamlParser
 
         var value = attribute.Value;
         if (value.StartsWith("{}", StringComparison.Ordinal))
+        {
+            staticResourceReference = null;
             return value[2..];
+        }
+        staticResourceReference = ParseStaticResourceReference(value, GetLocation(attribute));
+        if (staticResourceReference is not null)
+            return value;
         if (value.StartsWith("{", StringComparison.Ordinal))
-            throw new WclException("Visual-state Setter values must be literals; markup extensions are not supported.", GetLocation(attribute));
+            throw new WclException("Visual-state Setter values must be literals, except that RenderTransform also supports StaticResource in this WCL subset.", GetLocation(attribute));
         return value;
     }
 

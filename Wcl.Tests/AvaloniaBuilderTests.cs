@@ -1043,6 +1043,202 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderSupportsRenderTransformBindingAndTemplateBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Button x:Name="Source" Content="Bound"
+                            RenderTransform="{Binding Shift}"
+                            RenderTransformOrigin="{Binding Origin}">
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border x:Name="Surface"
+                                        RenderTransform="{TemplateBinding RenderTransform}"
+                                        RenderTransformOrigin="{TemplateBinding RenderTransformOrigin}" />
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var dataContext = new
+        {
+            Shift = new WclTranslateTransform(12, 7),
+            Origin = new WclPoint(0.25, 0.75)
+        };
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var surface = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.FindTemplateName("Surface"));
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeSurface = Assert.IsType<Border>(nativeButton.Content);
+
+        Assert.Equal(dataContext.Shift, button.RenderTransform);
+        Assert.Equal(dataContext.Shift, surface.RenderTransform);
+        Assert.Equal(dataContext.Origin, button.RenderTransformOrigin);
+        Assert.Equal(dataContext.Origin, surface.RenderTransformOrigin);
+        Assert.Equal(12, Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeButton.RenderTransform).X);
+        Assert.Equal(7, Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeSurface.RenderTransform).Y);
+        Assert.Equal(new RelativePoint(0.25, 0.75, RelativeUnit.Relative), nativeSurface.RenderTransformOrigin);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicRenderTransformResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <TranslateTransform x:Key="StaticShift" X="8" Y="4" />
+                    <Point x:Key="StaticOrigin" X="0.2" Y="0.8" />
+                </Window.Resources>
+                <Grid>
+                    <Button Content="Static"
+                            RenderTransform="{StaticResource StaticShift}"
+                            RenderTransformOrigin="{StaticResource StaticOrigin}" />
+                    <TextBlock Text="Live"
+                               RenderTransform="{DynamicResource LiveShift}"
+                               RenderTransformOrigin="{DynamicResource LiveOrigin}" />
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("LiveShift", new WclScaleTransform(2, 3));
+        resources.Add("LiveOrigin", new WclPoint(0.1, 0.9));
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(grid.VisualChildren[0]);
+        var text = Assert.IsAssignableFrom<WclTextBlock>(grid.VisualChildren[1]);
+
+        Assert.Equal(new WclTranslateTransform(8, 4), button.RenderTransform);
+        Assert.Equal(new WclPoint(0.2, 0.8), button.RenderTransformOrigin);
+        Assert.Equal(new WclScaleTransform(2, 3), text.RenderTransform);
+        Assert.Equal(new WclPoint(0.1, 0.9), text.RenderTransformOrigin);
+
+        resources.Set("LiveShift", new WclRotateTransform(35));
+        resources.Set("LiveOrigin", new WclPoint(0.6, 0.4));
+        Assert.Equal(new WclRotateTransform(35), text.RenderTransform);
+        Assert.Equal(new WclPoint(0.6, 0.4), text.RenderTransformOrigin);
+        var nativeText = Assert.IsType<TextBlock>(presenter.Children[1]);
+        Assert.IsType<global::Avalonia.Media.RotateTransform>(nativeText.RenderTransform);
+        Assert.Equal(new RelativePoint(0.6, 0.4, RelativeUnit.Relative), nativeText.RenderTransformOrigin);
+
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        Assert.Equal(8, Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeButton.RenderTransform).X);
+        window.Show();
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsRenderTransformAndOriginStyleResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <TranslateTransform x:Key="StyledShift" X="5" Y="9" />
+                    <Point x:Key="StyledOrigin" X="0.3" Y="0.7" />
+                    <Style TargetType="Button">
+                        <Setter Property="RenderTransform" Value="{StaticResource StyledShift}" />
+                        <Setter Property="RenderTransformOrigin" Value="{StaticResource StyledOrigin}" />
+                    </Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="RenderTransform" Value="{DynamicResource LiveStyleShift}" />
+                    </Style>
+                </Window.Resources>
+                <Grid>
+                    <Button Content="Style" />
+                    <TextBlock Text="Dynamic style" />
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("LiveStyleShift", new WclScaleTransform(1.5, 2));
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(grid.VisualChildren[0]);
+        var text = Assert.IsAssignableFrom<WclTextBlock>(grid.VisualChildren[1]);
+
+        Assert.Equal(new WclTranslateTransform(5, 9), button.RenderTransform);
+        Assert.Equal(new WclPoint(0.3, 0.7), button.RenderTransformOrigin);
+        Assert.Equal(new WclScaleTransform(1.5, 2), text.RenderTransform);
+        resources.Set("LiveStyleShift", new WclRotateTransform(18));
+        Assert.Equal(new WclRotateTransform(18), text.RenderTransform);
+    }
+
+    [Fact]
+    public void RuntimeVisualStatesAnimateRenderTransformAndOrigin()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <TranslateTransform x:Key="Shift" X="14" Y="6" />
+                    <RotateTransform x:Key="Tilt" Angle="42" />
+                </Window.Resources>
+                <Grid>
+                    <Button Content="States">
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border x:Name="Surface">
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="TransformStates">
+                                            <VisualStateGroup.Transitions>
+                                                <VisualTransition GeneratedDuration="0:0:0.25" />
+                                            </VisualStateGroup.Transitions>
+                                            <VisualState x:Name="Shifted">
+                                                <VisualState.Setters>
+                                                    <Setter Target="Surface.RenderTransform" Value="{StaticResource Shift}" />
+                                                    <Setter Target="Surface.RenderTransformOrigin" Value="0.2,0.8" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                            <VisualState x:Name="Tilted">
+                                                <VisualState.Setters>
+                                                    <Setter Target="Surface.RenderTransform" Value="{StaticResource Tilt}" />
+                                                    <Setter Target="Surface.RenderTransformOrigin" Value="0.7,0.3" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<WclControl>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var surface = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.FindTemplateName("Surface"));
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeSurface = Assert.IsType<Border>(nativeButton.Content);
+
+        Assert.True(WclVisualStateManager.GoToState(button, "TransformStates", "Shifted"));
+        Assert.Equal(new WclTranslateTransform(14, 6), surface.RenderTransform);
+        Assert.Equal(new WclPoint(0.2, 0.8), surface.RenderTransformOrigin);
+        var transformTransition = Assert.Single(nativeSurface.Transitions!.OfType<TransformOperationsTransition>());
+        var originTransition = Assert.Single(nativeSurface.Transitions!.OfType<RelativePointTransition>());
+        Assert.Equal(TimeSpan.FromMilliseconds(250), transformTransition.Duration);
+        Assert.Equal(TimeSpan.FromMilliseconds(250), originTransition.Duration);
+
+        Assert.True(WclVisualStateManager.GoToState(button, "TransformStates", "Tilted"));
+        Assert.Equal(new WclRotateTransform(42), surface.RenderTransform);
+        Assert.Equal(new WclPoint(0.7, 0.3), surface.RenderTransformOrigin);
+        Assert.IsType<global::Avalonia.Media.RotateTransform>(nativeSurface.RenderTransform);
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsThicknessResourceUsedAsBrush()
     {
         const string xaml = """

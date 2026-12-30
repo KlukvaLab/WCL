@@ -74,8 +74,12 @@ public sealed record WclStyleDefinition(
     IReadOnlyList<WclStyleSetterDefinition> Setters,
     WclSourceLocation Source);
 
-/// <summary>Data-only literal Style Setter declaration.</summary>
-public sealed record WclStyleSetterDefinition(string Property, string Value, WclSourceLocation Source);
+/// <summary>Data-only Style Setter declaration, including supported resource references.</summary>
+public sealed record WclStyleSetterDefinition(string Property, string Value, WclSourceLocation Source)
+{
+    public WclStaticResourceReference? StaticResourceReference { get; init; }
+    public WclDynamicResourceReference? DynamicResourceReference { get; init; }
+}
 
 /// <summary>Data-only definition of VisualStateManager.VisualStateGroups.</summary>
 public sealed record WclVisualStateGroupsDefinition(
@@ -99,7 +103,10 @@ public sealed record WclVisualStateDefinition(
 public sealed record WclVisualStateSetterDefinition(
     string Target,
     string Value,
-    WclSourceLocation Source);
+    WclSourceLocation Source)
+{
+    public WclStaticResourceReference? StaticResourceReference { get; init; }
+}
 
 /// <summary>Backend-neutral GridView column declaration used by ListView.View.</summary>
 public sealed record WclGridViewColumnDefinition(string Header, string DisplayMemberPath, double? Width, WclSourceLocation Source);
