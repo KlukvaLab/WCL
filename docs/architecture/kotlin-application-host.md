@@ -6,7 +6,7 @@
 
 WCL is the executable host. A Kotlin/Native application is compiled as a shared
 library (a `.so` on Linux, a `.dll` on Windows) and exports a stable C ABI entry
-point, initially named `startApp`. WCL starts its own Avalonia application and
+point, initially named `wcl_app_start`. WCL starts its own Avalonia application and
 window, loads the Kotlin library, resolves the entry point, and invokes it with
 a versioned WCL host table. Kotlin does not load Avalonia or own the native
 window in this model.
@@ -18,11 +18,11 @@ host API; a later build-time resource pipeline can be considered separately.
 
 ```text
 Kotlin/Native shared library (.so on Linux; .dll on Windows)
-  startApp(WclApplicationApi*)
+  wcl_app_start(WclHostApi*, WclApplicationCallbacks*)
        │  register app callbacks / provide initial UI description
        ▼
 WCL Runtime Host (.NET + Avalonia)
-  load library → resolve startApp → initialize application
+  load library → resolve wcl_app_start → initialize application
        │
        ├─ UI description / state updates → WCL parser and runtime
        ├─ user input / UI events → Kotlin callbacks
@@ -35,7 +35,7 @@ Native desktop window owned by WCL
 
 ### Application ABI
 
-Defines `startApp`, optional shutdown entry point, ABI negotiation, startup
+Defines `wcl_app_start`, ABI negotiation, startup
 configuration and application lifecycle. WCL owns the loaded library handle
 and must not unload it while callbacks or application objects remain alive.
 
@@ -61,7 +61,7 @@ and requests operations through the Host ABI; it never creates or manipulates
 HWND, X11 or Wayland objects directly. The initial public surface should cover:
 
 - create a window from a bounded XAML document and receive its opaque handle;
-- set or read the window title;
+- set the window title;
 - set the window icon from a length-delimited image buffer (PNG as the
   portable baseline; WCL copies/decodes the bytes during the call, so Kotlin
   may release its buffer after the call returns);
@@ -69,7 +69,7 @@ HWND, X11 or Wayland objects directly. The initial public surface should cover:
 - receive a close-request / closed notification so Kotlin can release
   window-scoped state and callbacks.
 
-The first window created by `startApp` is the primary window. Closing a
+The first window created during `wcl_app_start` is the primary window. Closing a
 secondary window only closes that window. Closing the primary window requests
 application shutdown; the host then closes remaining windows in a defined
 order. If the application has no live windows, it terminates normally. A
@@ -83,6 +83,55 @@ blocking on the UI thread. Host callbacks into Kotlin must never run while
 internal WCL locks are held. These operations are negotiated Host ABI
 capabilities, not implicit functions in the base ABI.
 
+## Proposed C ABI v0 shape
+
+The first C header lives at `docs/abi/wcl-application-abi-v0.h`. It is a
+versioned design artifact, not a frozen compatibility promise. The initial
+entry point is `wcl_app_start(const WclHostApi*, WclApplicationCallbacks*)`.
+The host passes a function table and a caller-owned output buffer for the
+application callback table. `WclStatus` is a fixed-width `int32_t`; handles are
+`uint64_t` tokens with zero reserved as invalid. Structs use natural C layout,
+fixed-width scalar fields, and a leading `struct_size`; do not use `#pragma
+pack` or assume a fixed total size across 32-bit and 64-bit targets.
+
+All strings are UTF-8 byte spans with explicit lengths; no NUL terminator is
+required. All input spans are borrowed only for the duration of the call. The
+host copies XAML and PNG data before returning. No memory allocated by one
+runtime is freed by the other, and no Kotlin object pointer is exposed as a
+public handle. `host_context` and `application_context` are opaque context tokens that must
+only be passed back to their owner; the other side must never dereference them.
+Kotlin may use a `StableRef` behind `application_context`, but it must release
+that reference during `on_shutdown` after callbacks have stopped.
+
+The host initializes `out_callbacks.struct_size` with the output buffer
+capacity before calling `wcl_app_start`. Kotlin must check that capacity before
+writing and then set it to the number of bytes initialized. The host initializes
+`host_api.struct_size` to its available table size. An application checks that
+the required prefix is present and may ignore unknown trailing fields. A major
+version mismatch is rejected; minor versions are additive only when guarded
+by `struct_size`, capability bits and non-null function pointers. Reserved
+fields must be zero from the producer and ignored by the consumer. Host-to-Kotlin
+callbacks return `WclStatus` as well; Kotlin callback wrappers must catch their
+own exceptions and return an error status instead of unwinding through C.
+
+The initial window calls are synchronous and UI-thread-only. They return
+`WCL_E_WRONG_THREAD` when called from another thread; a later ABI revision can
+add explicit asynchronous enqueue calls rather than making synchronous calls
+block on the UI thread. `window_create` returns a hidden window; on failure it
+must leave `out_window` set to zero. `window_close` initiates closure;
+`on_window_closed` is delivered after the handle has become invalid and is not
+called inline from the initiating host function. A primary window close
+initiates application shutdown. The window-management capability bit is set
+only when its required function pointers are present. A missing capability
+must be treated as unsupported rather than as a null-callable function.
+
+`docs/abi/poc-linux` contains a Kotlin/Native 2.4.0 Linux x86-64 proof of
+concept. It compiles the header through cinterop, exports `wcl_app_start` with
+`@CName`, loads the resulting `.so` from a C host, and validates struct
+capacity and version rejection. This proves the basic symbol and struct
+boundary on Linux x86-64 only; it does not prove runtime unloading or Windows
+compatibility.
+
 ## Ownership and threading
 
 - WCL owns the Avalonia UI thread, native window, visual tree and render loop.
@@ -93,22 +142,26 @@ capabilities, not implicit functions in the base ABI.
   require calls from Kotlin callbacks to be synchronous only while invoked by
   WCL; asynchronous updates need an explicit enqueue operation.
 - WCL never calls into Kotlin while holding WCL internal locks.
-- Shutdown order: stop accepting events, notify Kotlin, detach callbacks,
-  dispose WCL views, invoke Kotlin shutdown, then unload the library.
-- Exceptions/panics never cross the C ABI. Both sides return status codes and
-  bounded diagnostics.
+- Shutdown order: stop accepting new events, invoke the Kotlin `on_shutdown`
+  callback once, detach all callbacks, dispose WCL views, then unload the
+  library only if the runtime's unload safety has been established.
+- Exceptions/panics never cross the C ABI. Host functions and Kotlin callbacks
+  return status codes; Kotlin callback wrappers catch exceptions and translate
+  them to a failure status. Detailed diagnostics use a separate host logging
+  operation in a later capability revision.
 
 ## Native library loading
 
 Use explicit application paths and platform loaders (`NativeLibrary` or a
 small native shim), not ambient current-directory search. Validate ABI version
-before calling `startApp`. Treat the library as trusted application code: a
+before calling `wcl_app_start`. Treat the library as trusted application code: a
 native library executes with the host process privileges. XAML remains a
 separate untrusted-input boundary and must not be allowed to load native code.
 
-Kotlin/Native exports and calling conventions need a proof-of-concept on both
-Linux and Windows. Confirm symbol visibility, entry-point signature, memory
-ownership, runtime initialization and shutdown before freezing the ABI.
+The Linux x86-64 export and C-struct boundary now have a minimal proof of
+concept. Windows export/calling-convention behavior, cross-architecture layout,
+runtime initialization and shutdown still need independent validation before
+the ABI can be frozen.
 
 ## Rendering model
 
@@ -125,7 +178,7 @@ and popup/input behavior must not be assumed equivalent to X11.
 
 ## Minimal proof of concept
 
-1. Build a tiny Kotlin/Native shared library exporting `startApp` with a C ABI.
+1. Build a tiny Kotlin/Native shared library exporting `wcl_app_start` with a C ABI.
 2. Build a WCL Host that loads the library by explicit path and checks ABI
    version before invoking the entry point.
 3. Pass a host function table with one operation: submit initial XAML.

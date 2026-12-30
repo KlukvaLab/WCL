@@ -117,7 +117,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities.
 - [ ] Evaluate effects and advanced composition features individually; do not promise full Microsoft.UI.Composition compatibility.
 - [ ] Maintain a compatibility matrix for supported, partial, unsupported, and intentionally unsafe features.
-- [ ] Implement WCL Runtime Host loading of Kotlin/Native shared libraries (`.so` on Linux; `.dll` on Windows) and the `startApp` Application ABI described in `docs/architecture/kotlin-application-host.md`.
+- [ ] Implement WCL Runtime Host loading of Kotlin/Native shared libraries (`.so` on Linux; `.dll` on Windows) and the `wcl_app_start` Application ABI described in `docs/architecture/kotlin-application-host.md`. The proposed C header and Linux x86-64 Kotlin/Native export/struct proof of concept exist; host loading is not implemented.
 - [ ] Implement the UI ABI for Kotlin-supplied XAML, state updates and callbacks.
 - [ ] Implement the Host ABI for diagnostics, lifecycle, logging and negotiated capabilities.
 - [ ] Prove WCL-owned Avalonia windows, event round-trips and deterministic shutdown on Linux and Windows. Foreign-window embedding is deferred.
@@ -137,9 +137,9 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 
 ## New product direction: WCL-hosted Kotlin applications
 
-- **Status:** architecture proposal recorded; implementation has not started.
+- **Status:** architecture proposal and proposed C ABI v0 header recorded; Linux x86-64 Kotlin/Native export/struct proof of concept passes. WCL host integration has not started.
 - WCL is the host process and owns Avalonia, the native window, UI thread and rendering.
-- Kotlin/Native is compiled as a shared library and exports `startApp` through a stable C ABI.
+- Kotlin/Native is compiled as a shared library and exports `wcl_app_start` through a stable C ABI.
 - Kotlin provides UI descriptions (initially XAML), application state and event callbacks. WCL parses and renders the UI and forwards input events to Kotlin.
 - The contract is split into Application ABI (startup/lifecycle), UI ABI (XAML/state/events) and Host ABI (capabilities/diagnostics/services). The proposed window-management capability gives Kotlin opaque handles to WCL-owned windows and covers title, PNG icon, show/hide/close and close notifications.
 - The initial design uses a WCL-owned top-level window. Embedding an Avalonia surface into a Kotlin-owned HWND/X11/Wayland window is explicitly deferred.
@@ -178,7 +178,7 @@ Remaining implementation, before stabilizing the public ABI:
 
 
 5. Finish `ListView.GridView`: header and row geometry plus horizontal overflow synchronization are covered by constrained-viewport headless integration tests; a separate Avalonia.Headless + Skia test now renders the responsive-layout lower text to pixels after a 640→240 width change. Broader GridView clipping, scrollbar and Auto/shared-size pixel coverage plus real desktop verification remain open.
-6. Prototype WCL-hosted Kotlin/Native applications only after the current runtime logic track has a usable vertical slice: shared-library `startApp`, versioned Application/UI/Host ABI, one TextBlock + Button, event round-trip and deterministic shutdown. Do not start with foreign-window embedding.
+6. Prototype WCL-hosted Kotlin/Native applications only after the current runtime logic track has a usable vertical slice: shared-library `wcl_app_start`, versioned Application/UI/Host ABI, one TextBlock + Button, event round-trip and deterministic shutdown. Do not start with foreign-window embedding.
 
 ## Verification commands
 
