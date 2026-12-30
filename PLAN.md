@@ -164,7 +164,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 4. Extend Binding validation and target coverage beyond the current OneWay/OneTime/TwoWay subset. The untrusted-document path now requires `[WclBindingAccessible]` on each source property, including intermediate path segments; trusted builder behavior remains unchanged. Live OneWay bindings now also cover TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding and ScrollViewer settings. OneTime snapshots, transactional initialization and subscription/disposal cleanup are already regression-tested.
 
 
-5. Finish `ListView.GridView`: add the header row, then verify width synchronization, clipping, horizontal scrolling, and live ItemsSource updates.
+5. Finish `ListView.GridView`: header and row geometry plus horizontal overflow synchronization are now covered by constrained-viewport headless integration tests; remaining work is clipping and desktop/Skia visual verification.
 6. Prototype WCL-hosted Kotlin/Native applications only after the current runtime logic track has a usable vertical slice: shared-library `startApp`, versioned Application/UI/Host ABI, one TextBlock + Button, event round-trip and deterministic shutdown. Do not start with foreign-window embedding.
 
 ## Verification commands
@@ -214,9 +214,9 @@ dotnet run --project Wcl.PreviewHost
 - [x] Add parser regression tests for valid columns and missing bindings.
 - [x] Carry parsed GridView columns into the backend-neutral `Wcl.Runtime.WclListView` model and render data rows with one bound cell per column in Avalonia. Fixed pixel widths and Auto columns are represented in the native row grid; regression coverage verifies the model and generated row structure.
 - [x] Render a sticky GridView header outside the selectable Items collection. Header and item rows use matching shared-size groups; the header stays above vertical scrolling and mirrors the item ScrollViewer horizontal offset. Headless integration coverage verifies the header cells, separate scroll viewers, and unchanged item selection/count.
-- [ ] Verify actual header/data column geometry and horizontal scrolling under constrained viewport sizes in Skia/headless and desktop rendering; structural coverage does not yet prove pixel alignment or scroll-offset behavior under overflow.
+- [x] Verify fixed-width header/data column alignment and horizontal scrolling under a constrained headless viewport. Integration coverage compares both column origins and verifies that changing the item ScrollViewer offset moves the header ScrollViewer to the same horizontal offset. The test applies FluentTheme because Avalonia's ScrollViewer template is theme-provided.
 - [x] Verify that live observable ItemsSource additions continue to use the GridView row template and preserve original source objects; regression coverage checks the newly materialized row and its shared-size metadata.
-- [ ] Verify sizing, clipping, and horizontal scrolling in headless and desktop rendering. Headless coverage currently verifies column definitions, shared-size metadata, row construction, live additions, and header structure, not final viewport geometry or overflow synchronization.
+- [ ] Verify clipping and final visual behavior in Skia and desktop rendering, including Auto/shared-size columns under varying content widths. Headless coverage currently proves fixed-width column alignment and horizontal offset synchronization, but not pixel-level clipping or all Auto sizing cases.
 
 - [x] Marshal native `ListView`, `ComboBox`, and `ItemsControl` synchronization through Avalonia's UI dispatcher when item-source or item-property notifications arrive from a worker thread. Runtime collection mutation/snapshot creation is still not generally thread-safe; callers must serialize source writes on the owning UI thread. A dedicated worker-thread dispatcher regression test remains open.
 

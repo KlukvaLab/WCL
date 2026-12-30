@@ -73,11 +73,13 @@ public sealed class WclListView : ListBox
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
                 Content = headerBorder
             };
+            var itemsPresenter = new ItemsPresenter { Name = "PART_ItemsPresenter" };
             var itemsScroll = new ScrollViewer
             {
+                Name = "PART_ScrollViewer",
                 HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                Content = new ItemsPresenter()
+                Content = itemsPresenter
             };
 
             _headerScrollViewer = headerScroll;

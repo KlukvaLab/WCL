@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Wcl.Avalonia;
 using Wcl.IR;
 using Wcl.Parser;
@@ -122,6 +123,61 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void GridViewHeaderAndRowsShareGeometryAndHorizontalScrollOffset()
+    {
+        var listView = new Wcl.Controls.WclListView { Width = 200, Height = 180 };
+        listView.SetGridViewColumns(new[] { ("Name", (double?)280), ("City", (double?)280) });
+        listView.ItemTemplate = new global::Avalonia.Controls.Templates.FuncDataTemplate<object?>(
+            (item, _) =>
+            {
+                var grid = new Grid { ColumnSpacing = 12 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(280)));
+                grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(280)));
+                grid.Children.Add(new TextBlock { Text = item?.ToString() ?? "item" });
+                var second = new TextBlock { Text = "A city name wider than the viewport" };
+                Grid.SetColumn(second, 1);
+                grid.Children.Add(second);
+                return grid;
+            });
+        listView.Items.Add("Ada");
+
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        Application.Current!.Styles.Add(fluentTheme);
+        var window = new Window { Width = 240, Height = 220, Content = listView };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        listView.ApplyTemplate();
+
+        var header = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Name");
+        var cityHeader = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
+        var headerScroll = Assert.Single(header.GetVisualAncestors().OfType<ScrollViewer>());
+        var itemsPresenter = Assert.Single(listView.GetVisualDescendants().OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+        var itemsScroll = Assert.Single(itemsPresenter.GetVisualAncestors().OfType<ScrollViewer>());
+        Assert.True(itemsScroll.Extent.Width > itemsScroll.Viewport.Width,
+            $"Expected horizontal overflow; extent={itemsScroll.Extent}, viewport={itemsScroll.Viewport}");
+        var firstCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Ada");
+        var secondCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "A city name wider than the viewport");
+        var headerOrigin = header.TranslatePoint(new Point(0, 0), listView);
+        var cityHeaderOrigin = cityHeader.TranslatePoint(new Point(0, 0), listView);
+        var rowOrigin = firstCell.TranslatePoint(new Point(0, 0), listView);
+        var secondCellOrigin = secondCell.TranslatePoint(new Point(0, 0), listView);
+        Assert.NotNull(headerOrigin);
+        Assert.NotNull(cityHeaderOrigin);
+        Assert.NotNull(rowOrigin);
+        Assert.NotNull(secondCellOrigin);
+        Assert.Equal(rowOrigin!.Value.X, headerOrigin!.Value.X, precision: 3);
+        Assert.Equal(secondCellOrigin!.Value.X, cityHeaderOrigin!.Value.X, precision: 3);
+
+        itemsScroll.Offset = new Vector(80, 0);
+        Assert.Equal(80, headerScroll.Offset.X, precision: 3);
+
+        window.Close();
+        Application.Current.Styles.Remove(fluentTheme);
+    }
+
+    [Fact]
     public void GridViewHeaderIsStickyAndDoesNotBecomeASelectableItem()
     {
         var listView = new Wcl.Controls.WclListView();
@@ -132,6 +188,9 @@ public sealed class WclListViewTests
 
         var window = new Window { Width = 320, Height = 180, Content = listView };
         window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
         listView.ApplyTemplate();
 
         var scrollViewers = listView.GetVisualDescendants().OfType<ScrollViewer>().ToArray();
