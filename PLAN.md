@@ -109,7 +109,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Extend Binding validation and target coverage further. Explicit/default OneWay, OneTime, scalar FallbackValue/TargetNullValue, and the current constrained TwoWay targets are materialized. OneWay targets include common FrameworkElement properties (Width, Height, Margin, alignments, IsEnabled, Opacity, Visibility), including panel and Border paths with native alignment synchronization. Added live OneWay bindings for TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding, and ScrollViewer scrollbar visibility / BringIntoViewOnFocusChange; remaining control-specific properties and conversion/error-policy parity are open.
 - [x] Add one-way `ElementName` bindings through active namescopes and `RelativeSource FindAncestor` with `AncestorType` / `AncestorLevel`; re-resolve on name registration and visual-tree reparenting. The current Avalonia builder materializes these sources for `TextBlock.Text`, `TextBox.Text`, and `Content` on Button, Border, and ContentPresenter.
 - [ ] Research `x:Bind` separately; it requires compile-time code generation and is not part of the initial runtime subset.
-- [ ] Implement the versioned Designer ↔ WCL request/response contract and preview update lifecycle defined in `KOTLIN_API.md`.
+- [ ] Implement the separate Designer ↔ WCL preview/update contract as needed; it is not a substitute for the in-process Kotlin application API.
 - [ ] Keep Kotlin `xaml-core` authoritative for editing and round-trip preservation.
 
 ### Phase 7 — Composition, animation, and compatibility hardening
@@ -117,7 +117,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities.
 - [ ] Evaluate effects and advanced composition features individually; do not promise full Microsoft.UI.Composition compatibility.
 - [ ] Maintain a compatibility matrix for supported, partial, unsupported, and intentionally unsafe features.
-- [ ] Implement and publish the versioned Kotlin-facing API described in `KOTLIN_API.md`; do not add a Kotlin/WinRT build branch to WCL.
+- [ ] Implement the Kotlin/Native-facing in-process C ABI and Avalonia host integration described in `KOTLIN_API.md`; prove native surface embedding on Windows and Linux before freezing the ABI.
 - [ ] Add cross-platform CI and real desktop smoke tests where runners permit.
 
 **Exit criteria:** documented feature matrix, reproducible CI, and clear compatibility claims.
