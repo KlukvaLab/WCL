@@ -301,6 +301,10 @@ public sealed class WclAvaloniaBuilder
             runtimeListView.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
             if (itemTemplate is not null) runtimeListView.ItemTemplate = itemTemplate;
+            var viewElement = element.PropertyElements.FirstOrDefault(property => property.Name == "View");
+            if (viewElement?.GridView is not null)
+                runtimeListView.GridView = viewElement.GridView.Columns
+                    .Select(column => new WclListViewColumn(column.Header, column.DisplayMemberPath, column.Width)).ToArray();
             WireRuntimeEvents(runtimeListView, element);
             ApplyElementStyle(runtimeListView, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeListView.NativeControl.Name = element.Name;

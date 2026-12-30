@@ -164,7 +164,8 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 4. Extend Binding validation and target coverage beyond the current OneWay/OneTime/TwoWay subset. The untrusted-document path now requires `[WclBindingAccessible]` on each source property, including intermediate path segments; trusted builder behavior remains unchanged. Live OneWay bindings now also cover TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding and ScrollViewer settings. OneTime snapshots, transactional initialization and subscription/disposal cleanup are already regression-tested.
 
 
-5. Prototype WCL-hosted Kotlin/Native applications: shared-library `startApp`, versioned Application/UI/Host ABI, one TextBlock + Button, event round-trip and deterministic shutdown. Do not start with foreign-window embedding.
+5. Finish `ListView.GridView`: add the header row, then verify width synchronization, clipping, horizontal scrolling, and live ItemsSource updates.
+6. Prototype WCL-hosted Kotlin/Native applications only after the current runtime logic track has a usable vertical slice: shared-library `startApp`, versioned Application/UI/Host ABI, one TextBlock + Button, event round-trip and deterministic shutdown. Do not start with foreign-window embedding.
 
 ## Verification commands
 
@@ -211,8 +212,9 @@ dotnet run --project Wcl.PreviewHost
 - [x] Add backend-neutral GridView column definitions to Wcl.IR.
 - [x] Parse and validate the restricted `ListView.View` / `GridView.Columns` structure, including Header, simple DisplayMemberBinding paths, and positive Width.
 - [x] Add parser regression tests for valid columns and missing bindings.
-- [ ] Connect GridView columns to Wcl.Runtime and render actual column headers/rows in Avalonia.
-- [ ] Verify sizing, clipping, horizontal scrolling, and dynamic ItemsSource updates in headless and desktop rendering.
+- [x] Carry parsed GridView columns into the backend-neutral `Wcl.Runtime.WclListView` model and render data rows with one bound cell per column in Avalonia. Fixed pixel widths and Auto columns are represented in the native row grid; regression coverage verifies the model and generated row structure.
+- [ ] Render the GridView header row and align its columns with data rows; the current implementation renders data cells only.
+- [ ] Verify sizing, clipping, horizontal scrolling, and dynamic ItemsSource updates in headless and desktop rendering. The first headless test covers column definitions and row construction, not viewport behavior.
 
 - [x] Marshal native `ListView`, `ComboBox`, and `ItemsControl` synchronization through Avalonia's UI dispatcher when item-source or item-property notifications arrive from a worker thread. Runtime collection mutation/snapshot creation is still not generally thread-safe; callers must serialize source writes on the owning UI thread. A dedicated worker-thread dispatcher regression test remains open.
 

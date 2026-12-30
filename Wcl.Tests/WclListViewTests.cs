@@ -65,6 +65,42 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeListViewGridViewBuildsColumnBoundRows()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView ItemsSource="{Binding Entries}">
+                        <ListView.View>
+                            <GridView>
+                                <GridView.Columns>
+                                    <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="180" />
+                                    <GridViewColumn Header="City" DisplayMemberBinding="{Binding Address.City}" />
+                                </GridView.Columns>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </StackPanel>
+            </Window>
+            """;
+        var model = new DynamicListViewModel();
+        model.Entries.Add(new ListViewPerson("Ada"));
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Collection(runtime.GridView!,
+            column => { Assert.Equal("Name", column.Header); Assert.Equal("Name", column.DisplayMemberPath); Assert.Equal(180, column.Width); },
+            column => { Assert.Equal("City", column.Header); Assert.Equal("Address.City", column.DisplayMemberPath); Assert.Null(column.Width); });
+        var row = Assert.IsType<Grid>(native.ItemTemplate!.Build(model.Entries[0]));
+        Assert.Equal(2, row.ColumnDefinitions.Count);
+        Assert.Equal(2, row.Children.Count);
+        Assert.Equal(new GridLength(180, GridUnitType.Pixel), row.ColumnDefinitions[0].Width);
+        Assert.Equal(GridLength.Auto, row.ColumnDefinitions[1].Width);
+    }
+
+    [Fact]
     public void RuntimeListViewItemTemplateBindsAgainstOriginalSourceObjects()
     {
         const string xaml = """

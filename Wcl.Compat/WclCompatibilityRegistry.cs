@@ -143,6 +143,9 @@ public static class WclCompatibilityRegistry
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ContentTemplate" &&
                 propertyElement.DataTemplate is not null;
+            var isGridView = descriptor.Kind == WclControlKind.ListView &&
+                propertyElement.OwnerType == "ListView" && propertyElement.Name == "View" &&
+                propertyElement.GridView is not null;
             var isItemTemplate = descriptor.Kind is WclControlKind.ItemsControl or WclControlKind.ListView or WclControlKind.ComboBox &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ItemTemplate" &&
@@ -159,7 +162,7 @@ public static class WclCompatibilityRegistry
                     WclControlKind.RadioMenuFlyoutItem or WclControlKind.MenuFlyoutSubItem) &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "KeyboardAccelerators";
-            if (!isGridDefinitions && !isResources && !isContentTemplate && !isItemTemplate && !isControlTemplate &&
+            if (!isGridDefinitions && !isResources && !isContentTemplate && !isItemTemplate && !isGridView && !isControlTemplate &&
                 !isVisualStateGroups && !isButtonFlyout && !isMenuKeyboardAccelerators)
             {
                 throw new WclException(

@@ -510,6 +510,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private IReadOnlyList<WclListViewItemData>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
+    private IReadOnlyList<WclListViewColumn>? _nativeGridViewSnapshot;
     private bool _syncing;
     private int _syncPending;
     private bool _isDetached;
@@ -548,6 +549,26 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
         NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
     }
 
+    private static IDataTemplate CreateGridViewItemTemplate(IReadOnlyList<WclListViewColumn> definition) =>
+        new FuncDataTemplate<object?>((_, _) =>
+        {
+            var grid = new Grid { ColumnSpacing = 12 };
+            foreach (var column in definition)
+            {
+                grid.ColumnDefinitions.Add(column.Width is { } width
+                    ? new ColumnDefinition(new GridLength(width, GridUnitType.Pixel))
+                    : new ColumnDefinition(GridLength.Auto));
+                var text = new TextBlock
+                {
+                    [!TextBlock.TextProperty] = new Binding(column.DisplayMemberPath),
+                    VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center
+                };
+                Grid.SetColumn(text, grid.ColumnDefinitions.Count - 1);
+                grid.Children.Add(text);
+            }
+            return grid;
+        }, supportsRecycling: false);
+
     private void SyncToNative()
     {
         if (_isDetached) return;
@@ -584,18 +605,22 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
                 _nativeItemsSnapshot = Items;
             }
 
-            if (!ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) || _nativeDisplayMemberPathSnapshot != DisplayMemberPath)
+            if (!ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) || _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
+                !ReferenceEquals(_nativeGridViewSnapshot, GridView))
             {
-                NativeControl.ItemTemplate = ItemTemplate is not null
-                    ? new FuncDataTemplate<object?>((item, _) =>
-                    {
-                        var built = ItemTemplate.Build(item);
-                        return built is FrameworkElement runtimeElement ? WclAvaloniaControlSync.GetNativeContent(runtimeElement) : null;
-                    }, supportsRecycling: false)
-                    : string.IsNullOrWhiteSpace(DisplayMemberPath) ? null
-                    : new FuncDataTemplate<object?>((_, _) => new TextBlock { [!TextBlock.TextProperty] = new Binding(DisplayMemberPath) }, supportsRecycling: false);
+                NativeControl.ItemTemplate = GridView is not null
+                    ? CreateGridViewItemTemplate(GridView)
+                    : ItemTemplate is not null
+                        ? new FuncDataTemplate<object?>((item, _) =>
+                        {
+                            var built = ItemTemplate.Build(item);
+                            return built is FrameworkElement runtimeElement ? WclAvaloniaControlSync.GetNativeContent(runtimeElement) : null;
+                        }, supportsRecycling: false)
+                        : string.IsNullOrWhiteSpace(DisplayMemberPath) ? null
+                        : new FuncDataTemplate<object?>((_, _) => new TextBlock { [!TextBlock.TextProperty] = new Binding(DisplayMemberPath) }, supportsRecycling: false);
                 _nativeTemplateSnapshot = ItemTemplate;
                 _nativeDisplayMemberPathSnapshot = DisplayMemberPath;
+                _nativeGridViewSnapshot = GridView;
             }
             NativeControl.SelectedIndex = SelectedIndex;
             WclAvaloniaControlSync.Sync(this, NativeControl);

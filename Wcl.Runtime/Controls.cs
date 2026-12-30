@@ -177,6 +177,9 @@ public class WclCheckBox : WclControl
 /// <summary>One static item in the initial WCL ListView subset.</summary>
 public sealed record WclListViewItemData(string Content, bool IsEnabled = true);
 
+/// <summary>A backend-neutral ListView column.</summary>
+public sealed record WclListViewColumn(string Header, string DisplayMemberPath, double? Width);
+
 /// <summary>Event arguments for a WCL ListView selection change.</summary>
 public sealed class WclListViewSelectionChangedEventArgs : WclRoutedEventArgs
 {
@@ -220,6 +223,14 @@ public class WclListView : WclControl
     private IReadOnlyList<WclListViewItemData> _items = Array.AsReadOnly(Array.Empty<WclListViewItemData>());
     private readonly WclItemsSourceView _itemsView = new();
     private WclDataTemplate? _itemTemplate;
+    private IReadOnlyList<WclListViewColumn>? _gridView;
+
+    /// <summary>Gets or sets the backend-neutral GridView column model.</summary>
+    public IReadOnlyList<WclListViewColumn>? GridView
+    {
+        get => _gridView;
+        set { if (ReferenceEquals(_gridView, value)) return; _gridView = value; NotifyStateChanged(); }
+    }
 
     public WclDataTemplate? ItemTemplate
     {
