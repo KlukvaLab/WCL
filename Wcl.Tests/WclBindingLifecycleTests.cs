@@ -603,6 +603,47 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void MultipleTwoWayBindingsOnOneTargetReceiveTheSameUserChange()
+    {
+        var source = new MultiTwoWayModel();
+        var target = new WclCheckBox { DataContext = source };
+        using var firstBinding = WclBindingExpression.Bind(target, nameof(MultiTwoWayModel.First),
+            value => target.IsChecked = value is true,
+            twoWay: true,
+            twoWayTargetPropertyName: nameof(WclCheckBox.IsChecked));
+        using var secondBinding = WclBindingExpression.Bind(target, nameof(MultiTwoWayModel.Second),
+            value => target.IsChecked = value is true,
+            twoWay: true,
+            twoWayTargetPropertyName: nameof(WclCheckBox.IsChecked));
+
+        target.UpdateIsCheckedFromPlatform(true);
+
+        Assert.True(source.First);
+        Assert.True(source.Second);
+    }
+
+    [Fact]
+    public void DisposeBindingsDetachesAllTwoWayTargetHandlers()
+    {
+        var source = new MultiTwoWayModel();
+        var target = new WclCheckBox { DataContext = source };
+        _ = WclBindingExpression.Bind(target, nameof(MultiTwoWayModel.First),
+            value => target.IsChecked = value is true,
+            twoWay: true,
+            twoWayTargetPropertyName: nameof(WclCheckBox.IsChecked));
+        _ = WclBindingExpression.Bind(target, nameof(MultiTwoWayModel.Second),
+            value => target.IsChecked = value is true,
+            twoWay: true,
+            twoWayTargetPropertyName: nameof(WclCheckBox.IsChecked));
+
+        target.DisposeBindings();
+        target.UpdateIsCheckedFromPlatform(true);
+
+        Assert.False(source.First);
+        Assert.False(source.Second);
+    }
+
+    [Fact]
     public void OneTimeBindingDoesNotSubscribeToObservableSource()
     {
         var source = new ObservableValue("snapshot");
@@ -958,6 +999,23 @@ public sealed class WclBindingLifecycleTests
         }
         public void NotifyValueChanged() =>
             _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class MultiTwoWayModel : INotifyPropertyChanged
+    {
+        private bool _first;
+        private bool _second;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public bool First
+        {
+            get => _first;
+            set { if (_first == value) return; _first = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(First))); }
+        }
+        public bool Second
+        {
+            get => _second;
+            set { if (_second == value) return; _second = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Second))); }
+        }
     }
 
     private sealed class ReentrantTwoWayModel(string value) : INotifyPropertyChanged
