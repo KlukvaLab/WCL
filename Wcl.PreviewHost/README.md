@@ -137,3 +137,16 @@ An unhandled UI-dispatcher exception is logged but deliberately not marked as
 handled: continuing after an arbitrary callback failure could leave the Runtime
 visual tree inconsistent. A controlled fatal UI state and recovery policy still
 need to be designed; this logger is not an exception-recovery mechanism.
+
+
+## Fatal runtime callback failures
+
+The host lifecycle is `Starting → Running → Fatal → Stopped` (startup errors
+remain on the fallback window path). An unhandled Avalonia UI-dispatcher exception
+atomically enters `Fatal` once. The host logs the exception, replaces the preview
+window with a fatal error surface, and closes the old preview window so no further
+user interaction can reach the potentially inconsistent Runtime tree. The fatal
+window remains available until the user closes it. This is containment, not
+recovery: the preview must be restarted. Process-level unhandled exceptions are
+still only logged because the process may be terminating and a UI transition is
+not safe there.

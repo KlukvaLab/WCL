@@ -16,6 +16,7 @@ internal sealed class App : Application
     public static string XamlPath { get; set; } = string.Empty;
     public static WclThemeVariant Theme { get; set; } = WclThemeVariant.Light;
     public static PreviewSessionLog? SessionLog { get; set; }
+    private readonly PreviewHostFailureState _failureState = new();
 
     public override void Initialize()
     {
@@ -26,10 +27,44 @@ internal sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         Dispatcher.UIThread.UnhandledException += (_, eventArgs) =>
-            SessionLog?.Write("FATAL", "Unhandled exception on the Avalonia UI dispatcher. The host is not marking it handled.", eventArgs.Exception);
+        {
+            if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+                return;
+
+            if (!_failureState.TryEnterFatal())
+            {
+                eventArgs.Handled = true;
+                return;
+            }
+
+            SessionLog?.Write("FATAL", "Preview session entered the fatal state after an unhandled UI callback exception.", eventArgs.Exception);
+            Console.Error.WriteLine($"WCL Preview entered fatal state: {eventArgs.Exception}");
+
+            // Stop executing the potentially inconsistent Runtime tree. Mark the exception
+            // handled before attempting UI replacement; if replacement itself fails, shut down.
+            eventArgs.Handled = true;
+            try
+            {
+                var previousWindow = desktop.MainWindow;
+                var fatalWindow = CreateFatalErrorWindow();
+                desktop.MainWindow = fatalWindow;
+                fatalWindow.Show();
+                previousWindow?.Close();
+            }
+            catch (Exception transitionError)
+            {
+                SessionLog?.Write("FATAL", "Could not display the fatal error window; shutting down PreviewHost.", transitionError);
+                try { desktop.Shutdown(1); }
+                catch (Exception shutdownError)
+                {
+                    SessionLog?.Write("FATAL", "PreviewHost shutdown after fatal UI failure also failed.", shutdownError);
+                }
+            }
+        };
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            desktop.Exit += (_, _) => _failureState.TryStop();
             try
             {
                 SessionLog?.Write("INFO", $"Loading XAML: {XamlPath}");
@@ -37,6 +72,7 @@ internal sealed class App : Application
                 desktop.MainWindow = new WclAvaloniaBuilder(
                         new PreviewEventHandlerResolver(), diagnosticSink: SessionLog)
                     .BuildRuntimeWindow(document);
+                _failureState.TryMarkRunning();
             }
             catch (Exception exception)
             {
@@ -55,15 +91,27 @@ internal sealed class App : Application
         Console.Error.WriteLine(exception);
     }
 
+    private static Window CreateFatalErrorWindow()
+    {
+        return CreateErrorWindow(
+            "Preview stopped after a runtime error",
+            "The preview was stopped because an unhandled UI callback failed. The current UI state may be inconsistent. Close this window and restart the preview.");
+    }
+
     private static Window CreateStartupErrorWindow(Exception exception)
     {
         var message = exception is FileNotFoundException
             ? $"The XAML file could not be found:\n{XamlPath}"
             : exception.Message;
 
+        return CreateErrorWindow("Unable to open XAML preview", message);
+    }
+
+    private static Window CreateErrorWindow(string title, string message)
+    {
         return new Window
         {
-            Title = "WCL Preview — startup error",
+            Title = $"WCL Preview — {title}",
             Width = 620,
             Height = 320,
             MinWidth = 420,
@@ -78,7 +126,7 @@ internal sealed class App : Application
                 {
                     new TextBlock
                     {
-                        Text = "Unable to open XAML preview",
+                        Text = title,
                         FontSize = 22,
                         FontWeight = FontWeight.SemiBold,
                         TextWrapping = TextWrapping.Wrap
@@ -91,7 +139,7 @@ internal sealed class App : Application
                     },
                     new TextBlock
                     {
-                        Text = "Detailed exception information was written to stderr.",
+                        Text = $"Details: {SessionLog?.Path ?? "stderr"}",
                         Opacity = 0.7,
                         FontSize = 12,
                         TextWrapping = TextWrapping.Wrap
