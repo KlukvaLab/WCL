@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
 using Wcl.Avalonia;
 using Wcl.Parser;
 using Wcl.Theme;
@@ -14,6 +15,7 @@ internal sealed class App : Application
 {
     public static string XamlPath { get; set; } = string.Empty;
     public static WclThemeVariant Theme { get; set; } = WclThemeVariant.Light;
+    public static PreviewSessionLog? SessionLog { get; set; }
 
     public override void Initialize()
     {
@@ -23,12 +25,17 @@ internal sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Dispatcher.UIThread.UnhandledException += (_, eventArgs) =>
+            SessionLog?.Write("FATAL", "Unhandled exception on the Avalonia UI dispatcher. The host is not marking it handled.", eventArgs.Exception);
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             try
             {
+                SessionLog?.Write("INFO", $"Loading XAML: {XamlPath}");
                 var document = WclXamlParser.ParseFile(XamlPath);
-                desktop.MainWindow = new WclAvaloniaBuilder(new PreviewEventHandlerResolver())
+                desktop.MainWindow = new WclAvaloniaBuilder(
+                        new PreviewEventHandlerResolver(), diagnosticSink: SessionLog)
                     .BuildRuntimeWindow(document);
             }
             catch (Exception exception)
@@ -43,6 +50,7 @@ internal sealed class App : Application
 
     private static void ReportStartupFailure(Exception exception)
     {
+        SessionLog?.Write("FATAL", $"WCL Preview startup failed for '{XamlPath}'.", exception);
         Console.Error.WriteLine($"WCL Preview startup failed for '{XamlPath}':");
         Console.Error.WriteLine(exception);
     }
