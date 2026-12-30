@@ -1659,6 +1659,8 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(12, model.Count);
         textBox.Text = "not a number";
         Assert.Equal(12, model.Count);
+        textBox.Text = "999999999999999999999999999999";
+        Assert.Equal(12, model.Count);
         textBox.Text = "42";
         Assert.Equal(42, model.Count);
     }

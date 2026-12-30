@@ -521,6 +521,24 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWayEnumConversionAcceptsNamesAndIgnoresInvalidText()
+    {
+        var source = new EnumBindingModel();
+        var target = new WclTextBox { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty, twoWay: true);
+
+        Assert.Equal(nameof(BindingMode.Idle), target.Text);
+
+        target.UpdateTextFromPlatform("rUnNiNg");
+        Assert.Equal(BindingMode.Running, source.Value);
+        Assert.Equal(nameof(BindingMode.Running), target.Text);
+
+        target.UpdateTextFromPlatform("not-an-enum-member");
+        Assert.Equal(BindingMode.Running, source.Value);
+    }
+
+    [Fact]
     public void ThrowingGetterDuringNotificationFallsBackWithoutEscapingEvent()
     {
         var source = new ToggleThrowingGetterModel();
@@ -544,6 +562,28 @@ public sealed class WclBindingLifecycleTests
 
         Assert.Equal(0, source.ActiveSubscriptions);
         source.Value = "after-failure";
+    }
+
+    private enum BindingMode
+    {
+        Idle,
+        Running
+    }
+
+    private sealed class EnumBindingModel : INotifyPropertyChanged
+    {
+        private BindingMode _value = BindingMode.Idle;
+        public BindingMode Value
+        {
+            get => _value;
+            set
+            {
+                if (_value == value) return;
+                _value = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     private sealed class ThrowingSetterModel
