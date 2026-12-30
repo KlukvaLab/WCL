@@ -277,6 +277,53 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void DisposeDuringSourceGetterStopsRefreshAndDetachesSubscriptions()
+    {
+        var source = new ReentrantDisposeGetterModel();
+        var target = new WclTextBlock { DataContext = source };
+        var appliedValues = new List<string?>();
+        WclBindingExpression? binding = null;
+        binding = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        });
+
+        source.OnRead = () => binding!.Dispose();
+        source.NotifyValueChanged();
+
+        Assert.Equal(new[] { "initial" }, appliedValues);
+        Assert.Equal("initial", target.Text);
+        Assert.Equal(0, source.ActiveSubscriptions);
+    }
+
+    [Fact]
+    public void DisposeDuringCustomEventAddDetachesHandlerAfterAddCompletes()
+    {
+        var initial = new ObservableValue("initial");
+        var target = new WclTextBlock { DataContext = initial };
+        var appliedValues = new List<string?>();
+        WclBindingExpression? binding = null;
+        binding = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        });
+        var replacement = new DisposeDuringAddModel(() => binding!.Dispose());
+
+        target.DataContext = replacement;
+
+        Assert.Equal(new[] { "initial" }, appliedValues);
+        Assert.Equal("initial", target.Text);
+        Assert.Equal(0, initial.ActiveSubscriptions);
+        Assert.Equal(0, replacement.ActiveSubscriptions);
+        replacement.NotifyValueChanged();
+        Assert.Equal(new[] { "initial" }, appliedValues);
+    }
+
+    [Fact]
     public void ReentrantNotificationDuringEventAddDoesNotLeakSubscription()
     {
         var source = new ReentrantAddModel();
@@ -684,6 +731,47 @@ public sealed class WclBindingLifecycleTests
         public event PropertyChangedEventHandler? PropertyChanged;
         public void NotifyValueChanged() =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class ReentrantDisposeGetterModel : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public Action? OnRead { get; set; }
+        public int ActiveSubscriptions => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public string Value
+        {
+            get
+            {
+                if (OnRead is null) return "initial";
+                OnRead();
+                return "updated";
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => _propertyChanged -= value;
+        }
+        public void NotifyValueChanged() =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class DisposeDuringAddModel(Action onAdd) : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public int ActiveSubscriptions => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public string Value => "replacement";
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                onAdd();
+                _propertyChanged += value;
+            }
+            remove => _propertyChanged -= value;
+        }
+        public void NotifyValueChanged() =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
     }
 
     private sealed class ReentrantAddModel : INotifyPropertyChanged

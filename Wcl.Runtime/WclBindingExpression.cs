@@ -360,12 +360,15 @@ public sealed class WclBindingExpression : IDisposable
         try
         {
             object? current = changedSegment == 0 ? _sourceResolver() : GetValueAt(changedSegment - 1);
-            if (current is null) { ApplyFallback(); return; }
+            if (_disposed) return;
+            if (current is null) { ApplyFallbackIfActive(); return; }
             for (var index = changedSegment; index < _segments.Length; index++)
             {
-                if (current is null) { ApplyFallback(); return; }
+                if (_disposed) return;
+                if (current is null) { ApplyFallbackIfActive(); return; }
                 var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
-                if (property is null) { ApplyFallback(); return; }
+                if (_disposed) return;
+                if (property is null) { ApplyFallbackIfActive(); return; }
 
                 // Check the requested member before attaching to the current object.
                 // Custom event accessors are executable application code too; a denied
@@ -378,6 +381,7 @@ public sealed class WclBindingExpression : IDisposable
                         args => OnSourcePropertyChanged(segmentIndex, args));
                     _subscriptions[index] = subscription;
                     subscription.Attach();
+                    if (_disposed) return;
                 }
                 else if (current is FrameworkElement frameworkElement)
                 {
@@ -387,10 +391,12 @@ public sealed class WclBindingExpression : IDisposable
                     var subscription = SourceSubscription.ForFramework(frameworkElement, handler, dataContextHandler);
                     _subscriptions[index] = subscription;
                     subscription.Attach();
+                    if (_disposed) return;
                 }
                 if (_twoWay && index == _segments.Length - 1 && property.SetMethod is not { IsPublic: true })
                     throw new InvalidOperationException($"TwoWay binding path '{Path}' must end in a public writable property.");
                 current = property.GetValue(current);
+                if (_disposed) return;
             }
             value = current is null && _hasTargetNullValue ? _targetNullValue : current;
         }
@@ -402,9 +408,10 @@ public sealed class WclBindingExpression : IDisposable
         catch (Exception)
         {
             ClearSubscriptionsFrom(changedSegment);
-            ApplyFallback();
+            ApplyFallbackIfActive();
             return;
         }
+        if (_disposed) return;
         // Applying to the target is application-controlled and deliberately remains
         // observable to the caller; only source reflection failures are contained.
         _apply(value);
@@ -436,6 +443,11 @@ public sealed class WclBindingExpression : IDisposable
     }
 
     private void ApplyFallback() => _apply(_hasFallbackValue ? _fallbackValue : null);
+
+    private void ApplyFallbackIfActive()
+    {
+        if (!_disposed) ApplyFallback();
+    }
 
     private object? GetValueAt(int segmentIndex)
     {
@@ -480,6 +492,8 @@ public sealed class WclBindingExpression : IDisposable
         private readonly PropertyChangedEventHandler? _propertyHandler;
         private readonly Action<PropertyChangedEventArgs>? _propertyCallback;
         private readonly object _propertyGate = new();
+        private readonly object _lifecycleGate = new();
+        private bool _subscriptionDisposed;
         private bool _propertyAttaching;
         private bool _notificationDuringAttach;
         private readonly FrameworkElement? _framework;
@@ -512,11 +526,18 @@ public sealed class WclBindingExpression : IDisposable
                     _propertyAttachAttempted = true;
                     _notifying.PropertyChanged += _propertyHandler;
                     bool refreshAfterAttach;
+                    bool detachAfterAttach;
                     lock (_propertyGate)
                     {
                         _propertyAttaching = false;
                         refreshAfterAttach = _notificationDuringAttach;
                         _notificationDuringAttach = false;
+                    }
+                    lock (_lifecycleGate) detachAfterAttach = _subscriptionDisposed;
+                    if (detachAfterAttach)
+                    {
+                        try { _notifying.PropertyChanged -= _propertyHandler; } catch { }
+                        return;
                     }
                     if (refreshAfterAttach)
                         _propertyCallback?.Invoke(new PropertyChangedEventArgs(string.Empty));
@@ -561,6 +582,7 @@ public sealed class WclBindingExpression : IDisposable
 
         public void Dispose()
         {
+            lock (_lifecycleGate) _subscriptionDisposed = true;
             if (_propertyAttachAttempted && _notifying is not null && _propertyHandler is not null)
             {
                 _propertyAttachAttempted = false;
