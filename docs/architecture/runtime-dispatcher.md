@@ -107,3 +107,94 @@ work that already originates on the UI thread, changing event timing and possibl
 ordering without adding thread-safety. The remaining requirement is to keep the
 UI-thread-affinity contract explicit and avoid presenting the Runtime event system
 as safe for arbitrary-thread invocation.
+
+## Runtime state and event-system thread-safety audit
+
+The Runtime audit confirms that the dispatcher is intentionally selective. It is
+not a global synchronization mechanism, and most Runtime object graphs remain
+single-owner-thread objects.
+
+### Dependency properties
+
+`DependencyObject` stores local, style, and visual-state values in ordinary
+`Dictionary` instances. `GetValue`, `SetValue`, `ClearValue`, style operations,
+visual-state operations, and their metadata callbacks are synchronous and do not
+acquire locks. A property callback can immediately invalidate layout, raise
+`StateChanged`, and cause the Avalonia adapter to schedule native synchronization.
+The adapter's scheduling does not make the preceding dictionary access or callback
+safe when multiple threads access the same object concurrently.
+
+`DependencyPropertyRegistry` is different: registration is process-wide metadata
+setup protected by a static lock. That makes registration-table mutation safe; it
+does not make individual `DependencyObject` instances thread-safe.
+
+### Visual tree and routed events
+
+`UIElement` owns ordinary mutable child lists and per-instance handler dictionaries.
+Parent/child changes, handler add/remove, layout invalidation, and `RaiseEvent`
+walk and invoke the live object graph synchronously. A routed-event route is
+materialized before delivery, and handler lists are copied for invocation, but
+those details only support reentrant mutation on the owner thread; they do not
+provide cross-thread safety.
+
+`WclRoutedEvent` registration and class-handler registration use locks for their
+static registry and class-handler table. Instance handlers and event delivery
+remain owner-thread operations. `RaiseEvent` does not dispatch automatically.
+
+### Other mutable Runtime state
+
+- `FrameworkElement` data-context inheritance, binding lifecycle lists, theme
+  propagation, and `StateChanged`/`DataContextChanged` subscriptions are
+  owner-thread state.
+- `WclResourceDictionary` entries, merged dictionaries, theme dictionaries, and
+  their subscription graph use ordinary collections. Reads and mutations must be
+  serialized with each other. Dispatching `Changed` subscribers does not protect
+  the dictionary while it is being read or mutated.
+- Grid definitions, control item wrappers, selection state, and visual-state
+  groups/setters are mutable collections or fields and are owner-thread state.
+- Layout `Measure`/`Arrange` and invalidation traverse the visual tree and must
+  execute on the owner thread.
+- Binding source notifications are the deliberate exception: arbitrary-thread
+  `INotifyPropertyChanged` notifications are posted before the binding rebuilds
+  subscriptions, reads the source path, and applies the target. Binding creation,
+  disposal, DataContext changes, and other FrameworkElement lifecycle operations
+  remain owner-thread operations.
+- ItemsSource collection/item notifications are posted before snapshot refresh.
+  Replacing the source, changing the display path, reading/refreshing snapshots,
+  and disposing the view remain owner-thread operations. The underlying enumerable
+  must not be concurrently modified while the snapshot is enumerated.
+- Dynamic-resource change notifications are posted before resource lookup and
+  target application. Resource dictionary mutation/lookup and dynamic-resource
+  creation, scope changes, and disposal still require owner-thread serialization.
+
+### Supported threading contract
+
+For an object graph attached to an Avalonia window, the owner is the Avalonia UI
+thread. Create and mutate the WCL visual tree, dependency properties, routed-event
+handlers, resources, styles, visual states, bindings, and layout state on that
+thread. Model objects may publish `INotifyPropertyChanged` from worker threads;
+the binding dispatcher is responsible for moving the resulting binding refresh to
+the owner thread. Observable item sources may publish collection/item notifications
+from worker threads only when the collection implementation itself supports that
+usage and does not race the snapshot enumeration; WCL moves the refresh, not the
+collection's storage operations, to the owner thread.
+
+For a Runtime-only host without a real dispatcher, `WclInlineDispatcher` executes
+on the notifying thread. Such a host must serialize all Runtime operations itself.
+It must not interpret the inline dispatcher as a worker-to-owner thread bridge.
+
+### Enforcement decision
+
+No implicit dispatcher was added to `DependencyObject` or `UIElement`. These base
+objects do not currently know their host, owner thread, or dispatcher, and making
+`SetValue`/`RaiseEvent` silently asynchronous would break their synchronous API
+semantics and ordering. Capturing a thread ID at construction would also be
+insufficient: Runtime objects can be constructed before attachment, and the
+correct owner is established by the host. A future explicit owner/dispatcher
+attachment contract may add optional fail-fast access checks, but that is a
+separate API design and should not be approximated with ad-hoc locks.
+
+Audit conclusion: existing dispatcher paths cover the asynchronous notification
+sources they were designed for. Direct Runtime object mutation and event delivery
+remain caller-serialized owner-thread operations; no general thread-safety claim
+is made.
