@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Wcl.Avalonia;
 using Wcl.IR;
 using Wcl.Parser;
@@ -74,7 +75,7 @@ public sealed class WclListViewTests
                         <ListView.View>
                             <GridView>
                                 <GridView.Columns>
-                                    <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="180" />
+                                    <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="280" />
                                     <GridViewColumn Header="City" DisplayMemberBinding="{Binding Address.City}" />
                                 </GridView.Columns>
                             </GridView>
@@ -86,17 +87,25 @@ public sealed class WclListViewTests
         var model = new DynamicListViewModel();
         model.Entries.Add(new ListViewPerson("Ada"));
         var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        window.Width = 200;
+        window.Height = 180;
         var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+        window.Show();
+        native.ApplyTemplate();
+        var nativeScrollViewers = native.GetVisualDescendants().OfType<ScrollViewer>().ToArray();
+        Assert.Equal(2, nativeScrollViewers.Length);
+        Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Name");
+        Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
 
         Assert.Collection(runtime.GridView!,
-            column => { Assert.Equal("Name", column.Header); Assert.Equal("Name", column.DisplayMemberPath); Assert.Equal(180, column.Width); },
+            column => { Assert.Equal("Name", column.Header); Assert.Equal("Name", column.DisplayMemberPath); Assert.Equal(280, column.Width); },
             column => { Assert.Equal("City", column.Header); Assert.Equal("Address.City", column.DisplayMemberPath); Assert.Null(column.Width); });
         var row = Assert.IsType<Grid>(native.ItemTemplate!.Build(model.Entries[0]));
         Assert.Equal(2, row.ColumnDefinitions.Count);
         Assert.Equal(2, row.Children.Count);
-        Assert.Equal(new GridLength(180, GridUnitType.Pixel), row.ColumnDefinitions[0].Width);
+        Assert.Equal(new GridLength(280, GridUnitType.Pixel), row.ColumnDefinitions[0].Width);
         Assert.Equal(GridLength.Auto, row.ColumnDefinitions[1].Width);
         Assert.Equal("WclListViewColumn1", row.ColumnDefinitions[1].SharedSizeGroup);
 
@@ -109,6 +118,30 @@ public sealed class WclListViewTests
         var addedRow = Assert.IsType<Grid>(native.ItemTemplate!.Build(added));
         Assert.Equal(2, addedRow.ColumnDefinitions.Count);
         Assert.Equal("WclListViewColumn1", addedRow.ColumnDefinitions[1].SharedSizeGroup);
+        window.Close();
+    }
+
+    [Fact]
+    public void GridViewHeaderIsStickyAndDoesNotBecomeASelectableItem()
+    {
+        var listView = new Wcl.Controls.WclListView();
+        listView.SetGridViewColumns(new[] { ("Name", (double?)160), ("City", (double?)null) });
+        listView.Items.Add(new Wcl.Controls.WclListViewItem { Content = "Ada" });
+        listView.Items.Add(new Wcl.Controls.WclListViewItem { Content = "Grace" });
+        listView.SelectedIndex = 1;
+
+        var window = new Window { Width = 320, Height = 180, Content = listView };
+        window.Show();
+        listView.ApplyTemplate();
+
+        var scrollViewers = listView.GetVisualDescendants().OfType<ScrollViewer>().ToArray();
+        Assert.Equal(2, scrollViewers.Length);
+        Assert.Contains(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Name");
+        Assert.Contains(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
+        Assert.Equal(2, listView.Items.Count);
+        Assert.Equal(1, listView.SelectedIndex);
+
+        window.Close();
     }
 
     [Fact]

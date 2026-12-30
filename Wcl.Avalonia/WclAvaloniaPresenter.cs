@@ -612,6 +612,11 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             if (!ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) || _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
                 !ReferenceEquals(_nativeGridViewSnapshot, GridView))
             {
+                if (GridView is not null)
+                    NativeControl.SetGridViewColumns(GridView.Select(column => (column.Header, column.Width)).ToArray());
+                else
+                    NativeControl.SetGridViewColumns(Array.Empty<(string Header, double? Width)>());
+
                 NativeControl.ItemTemplate = GridView is not null
                     ? CreateGridViewItemTemplate(GridView)
                     : ItemTemplate is not null
