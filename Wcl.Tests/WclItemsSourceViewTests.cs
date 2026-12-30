@@ -115,6 +115,27 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ThrowingCollectionRemoveCannotReactivateStaleHandlerWhenSourceIsReattached()
+    {
+        var source = new ThrowingRemoveCollection("first");
+        var other = new TrackingCollection("other");
+        var view = new WclItemsSourceView { ItemsSource = source };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+
+        view.ItemsSource = other;
+        view.ItemsSource = source;
+        var beforeNotification = changes;
+
+        source.RaiseChanged();
+
+        Assert.Equal(beforeNotification + 1, changes);
+        Assert.Equal(new[] { "first" }, view.DisplayValues);
+        Assert.Equal(2, source.HandlerCount); // Old delegate remains, but is inert.
+        view.Dispose();
+    }
+
+    [Fact]
     public void ViewRefreshesDisplayValuesWhenSourceItemPropertiesChange()
     {
         var first = new ObservableCollection<MutablePerson> { new("Ada") };
@@ -401,6 +422,22 @@ public sealed class WclItemsSourceViewTests
                 ActiveSubscriptions--;
             }
         }
+    }
+
+    private sealed class ThrowingRemoveCollection(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
+    {
+        private readonly object?[] _items = items;
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _collectionChanged;
+        public int HandlerCount => _collectionChanged?.GetInvocationList().Length ?? 0;
+        public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged
+        {
+            add => _collectionChanged += value;
+            remove => throw new InvalidOperationException("custom collection refuses event removal");
+        }
+        public System.Collections.IEnumerator GetEnumerator() => _items.GetEnumerator();
+        public void RaiseChanged() => _collectionChanged?.Invoke(this,
+            new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
     }
 
     private sealed class ThrowingCollectionSubscription(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged

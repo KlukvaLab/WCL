@@ -24,6 +24,7 @@ public sealed class WclItemsSourceView : IDisposable
 {
     private IEnumerable? _itemsSource;
     private INotifyCollectionChanged? _observedSource;
+    private NotifyCollectionChangedEventHandler? _observedSourceHandler;
     private readonly HashSet<INotifyPropertyChanged> _observedItems = new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<object?> _sourceItems = Array.Empty<object?>();
     private IReadOnlyList<string> _displayValues = Array.Empty<string>();
@@ -56,9 +57,12 @@ public sealed class WclItemsSourceView : IDisposable
             if (value is INotifyCollectionChanged notifying)
             {
                 _observedSource = notifying;
+                NotifyCollectionChangedEventHandler? handler = null;
+                handler = (sender, args) => OnCollectionChanged(notifying, handler!, sender, args);
+                _observedSourceHandler = handler;
                 try
                 {
-                    notifying.CollectionChanged += OnCollectionChanged;
+                    notifying.CollectionChanged += handler;
                 }
                 catch (Exception)
                 {
@@ -115,9 +119,18 @@ public sealed class WclItemsSourceView : IDisposable
         Changed = null;
     }
 
-    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    private void OnCollectionChanged(
+        INotifyCollectionChanged source,
+        NotifyCollectionChangedEventHandler handler,
+        object? sender,
+        NotifyCollectionChangedEventArgs args)
     {
-        if (_disposed || !ReferenceEquals(sender, _observedSource)) return;
+        // A custom remove accessor may throw and leave an old delegate installed.
+        // A per-attachment delegate identity prevents it becoming active again if
+        // the same source instance is assigned later.
+        if (_disposed || !ReferenceEquals(sender, source) ||
+            !ReferenceEquals(source, _observedSource) || !ReferenceEquals(handler, _observedSourceHandler))
+            return;
         ScheduleRefresh();
     }
 
@@ -178,9 +191,11 @@ public sealed class WclItemsSourceView : IDisposable
     private void DetachObservedSource()
     {
         var source = _observedSource;
+        var handler = _observedSourceHandler;
         _observedSource = null;
-        if (source is null) return;
-        try { source.CollectionChanged -= OnCollectionChanged; }
+        _observedSourceHandler = null;
+        if (source is null || handler is null) return;
+        try { source.CollectionChanged -= handler; }
         catch (Exception) { /* Custom event accessors may refuse removal; stale senders are ignored. */ }
     }
 
