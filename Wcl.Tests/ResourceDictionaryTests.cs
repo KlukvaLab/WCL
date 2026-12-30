@@ -273,6 +273,34 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void RepeatedDynamicResourceReparentingDetachesEveryPreviousScope()
+    {
+        var roots = Enumerable.Range(0, 4).Select(index => new WclStackPanel()).ToArray();
+        var child = new WclTextBlock();
+        for (var index = 0; index < roots.Length; index++)
+            roots[index].Resources.Add("Accent", $"root-{index}");
+
+        roots[0].AddChild(child);
+        var observed = new List<string>();
+        using var binding = child.BindDynamicResource<string>("Accent", observed.Add);
+
+        for (var index = 1; index < roots.Length; index++)
+        {
+            roots[index - 1].RemoveChild(child);
+            roots[index].AddChild(child);
+            Assert.Equal($"root-{index}", observed[^1]);
+
+            roots[index - 1].Resources.Set("Accent", $"stale-{index - 1}");
+            Assert.Equal($"root-{index}", observed[^1]);
+
+            roots[index].Resources.Set("Accent", $"current-{index}");
+            Assert.Equal($"current-{index}", observed[^1]);
+        }
+
+        Assert.Equal(new[] { "root-0", "root-1", "current-1", "root-2", "current-2", "root-3", "current-3" }, observed);
+    }
+
+    [Fact]
     public void DynamicResourceDescendantsRefreshWhenAnAncestorSubtreeIsReparented()
     {
         var firstRoot = new WclStackPanel();
