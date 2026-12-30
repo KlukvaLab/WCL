@@ -627,6 +627,105 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWaySetterFailureEmitsDiagnosticAndDoesNotEscapeInputCallback()
+    {
+        var source = new ThrowingSetterModel();
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+
+        var exception = Record.Exception(() => target.UpdateTextFromPlatform("new value"));
+
+        Assert.Null(exception);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingWriteBackFailed, diagnostic.Code);
+        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+        Assert.Equal("Value", diagnostic.Path);
+        Assert.IsType<System.Reflection.TargetInvocationException>(diagnostic.Exception);
+        Assert.Equal("initial", source.StoredValue);
+    }
+
+    [Fact]
+    public void ThrowingBindingAccessPolicyEmitsDiagnosticAndFailsClosed()
+    {
+        var source = new NumericWriteBackModel();
+        var target = new WclTextBlock { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Count",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            fallbackValue: "restricted", hasFallbackValue: true,
+            propertyAccessPolicy: _ => throw new InvalidOperationException("policy failed"),
+            diagnosticSink: sink);
+
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingAccessPolicyFailed, diagnostic.Code);
+        Assert.Equal("AccessPolicy", diagnostic.Operation);
+        Assert.Equal("Count", diagnostic.Path);
+        Assert.Equal("restricted", target.Text);
+        Assert.Equal(7, source.Count);
+    }
+
+    [Fact]
+    public void BindingSourceReadFailureEmitsStructuredDiagnosticAndAppliesFallback()
+    {
+        var source = new ToggleThrowingGetterModel();
+        var target = new WclTextBlock { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            fallbackValue: "fallback", hasFallbackValue: true, diagnosticSink: sink);
+
+        source.Throw = true;
+        source.NotifyValueChanged();
+
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingSourceReadFailed, diagnostic.Code);
+        Assert.Equal(WclDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal("SourceRefresh", diagnostic.Operation);
+        Assert.Equal("Value", diagnostic.Path);
+        Assert.IsType<System.Reflection.TargetInvocationException>(diagnostic.Exception);
+        Assert.Equal("fallback", target.Text);
+    }
+
+    [Fact]
+    public void TwoWayConversionFailureEmitsDiagnosticWithoutChangingSource()
+    {
+        var source = new NumericWriteBackModel();
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Count",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+
+        target.UpdateTextFromPlatform("not-a-number");
+
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+        Assert.Equal("Count", diagnostic.Path);
+        Assert.Equal(7, source.Count);
+    }
+
+    [Fact]
+    public void ThrowingDiagnosticSinkCannotBreakBindingFallback()
+    {
+        var source = new ToggleThrowingGetterModel();
+        var target = new WclTextBlock { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            fallbackValue: "fallback", hasFallbackValue: true,
+            diagnosticSink: new ThrowingDiagnosticSink());
+
+        source.Throw = true;
+        var exception = Record.Exception(source.NotifyValueChanged);
+
+        Assert.Null(exception);
+        Assert.Equal("fallback", target.Text);
+    }
+
+    [Fact]
     public void ThrowingGetterDuringNotificationFallsBackWithoutEscapingEvent()
     {
         var source = new ToggleThrowingGetterModel();
@@ -672,6 +771,22 @@ public sealed class WclBindingLifecycleTests
             }
         }
         public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class RecordingDiagnosticSink : IWclRuntimeDiagnosticSink
+    {
+        public List<WclRuntimeDiagnostic> Diagnostics { get; } = new();
+        public void Report(WclRuntimeDiagnostic diagnostic) => Diagnostics.Add(diagnostic);
+    }
+
+    private sealed class ThrowingDiagnosticSink : IWclRuntimeDiagnosticSink
+    {
+        public void Report(WclRuntimeDiagnostic diagnostic) => throw new InvalidOperationException("sink failed");
+    }
+
+    private sealed class NumericWriteBackModel
+    {
+        public int Count { get; set; } = 7;
     }
 
     private sealed class ThrowingSetterModel

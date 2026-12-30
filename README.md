@@ -98,6 +98,7 @@ Requirements: .NET 10 SDK and a desktop session supported by Avalonia.
 From the repository root:
 
     dotnet test wcl/Wcl.Tests/Wcl.Tests.csproj
+    dotnet test wcl/Wcl.SkiaTests/Wcl.SkiaTests.csproj
     dotnet run --project wcl/Wcl.PreviewHost/Wcl.PreviewHost.csproj
 
 The Preview Host defaults to its bundled Samples/Hello.xaml file and the light theme. A visual-state sample demonstrates independent `CommonStates` and `FocusStates` on a templated Button and automatic three-state CheckBox transitions; run `dotnet run --project wcl/Wcl.PreviewHost -- --xaml wcl/Wcl.PreviewHost/Samples/VisualStates.xaml` from the repository root. A second sample demonstrates scoped `StaticResource` values: run `dotnet run --project wcl/Wcl.PreviewHost -- --xaml wcl/Wcl.PreviewHost/Samples/Resources.xaml` to preview it. The sample uses SolidColorBrush, Thickness and x:Double resources for brushes, layout spacing, button dimensions and opacity. It uses `BuildRuntimeWindow`, so Grid and StackPanel geometry is calculated by WCL Runtime. Button, CheckBox, TextBox and TextBlock have WCL-owned state models; Border uses a WCL content-control model with single-child ownership and Padding-aware layout; ContentPresenter owns and lays out one visual child without padding. Avalonia adapters synchronize those properties, propagate Button Click through WCL routed events, and synchronize TextBox edits back into the runtime model. Framework properties including IsEnabled, Opacity and Visibility are mirrored to native controls. Native Avalonia controls provide leaf rendering and intrinsic measurement.
@@ -106,6 +107,10 @@ A custom document and theme can be selected with:
     dotnet run --project wcl/Wcl.PreviewHost -- --xaml ./path/to/view.xaml --theme dark
 
 You can also pass the XAML path as the first positional argument.
+
+## Runtime diagnostics
+
+Hosts can receive recoverable Runtime failures without coupling `Wcl.Runtime` to a logger or UI framework. Implement `IWclRuntimeDiagnosticSink` and pass it to `WclAvaloniaBuilder` (or to `BuildUntrustedRuntimeWindow`). Diagnostics contain a stable code, severity, message, optional exception, operation, binding/resource path, and source coordinates when created from parsed XAML. Binding source-read, TwoWay conversion/write-back, and DynamicResource lookup/type/apply/re-entrancy failures are reported while retaining their existing fallback or failure behavior. Exceptions thrown by the host sink are contained and cannot escape through Runtime callbacks. The sink is invoked on the thread where the diagnostic is produced; a sink shared across threads must provide its own synchronization. This is a Runtime reporting contract, not yet a complete Preview Host logging or fatal-error presentation system.
 
 ## Explicit limitations
 

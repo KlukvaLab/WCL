@@ -1648,6 +1648,24 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderForwardsBindingDiagnosticsToHostSink()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Count, Mode=TwoWay}" /></Window>""";
+        var model = new NumericTwoWayBindingModel(12);
+        var sink = new TestRuntimeDiagnosticSink();
+        var window = new WclAvaloniaBuilder(diagnosticSink: sink).BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(window.Content);
+
+        textBox.Text = "not a number";
+
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+        Assert.Equal("Count", diagnostic.Path);
+        Assert.StartsWith("line 1, column ", diagnostic.SourceLocation);
+        Assert.Equal(12, model.Count);
+    }
+
+    [Fact]
     public void RuntimeBuilderIgnoresInvalidIntermediateTwoWayScalarEdits()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Count, Mode=TwoWay}" /></Window>""";
@@ -1672,6 +1690,12 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new ReadOnlyTwoWayBindingModel()));
         Assert.Contains("public writable property", exception.Message);
+    }
+
+    private sealed class TestRuntimeDiagnosticSink : IWclRuntimeDiagnosticSink
+    {
+        public List<WclRuntimeDiagnostic> Diagnostics { get; } = new();
+        public void Report(WclRuntimeDiagnostic diagnostic) => Diagnostics.Add(diagnostic);
     }
 
     private sealed class NumericTwoWayBindingModel(int count) : System.ComponentModel.INotifyPropertyChanged

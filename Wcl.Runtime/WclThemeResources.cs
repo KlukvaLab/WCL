@@ -6,11 +6,12 @@ public partial class FrameworkElement
     private readonly List<IDynamicResourceExpression> _dynamicResourceExpressions = new();
 
     /// <summary>Creates a disposable expression that reapplies a resource when its value or scope changes.</summary>
-    public IDisposable BindDynamicResource<T>(string key, Action<T> apply, IWclDispatcher? dispatcher = null)
+    public IDisposable BindDynamicResource<T>(string key, Action<T> apply, IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(apply);
-        var expression = new WclDynamicResourceExpression<T>(this, key, apply, dispatcher ?? WclInlineDispatcher.Instance);
+        var expression = new WclDynamicResourceExpression<T>(this, key, apply, dispatcher ?? WclInlineDispatcher.Instance, diagnosticSink, sourceLocation);
         _dynamicResourceExpressions.Add(expression);
         RegisterBinding(expression);
         try
@@ -54,6 +55,8 @@ public partial class FrameworkElement
         private readonly string _key;
         private readonly Action<T> _apply;
         private readonly IWclDispatcher _dispatcher;
+        private readonly IWclRuntimeDiagnosticSink? _diagnosticSink;
+        private readonly string? _sourceLocation;
         private readonly List<WclResourceDictionary> _observed = new();
         private readonly object _dispatchGate = new();
         private bool _hasValue;
@@ -65,12 +68,15 @@ public partial class FrameworkElement
         private int _dispatchGeneration;
         private const int MaxReentrantRefreshPasses = 32;
 
-        public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply, IWclDispatcher dispatcher)
+        public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply,
+            IWclDispatcher dispatcher, IWclRuntimeDiagnosticSink? diagnosticSink, string? sourceLocation)
         {
             _owner = owner;
             _key = key;
             _apply = apply;
             _dispatcher = dispatcher;
+            _diagnosticSink = diagnosticSink;
+            _sourceLocation = sourceLocation;
             _owner.ActualThemeChanged += OnThemeChanged;
         }
 
@@ -119,16 +125,36 @@ public partial class FrameworkElement
                     if (_disposed) return;
                     if (!_owner.TryFindResource(_key, out var raw))
                     {
-                        if (requireValueThisPass || !_hasValue)
-                            throw new KeyNotFoundException($"Dynamic resource '{_key}' was not found.");
+                        var exception = new KeyNotFoundException($"Dynamic resource '{_key}' was not found.");
+                        ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceMissing,
+                            requireValueThisPass || !_hasValue ? WclDiagnosticSeverity.Error : WclDiagnosticSeverity.Warning,
+                            exception.Message, "ResourceLookup", exception);
+                        if (requireValueThisPass || !_hasValue) throw exception;
                     }
                     else
                     {
                         if (raw is not T typed)
-                            throw new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
+                        {
+                            var exception = new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
+                            ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceTypeMismatch,
+                                requireValueThisPass || !_hasValue ? WclDiagnosticSeverity.Error : WclDiagnosticSeverity.Warning,
+                                exception.Message, "ResourceTypeCheck", exception);
+                            if (requireValueThisPass || !_hasValue) throw exception;
+                            return;
+                        }
                         if (!_hasValue || !EqualityComparer<T>.Default.Equals(_lastValue!, typed))
                         {
-                            _apply(typed);
+                            try
+                            {
+                                _apply(typed);
+                            }
+                            catch (Exception exception)
+                            {
+                                ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceApplyFailed,
+                                    WclDiagnosticSeverity.Error,
+                                    $"Applying dynamic resource '{_key}' failed.", "ResourceApply", exception);
+                                throw;
+                            }
                             // Application code may dispose this expression reentrantly.
                             if (_disposed) return;
                             _lastValue = typed;
@@ -138,7 +164,12 @@ public partial class FrameworkElement
 
                     requireValueThisPass = false;
                     if (_refreshRequested && ++passes >= MaxReentrantRefreshPasses)
-                        throw new InvalidOperationException($"Dynamic resource '{_key}' did not stabilize after {MaxReentrantRefreshPasses} reentrant refreshes.");
+                    {
+                        var exception = new InvalidOperationException($"Dynamic resource '{_key}' did not stabilize after {MaxReentrantRefreshPasses} reentrant refreshes.");
+                        ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceDidNotStabilize,
+                            WclDiagnosticSeverity.Error, exception.Message, "ReentrantRefresh", exception);
+                        throw exception;
+                    }
                 }
                 while (_refreshRequested && !_disposed);
             }
@@ -148,6 +179,11 @@ public partial class FrameworkElement
                 _refreshing = false;
             }
         }
+
+        private void ReportDiagnostic(string code, WclDiagnosticSeverity severity, string message,
+            string operation, Exception? exception = null) =>
+            WclRuntimeDiagnostics.ReportSafely(_diagnosticSink, new WclRuntimeDiagnostic(
+                code, severity, message, _key, exception, operation, _key, _sourceLocation));
 
         private void OnThemeChanged(object? sender, WclThemeChangedEventArgs args) => ScheduleRefresh();
         private void OnDictionaryChanged(object? sender, EventArgs args) => ScheduleRefresh();

@@ -303,19 +303,21 @@ public sealed class ThemeResourceTests
         resources.Add("Accent", "initial");
         var attempts = 0;
         var observed = new List<string>();
+        var sink = new RecordingResourceDiagnosticSink();
         using var binding = root.BindDynamicResource<string>("Accent", value =>
         {
             attempts++;
             if (value == "next" && attempts == 2)
                 throw new InvalidOperationException("Synthetic apply failure.");
             observed.Add(value);
-        });
+        }, diagnosticSink: sink);
 
         Assert.Throws<InvalidOperationException>(() => resources.Set("Accent", new string("next".ToCharArray())));
         resources.Set("Accent", new string("next".ToCharArray()));
 
         Assert.Equal(3, attempts);
         Assert.Equal(new[] { "initial", "next" }, observed);
+        Assert.Equal(WclRuntimeDiagnosticCodes.DynamicResourceApplyFailed, Assert.Single(sink.Diagnostics).Code);
     }
 
     [Fact]
@@ -357,22 +359,41 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceTypeMismatchIsReportedAndKeepsLastAppliedValue()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "initial");
+        var observed = new List<string>();
+        var sink = new RecordingResourceDiagnosticSink();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add, diagnosticSink: sink);
+
+        root.Resources.Set("Accent", 42);
+
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.DynamicResourceTypeMismatch, diagnostic.Code);
+        Assert.Equal("Accent", diagnostic.Path);
+        Assert.Equal("initial", Assert.Single(observed));
+    }
+
+    [Fact]
     public void DynamicResourceStopsNonStabilizingReentrantRefreshCycle()
     {
         var root = new WclStackPanel();
         root.Resources.Add("Accent", "initial");
         var applications = 0;
+        var sink = new RecordingResourceDiagnosticSink();
         using var binding = root.BindDynamicResource<string>("Accent", value =>
         {
             applications++;
             if (value is "left" or "right")
                 root.Resources.Set("Accent", value == "left" ? "right" : "left");
-        });
+        }, diagnosticSink: sink);
 
         var exception = Assert.Throws<InvalidOperationException>(() => root.Resources.Set("Accent", "left"));
 
         Assert.Contains("did not stabilize", exception.Message);
         Assert.Equal(33, applications);
+        Assert.Equal(WclRuntimeDiagnosticCodes.DynamicResourceDidNotStabilize, Assert.Single(sink.Diagnostics).Code);
     }
 
     [Fact]
@@ -396,6 +417,12 @@ public sealed class ThemeResourceTests
         dispatcher.Drain();
 
         Assert.Equal(new[] { "before", "recovered" }, observed);
+    }
+
+    private sealed class RecordingResourceDiagnosticSink : IWclRuntimeDiagnosticSink
+    {
+        public List<WclRuntimeDiagnostic> Diagnostics { get; } = new();
+        public void Report(WclRuntimeDiagnostic diagnostic) => Diagnostics.Add(diagnostic);
     }
 
     private sealed class ThrowOnceResourceDispatcher : IWclDispatcher

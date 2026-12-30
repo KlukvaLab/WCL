@@ -27,6 +27,8 @@ public sealed class WclBindingExpression : IDisposable
     private readonly string? _twoWayTargetPropertyName;
     private readonly bool _oneTime;
     private readonly Func<PropertyInfo, bool>? _propertyAccessPolicy;
+    private readonly IWclRuntimeDiagnosticSink? _diagnosticSink;
+    private readonly string? _sourceLocation;
     private readonly List<SourceSubscription?> _subscriptions = new();
     private readonly object _dispatchGate = new();
     private volatile bool _disposed;
@@ -36,7 +38,7 @@ public sealed class WclBindingExpression : IDisposable
 
     private WclBindingExpression(FrameworkElement target, string path, Action<object?> apply,
         Func<object?> sourceResolver, WclNameScope? nameScope = null, bool trackVisualTree = false,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null, IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
     {
         _target = target;
         _dispatcher = dispatcher ?? WclInlineDispatcher.Instance;
@@ -54,6 +56,8 @@ public sealed class WclBindingExpression : IDisposable
         _twoWayTargetPropertyName = twoWayTargetPropertyName ?? (target is WclTextBox ? nameof(WclTextBox.Text) : null);
         _oneTime = oneTime;
         _propertyAccessPolicy = propertyAccessPolicy;
+        _diagnosticSink = diagnosticSink;
+        _sourceLocation = sourceLocation;
         if (twoWay && oneTime)
             throw new ArgumentException("OneTime and TwoWay binding modes are mutually exclusive.");
         if (ReferenceEquals(sourceResolver, null)) throw new ArgumentNullException(nameof(sourceResolver));
@@ -92,10 +96,10 @@ public sealed class WclBindingExpression : IDisposable
 
     /// <summary>Creates a binding to the target's effective DataContext.</summary>
     public static WclBindingExpression Bind(FrameworkElement target, string path, Action<object?> apply,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null, IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
     {
         ValidateArguments(target, path, apply);
-        var expression = new WclBindingExpression(target, path, apply, () => target.DataContext, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher);
+        var expression = new WclBindingExpression(target, path, apply, () => target.DataContext, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
         target.RegisterBinding(expression);
         return expression;
     }
@@ -103,12 +107,12 @@ public sealed class WclBindingExpression : IDisposable
     /// <summary>Creates a binding to an element resolved in the supplied namescope.</summary>
     public static WclBindingExpression BindElementName(FrameworkElement target, WclNameScope scope,
         string elementName, string path, Action<object?> apply,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null, IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
     {
         ValidateArguments(target, path, apply);
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentException.ThrowIfNullOrWhiteSpace(elementName);
-        var expression = new WclBindingExpression(target, path, apply, () => scope.FindName(elementName), scope, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher);
+        var expression = new WclBindingExpression(target, path, apply, () => scope.FindName(elementName), scope, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
         target.RegisterBinding(expression);
         return expression;
     }
@@ -116,13 +120,13 @@ public sealed class WclBindingExpression : IDisposable
     /// <summary>Creates a binding to the requested ancestor in the visual tree.</summary>
     public static WclBindingExpression BindRelativeSource(FrameworkElement target, string ancestorType,
         int ancestorLevel, string path, Action<object?> apply,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null, IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
     {
         ValidateArguments(target, path, apply);
         ArgumentException.ThrowIfNullOrWhiteSpace(ancestorType);
         if (ancestorLevel < 1) throw new ArgumentOutOfRangeException(nameof(ancestorLevel));
         var expression = new WclBindingExpression(target, path, apply,
-            () => FindAncestor(target, ancestorType, ancestorLevel), trackVisualTree: true, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher);
+            () => FindAncestor(target, ancestorType, ancestorLevel), trackVisualTree: true, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
         target.RegisterBinding(expression);
         return expression;
     }
@@ -178,9 +182,13 @@ public sealed class WclBindingExpression : IDisposable
         {
             return _propertyAccessPolicy(property);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Access policies are supplied by callers. A failing policy must fail closed.
+            ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingAccessPolicyFailed,
+                WclDiagnosticSeverity.Warning,
+                "The binding access policy failed while evaluating a property; access was denied.",
+                "AccessPolicy", property.Name, exception);
             return false;
         }
     }
@@ -238,14 +246,25 @@ public sealed class WclBindingExpression : IDisposable
 
             var finalProperty = current.GetType().GetProperty(_segments[^1], BindingFlags.Instance | BindingFlags.Public);
             if (finalProperty?.SetMethod is not { IsPublic: true } || finalProperty.GetIndexParameters().Length != 0 || !IsPropertyAllowed(finalProperty)) return;
-            if (!TryConvertSourceValue(args.Value, finalProperty.PropertyType, out var value)) return;
+            if (!TryConvertSourceValue(args.Value, finalProperty.PropertyType, out var value))
+            {
+                ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+                    WclDiagnosticSeverity.Warning,
+                    $"TwoWay binding '{Path}' could not convert the target value to '{finalProperty.PropertyType.Name}'.",
+                    "TwoWayWriteBack", finalProperty.PropertyType.Name);
+                return;
+            }
             var existingValue = finalProperty.GetValue(current);
             if (!Equals(existingValue, value)) finalProperty.SetValue(current, value);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Application model getters/setters are executable code. A failing model
             // must not escape through a UI input event or destabilize the dispatcher.
+            ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingWriteBackFailed,
+                WclDiagnosticSeverity.Warning,
+                $"TwoWay binding '{Path}' failed while writing a value back to its source.",
+                "TwoWayWriteBack", exception.GetType().Name, exception);
         }
     }
 
@@ -405,9 +424,13 @@ public sealed class WclBindingExpression : IDisposable
             ClearSubscriptionsFrom(changedSegment);
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             ClearSubscriptionsFrom(changedSegment);
+            ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingSourceReadFailed,
+                WclDiagnosticSeverity.Warning,
+                $"Binding '{Path}' could not read its source; the configured fallback value was applied.",
+                "SourceRefresh", _segments[Math.Min(changedSegment, _segments.Length - 1)], exception);
             ApplyFallbackIfActive();
             return;
         }
@@ -434,13 +457,22 @@ public sealed class WclBindingExpression : IDisposable
             }
             value = current is null && _hasTargetNullValue ? _targetNullValue : current;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingSourceReadFailed,
+                WclDiagnosticSeverity.Warning,
+                $"OneTime binding '{Path}' could not read its source; the configured fallback value was applied.",
+                "OneTimeSnapshot", Path, exception);
             ApplyFallback();
             return;
         }
         _apply(value);
     }
+
+    private void ReportDiagnostic(string code, WclDiagnosticSeverity severity, string message,
+        string operation, string? subject, Exception? exception = null) =>
+        WclRuntimeDiagnostics.ReportSafely(_diagnosticSink, new WclRuntimeDiagnostic(
+            code, severity, message, subject, exception, operation, Path, _sourceLocation));
 
     private void ApplyFallback() => _apply(_hasFallbackValue ? _fallbackValue : null);
 

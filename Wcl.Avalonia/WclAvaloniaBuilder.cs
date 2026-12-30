@@ -42,6 +42,7 @@ public sealed class WclAvaloniaBuilder
     private readonly bool allowDocumentEvents;
     private readonly bool restrictBindingProperties;
     private readonly WclResourceDictionary? applicationResources;
+    private readonly IWclRuntimeDiagnosticSink? diagnosticSink;
     private readonly Stack<WclResourceDictionary> resourceScopes = new();
     private readonly Stack<WclControl> templateParents = new();
     private readonly Stack<WclNameScope> bindingNameScopes = new();
@@ -53,12 +54,14 @@ public sealed class WclAvaloniaBuilder
         IWclEventHandlerResolver? eventHandlerResolver = null,
         WclResourceDictionary? applicationResources = null,
         bool allowDocumentEvents = true,
-        bool restrictBindingProperties = false)
+        bool restrictBindingProperties = false,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null)
     {
         this.eventHandlerResolver = eventHandlerResolver;
         this.applicationResources = applicationResources;
         this.allowDocumentEvents = allowDocumentEvents;
         this.restrictBindingProperties = restrictBindingProperties;
+        this.diagnosticSink = diagnosticSink;
     }
 
     public Window BuildWindow(WclDocument document)
@@ -114,10 +117,12 @@ public sealed class WclAvaloniaBuilder
     /// </summary>
     public Window BuildUntrustedRuntimeWindow(
         WclDocument document,
-        WclTheme applicationTheme = WclTheme.Light)
+        WclTheme applicationTheme = WclTheme.Light,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return new WclAvaloniaBuilder(allowDocumentEvents: false, restrictBindingProperties: true)
+        return new WclAvaloniaBuilder(allowDocumentEvents: false, restrictBindingProperties: true,
+                diagnosticSink: diagnosticSink ?? this.diagnosticSink)
             .BuildRuntimeWindow(document, dataContext: null, applicationTheme);
     }
 
@@ -1320,19 +1325,19 @@ public sealed class WclAvaloniaBuilder
             {
                 _ = WclBindingExpression.BindElementName(runtimeElement, nameScope!, name, binding.Path, apply,
                     binding.FallbackValue, binding.HasFallbackValue, binding.TargetNullValue, binding.HasTargetNullValue,
-                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher);
+                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher, diagnosticSink, property.Source.ToString());
             }
             else if (binding.AncestorType is { } ancestorType)
             {
                 _ = WclBindingExpression.BindRelativeSource(runtimeElement, ancestorType, binding.AncestorLevel, binding.Path, apply,
                     binding.FallbackValue, binding.HasFallbackValue, binding.TargetNullValue, binding.HasTargetNullValue,
-                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher);
+                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher, diagnosticSink, property.Source.ToString());
             }
             else
             {
                 _ = WclBindingExpression.Bind(runtimeElement, binding.Path, apply,
                     binding.FallbackValue, binding.HasFallbackValue, binding.TargetNullValue, binding.HasTargetNullValue,
-                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher);
+                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher, diagnosticSink, property.Source.ToString());
             }
         }
 
@@ -2784,30 +2789,30 @@ public sealed class WclAvaloniaBuilder
                     var parsed = ParseBrush(brush.Color, property.Source);
                     if (isBackground) SetBackground(native, parsed, property.Source);
                     else SetForeground(native, parsed, property.Source);
-                }, runtimeDispatcher));
+                }, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             }
             case "Padding":
                 if (runtimeElement is Wcl.Runtime.WclButton button)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => button.Padding = value, runtimeDispatcher));
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => button.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 else if (runtimeElement is Wcl.Runtime.WclTextBox textBox)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => textBox.Padding = value, runtimeDispatcher));
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => textBox.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 else if (runtimeElement is WclAvaloniaBorderProxy border)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => border.Padding = value, runtimeDispatcher));
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => border.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 else
                     throw new WclException($"DynamicResource is not supported for Padding on '{runtimeElement.GetType().Name}'.", property.Source);
                 return true;
             case "Margin":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value, runtimeDispatcher));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Width":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Width = value, runtimeDispatcher));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Width = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Height":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Height = value, runtimeDispatcher));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Height = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Opacity":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Opacity = value, runtimeDispatcher));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Opacity = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             default:
                 throw new WclException(

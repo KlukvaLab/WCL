@@ -69,6 +69,74 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void ItemControlsExposeFocusableAndAutomationMetadataOnNativeControls()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ComboBox Focusable="True" TabIndex="1"
+                              AutomationProperties.Name="Choose category" />
+                    <ListView Focusable="True" TabIndex="2"
+                              AutomationProperties.Name="Results list" />
+                    <ItemsControl Focusable="True" TabIndex="3"
+                                  AutomationProperties.Name="Read-only results" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[0]);
+        var listView = Assert.IsType<Wcl.Controls.WclListView>(presenter.Children[1]);
+        var itemsControl = Assert.IsType<Wcl.Controls.WclItemsControl>(presenter.Children[2]);
+
+        Assert.True(comboBox.Focusable);
+        Assert.Equal(1, comboBox.TabIndex);
+        Assert.Equal("Choose category", AutomationProperties.GetName(comboBox));
+        Assert.True(listView.Focusable);
+        Assert.Equal(2, listView.TabIndex);
+        Assert.Equal("Results list", AutomationProperties.GetName(listView));
+        Assert.True(itemsControl.Focusable);
+        Assert.Equal(3, itemsControl.TabIndex);
+        Assert.Equal("Read-only results", AutomationProperties.GetName(itemsControl));
+    }
+
+    [Fact]
+    public void ComboBoxAndListViewParticipateInNativeTabOrder()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ComboBox Focusable="True" TabIndex="2" />
+                    <ListView Focusable="True" TabIndex="0" />
+                    <TextBox Focusable="True" TabIndex="1" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[0]);
+        var listView = Assert.IsType<Wcl.Controls.WclListView>(presenter.Children[1]);
+        var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[2]);
+
+        window.Show();
+        try
+        {
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(listView.IsFocused);
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(textBox.IsFocused);
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(comboBox.IsFocused);
+            window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            Assert.True(textBox.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeControlsFollowNativeTabAndReverseTabOrderInShownWindow()
     {
         const string xaml = """

@@ -65,42 +65,6 @@ public sealed record WclTemplatePartValidationIssue(
 }
 
 
-/// <summary>Severity of a non-fatal or fatal WCL runtime diagnostic.</summary>
-public enum WclDiagnosticSeverity
-{
-    /// <summary>Informational diagnostic; behavior remains valid.</summary>
-    Info,
-    /// <summary>Potentially incorrect or incomplete behavior that does not prevent use.</summary>
-    Warning,
-    /// <summary>Invalid runtime configuration that cannot be used safely.</summary>
-    Error
-}
-
-/// <summary>A stable, machine-readable diagnostic produced by the WCL runtime.</summary>
-/// <param name="Code">Stable diagnostic identifier, suitable for filtering and tests.</param>
-/// <param name="Severity">Diagnostic severity.</param>
-/// <param name="Message">Human-readable explanation.</param>
-/// <param name="Subject">Optional logical subject, such as a template part name.</param>
-public sealed record WclRuntimeDiagnostic(
-    string Code,
-    WclDiagnosticSeverity Severity,
-    string Message,
-    string? Subject = null);
-
-/// <summary>Stable diagnostic codes emitted by WCL Runtime.</summary>
-public static class WclRuntimeDiagnosticCodes
-{
-    /// <summary>A required template part was not found.</summary>
-    public const string MissingRequiredTemplatePart = "WCLTPL001";
-    /// <summary>A template part did not match its declared runtime type.</summary>
-    public const string TemplatePartTypeMismatch = "WCLTPL002";
-    /// <summary>A template visual tree contains duplicate element names.</summary>
-    public const string DuplicateTemplateName = "WCLTPL003";
-    /// <summary>A template factory returned no visual root.</summary>
-    public const string MissingTemplateRoot = "WCLTPL004";
-}
-
-
 /// <summary>Thrown when a programmatic ControlTemplate violates a runtime template invariant.</summary>
 public sealed class WclTemplateValidationException : InvalidOperationException
 {
