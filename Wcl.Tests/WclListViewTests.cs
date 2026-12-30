@@ -184,25 +184,27 @@ public sealed class WclListViewTests
     }
 
     [Fact]
-    public void GridViewAutoColumnsShareMeasuredWidthsBetweenHeaderAndRows()
+    public void GridViewAutoColumnsShareMeasuredWidthsAcrossRowsAndAfterResize()
     {
         var listView = new Wcl.Controls.WclListView { Width = 420, Height = 180 };
-        listView.SetGridViewColumns(new[] { ("A substantially longer name header", (double?)null), ("City", (double?)null) });
+        listView.SetGridViewColumns(new[] { ("Name", (double?)null), ("City", (double?)null) });
         listView.ItemTemplate = new global::Avalonia.Controls.Templates.FuncDataTemplate<object?>(
-            (_, _) =>
+            (item, _) =>
             {
+                var value = item?.ToString() ?? "item";
                 var grid = new Grid { ColumnSpacing = 12 };
                 grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)
                     { SharedSizeGroup = "WclListViewColumn0" });
                 grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)
                     { SharedSizeGroup = "WclListViewColumn1" });
-                grid.Children.Add(new TextBlock { Text = "Ada" });
-                var city = new TextBlock { Text = "A city name considerably wider than its header" };
+                grid.Children.Add(new TextBlock { Text = value });
+                var city = new TextBlock { Text = value == "Ada" ? "Oslo" : "A city name considerably wider than its header" };
                 Grid.SetColumn(city, 1);
                 grid.Children.Add(city);
                 return grid;
             });
-        listView.Items.Add("item");
+        listView.Items.Add("Ada");
+        listView.Items.Add("A substantially longer person name");
 
         var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
         Application.Current!.Styles.Add(fluentTheme);
@@ -212,22 +214,41 @@ public sealed class WclListViewTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var headerName = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "A substantially longer name header");
-        var headerCity = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
-        var rowName = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Ada");
-        var rowCity = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "A city name considerably wider than its header");
-        var headerNameGrid = headerName.GetVisualAncestors().OfType<Grid>().First();
-        var headerCityGrid = headerCity.GetVisualAncestors().OfType<Grid>().First();
-        var rowGrid = rowName.GetVisualAncestors().OfType<Grid>().First();
-        Assert.Same(headerNameGrid, headerCityGrid);
-        Assert.Equal(headerNameGrid.ColumnDefinitions[0].ActualWidth, rowGrid.ColumnDefinitions[0].ActualWidth, precision: 3);
-        Assert.Equal(headerNameGrid.ColumnDefinitions[1].ActualWidth, rowGrid.ColumnDefinitions[1].ActualWidth, precision: 3);
+        void AssertSharedGeometry()
+        {
+            var headerName = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Name");
+            var headerCity = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
+            var rowNames = listView.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.Text is "Ada" or "A substantially longer person name").ToArray();
+            var rowCities = listView.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.Text is "Oslo" or "A city name considerably wider than its header").ToArray();
+            Assert.Equal(2, rowNames.Length);
+            Assert.Equal(2, rowCities.Length);
 
-        var headerCityOrigin = headerCity.TranslatePoint(new Point(0, 0), listView);
-        var rowCityOrigin = rowCity.TranslatePoint(new Point(0, 0), listView);
-        Assert.NotNull(headerCityOrigin);
-        Assert.NotNull(rowCityOrigin);
-        Assert.Equal(headerCityOrigin!.Value.X, rowCityOrigin!.Value.X, precision: 3);
+            var headerGrid = headerName.GetVisualAncestors().OfType<Grid>().First();
+            Assert.Same(headerGrid, headerCity.GetVisualAncestors().OfType<Grid>().First());
+            var rowGrids = rowNames.Select(text => text.GetVisualAncestors().OfType<Grid>().First()).ToArray();
+            Assert.Equal(headerGrid.ColumnDefinitions[0].ActualWidth, rowGrids[0].ColumnDefinitions[0].ActualWidth, precision: 3);
+            Assert.Equal(headerGrid.ColumnDefinitions[1].ActualWidth, rowGrids[0].ColumnDefinitions[1].ActualWidth, precision: 3);
+            Assert.Equal(rowGrids[0].ColumnDefinitions[0].ActualWidth, rowGrids[1].ColumnDefinitions[0].ActualWidth, precision: 3);
+            Assert.Equal(rowGrids[0].ColumnDefinitions[1].ActualWidth, rowGrids[1].ColumnDefinitions[1].ActualWidth, precision: 3);
+
+            var headerCityOrigin = headerCity.TranslatePoint(new Point(0, 0), listView);
+            foreach (var rowCity in rowCities)
+            {
+                var rowCityOrigin = rowCity.TranslatePoint(new Point(0, 0), listView);
+                Assert.NotNull(headerCityOrigin);
+                Assert.NotNull(rowCityOrigin);
+                Assert.Equal(headerCityOrigin!.Value.X, rowCityOrigin!.Value.X, precision: 3);
+            }
+        }
+
+        AssertSharedGeometry();
+        window.Width = 280;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        AssertSharedGeometry();
 
         window.Close();
         Application.Current.Styles.Remove(fluentTheme);
