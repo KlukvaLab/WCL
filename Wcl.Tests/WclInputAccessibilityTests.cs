@@ -443,6 +443,57 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeFocusManagerDrivesNativeFocusAndClearsPlatformFocus()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="First" TabIndex="0" />
+                    <TextBox Text="Second" TabIndex="1" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[1]);
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(focusManager.TryFocus(runtimeButton));
+            Assert.Same(runtimeButton, focusManager.FocusedElement);
+            Assert.True(runtimeButton.IsFocused);
+            Assert.True(nativeButton.IsFocused);
+            Assert.Same(nativeButton, window.FocusManager.GetFocusedElement());
+            Assert.False(runtimeTextBox.IsFocused);
+
+            Assert.True(focusManager.MoveFocus(Wcl.Runtime.WclFocusNavigationDirection.Next));
+            Assert.Same(runtimeTextBox, focusManager.FocusedElement);
+            Assert.False(runtimeButton.IsFocused);
+            Assert.True(runtimeTextBox.IsFocused);
+            Assert.True(nativeTextBox.IsFocused);
+            Assert.Same(nativeTextBox, window.FocusManager.GetFocusedElement());
+
+            focusManager.ClearFocus();
+            Assert.Null(focusManager.FocusedElement);
+            Assert.False(runtimeButton.IsFocused);
+            Assert.False(runtimeTextBox.IsFocused);
+            Assert.False(nativeButton.IsFocused);
+            Assert.False(nativeTextBox.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        Assert.Null(presenter.RuntimeFocusManager);
+    }
+
+    [Fact]
     public void RuntimeControlsFollowNativeTabAndReverseTabOrderInShownWindow()
     {
         const string xaml = """
@@ -474,8 +525,22 @@ public sealed class WclInputAccessibilityTests
         window.Show();
         try
         {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            // Deliberately invert the native order after attach. Runtime navigation
+            // must still follow the Runtime TabIndex snapshot rather than Avalonia's.
+            first.TabIndex = 9;
+            third.TabIndex = 8;
+            second.TabIndex = 7;
+            focusManager.ClearFocus();
+
+            window.KeyPress(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab, null);
+            Assert.True(second.IsFocused);
+            Assert.Same(runtimeSecond, focusManager.FocusedElement);
+            Assert.Same(second, window.FocusManager.GetFocusedElement());
+
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(first.IsFocused);
+            Assert.Same(runtimeFirst, focusManager.FocusedElement);
             Assert.True(runtimeFirst.IsFocused);
             Assert.False(presenter.RuntimeRoot.IsFocused);
             Assert.False(runtimeSecond.IsFocused);
@@ -483,6 +548,7 @@ public sealed class WclInputAccessibilityTests
 
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(third.IsFocused);
+            Assert.Same(runtimeThird, focusManager.FocusedElement);
             Assert.True(runtimeThird.IsFocused);
             Assert.False(runtimeFirst.IsFocused);
 

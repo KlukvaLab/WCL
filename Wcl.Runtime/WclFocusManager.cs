@@ -1,0 +1,398 @@
+namespace Wcl.Runtime;
+
+/// <summary>Specifies the direction used when moving between Runtime tab stops.</summary>
+public enum WclFocusNavigationDirection
+{
+    /// <summary>Move to the next tab stop, wrapping from the last to the first.</summary>
+    Next,
+    /// <summary>Move to the previous tab stop, wrapping from the first to the last.</summary>
+    Previous
+}
+
+/// <summary>Describes why Runtime focus is being transferred.</summary>
+public enum WclFocusNavigationMethod
+{
+    /// <summary>Focus was requested directly by application code.</summary>
+    Programmatic,
+    /// <summary>Focus is moving through keyboard Tab / Shift+Tab navigation.</summary>
+    Tab,
+    /// <summary>Focus is moving through directional keyboard navigation.</summary>
+    Directional,
+    /// <summary>Focus is being assigned as a result of pointer interaction.</summary>
+    Pointer
+}
+
+/// <summary>Provides the platform operation used to focus a Runtime element.</summary>
+public interface IWclFocusHost
+{
+    /// <summary>Attempts to give native focus to the supplied Runtime element for the specified reason.</summary>
+    bool TryFocus(FrameworkElement element, WclFocusNavigationMethod method);
+
+    /// <summary>Asks the platform to clear its current focus.</summary>
+    void ClearFocus();
+}
+
+/// <summary>Describes a change to the focused Runtime element.</summary>
+public sealed class WclFocusedElementChangedEventArgs(
+    FrameworkElement? oldElement,
+    FrameworkElement? newElement) : EventArgs
+{
+    /// <summary>Gets the previously focused element, or null.</summary>
+    public FrameworkElement? OldElement { get; } = oldElement;
+
+    /// <summary>Gets the newly focused element, or null.</summary>
+    public FrameworkElement? NewElement { get; } = newElement;
+}
+
+/// <summary>
+/// Owns tab-stop discovery and focus traversal for one Runtime visual subtree.
+/// The backend supplies only the operation that transfers native focus; ordering,
+/// eligibility and wraparound are determined by the Runtime tree.
+/// </summary>
+public sealed class WclFocusManager : IDisposable
+{
+    private readonly FrameworkElement _root;
+    private readonly IWclFocusHost? _focusHost;
+    private readonly HashSet<FrameworkElement> _observed = new();
+    private FrameworkElement? _focusedElement;
+    private bool _synchronizingFocusState;
+    private bool _disposed;
+    private EventHandler<WclFocusedElementChangedEventArgs>? _focusedElementChanged;
+
+    /// <summary>Creates a focus manager for the supplied Runtime subtree.</summary>
+    public WclFocusManager(FrameworkElement root, IWclFocusHost? focusHost = null)
+    {
+        _root = root ?? throw new ArgumentNullException(nameof(root));
+        _root.VerifyAccess();
+        _focusHost = focusHost;
+        _root.LayoutInvalidated += OnRootLayoutInvalidated;
+        RefreshObservedElements();
+        SynchronizeFromRuntimeState();
+    }
+
+    /// <summary>Gets the root of the managed visual subtree.</summary>
+    public FrameworkElement Root
+    {
+        get { VerifyUsable(); return _root; }
+    }
+
+    /// <summary>Gets the element currently recorded as focused within this subtree.</summary>
+    public FrameworkElement? FocusedElement
+    {
+        get { VerifyUsable(); return _focusedElement; }
+    }
+
+    /// <summary>Raised whenever <see cref="FocusedElement"/> changes.</summary>
+    public event EventHandler<WclFocusedElementChangedEventArgs>? FocusedElementChanged
+    {
+        add { VerifyUsable(); _focusedElementChanged += value; }
+        remove { _root.VerifyAccess(); _focusedElementChanged -= value; }
+    }
+
+    /// <summary>Returns the current tab-stop snapshot in Runtime navigation order.</summary>
+    public IReadOnlyList<FrameworkElement> GetTabStops()
+    {
+        VerifyUsable();
+        var ordered = new List<(FrameworkElement Element, int TabIndex, int VisualOrder)>();
+        var visualOrder = 0;
+        foreach (var element in EnumerateSubtree())
+        {
+            var order = visualOrder++;
+            if (IsEligibleTabStop(element))
+                ordered.Add((element, element.TabIndex ?? 0, order));
+        }
+
+        ordered.Sort(static (left, right) =>
+        {
+            var tabIndexComparison = left.TabIndex.CompareTo(right.TabIndex);
+            return tabIndexComparison != 0
+                ? tabIndexComparison
+                : left.VisualOrder.CompareTo(right.VisualOrder);
+        });
+
+        return Array.AsReadOnly(ordered.Select(item => item.Element).ToArray());
+    }
+
+    /// <summary>Attempts to focus an eligible element programmatically.</summary>
+    public bool TryFocus(FrameworkElement element) =>
+        TryFocus(element, WclFocusNavigationMethod.Programmatic);
+
+    /// <summary>Attempts to focus an eligible element using the specified navigation reason.</summary>
+    public bool TryFocus(FrameworkElement element, WclFocusNavigationMethod method)
+    {
+        VerifyUsable();
+        ArgumentNullException.ThrowIfNull(element);
+        element.VerifyAccess();
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method));
+        if (!IsEligibleTabStop(element))
+            return false;
+        if (ReferenceEquals(_focusedElement, element))
+            return true;
+        return TryFocusCore(element, method);
+    }
+
+    private bool TryFocusCore(FrameworkElement element, WclFocusNavigationMethod method)
+    {
+        if (_focusHost is not null && !_focusHost.TryFocus(element, method))
+            return false;
+
+        SetFocusedElement(element);
+        return true;
+    }
+
+    /// <summary>Moves focus to the next or previous Runtime tab stop, wrapping at either end.</summary>
+    public bool MoveFocus(WclFocusNavigationDirection direction)
+    {
+        VerifyUsable();
+        if (!Enum.IsDefined(direction))
+            throw new ArgumentOutOfRangeException(nameof(direction));
+
+        var tabStops = GetTabStops();
+        if (tabStops.Count == 0)
+            return false;
+
+        var currentIndex = _focusedElement is null ? -1 : IndexOfReference(tabStops, _focusedElement);
+        var step = direction == WclFocusNavigationDirection.Next ? 1 : -1;
+        var startIndex = currentIndex >= 0
+            ? currentIndex
+            : direction == WclFocusNavigationDirection.Next ? -1 : 0;
+
+        for (var offset = 1; offset <= tabStops.Count; offset++)
+        {
+            var index = (startIndex + (step * offset)) % tabStops.Count;
+            if (index < 0) index += tabStops.Count;
+            var candidate = tabStops[index];
+            if (ReferenceEquals(candidate, _focusedElement))
+            {
+                if (tabStops.Count == 1)
+                    return true;
+                continue;
+            }
+            if (TryFocusCore(candidate, WclFocusNavigationMethod.Tab))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Clears the platform and Runtime focus state for the current element.</summary>
+    public void ClearFocus()
+    {
+        VerifyUsable();
+        try
+        {
+            _focusHost?.ClearFocus();
+        }
+        finally
+        {
+            SetFocusedElement(null);
+        }
+    }
+
+    /// <summary>
+    /// Mirrors a focus change reported by the presentation host. Pass null when
+    /// the host reports that focus has left this Runtime subtree.
+    /// </summary>
+    public void NotifyFocusedElementChangedFromPlatform(FrameworkElement? element)
+    {
+        VerifyUsable();
+        if (element is not null)
+        {
+            element.VerifyAccess();
+            if (!_observed.Contains(element))
+                throw new ArgumentException("The focused element is not part of this focus manager's Runtime subtree.", nameof(element));
+            if (!IsEligibleTabStop(element))
+            {
+                element.SetFocusStateFromPlatform(false);
+                ClearFocus();
+                return;
+            }
+        }
+
+        SetFocusedElement(element);
+    }
+
+    /// <summary>Releases Runtime subscriptions and clears the managed focus snapshot.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _root.VerifyAccess();
+        _disposed = true;
+        _root.LayoutInvalidated -= OnRootLayoutInvalidated;
+        foreach (var element in _observed)
+            element.StateChanged -= OnObservedElementStateChanged;
+        _observed.Clear();
+
+        var previous = _focusedElement;
+        _focusedElement = null;
+        Exception? clearFocusFailure = null;
+        if (previous is not null)
+        {
+            try { _focusHost?.ClearFocus(); }
+            catch (Exception exception) { clearFocusFailure = exception; }
+            finally
+            {
+                if (previous.IsFocused)
+                    previous.SetFocusStateFromPlatform(false);
+            }
+        }
+
+        var handlers = _focusedElementChanged;
+        _focusedElementChanged = null;
+        if (previous is not null)
+            handlers?.Invoke(this, new WclFocusedElementChangedEventArgs(previous, null));
+        if (clearFocusFailure is not null)
+            throw new InvalidOperationException("The focus host failed to clear native focus while disposing the Runtime focus manager.", clearFocusFailure);
+    }
+
+    private void VerifyUsable()
+    {
+        _root.VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    private void OnRootLayoutInvalidated(object? sender, WclLayoutInvalidatedEventArgs args)
+    {
+        if (_disposed) return;
+        RefreshObservedElements();
+        if (_focusedElement is not null && !IsEligibleTabStop(_focusedElement))
+            ClearFocus();
+    }
+
+    private void OnObservedElementStateChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || _synchronizingFocusState || sender is not FrameworkElement element)
+            return;
+
+        if (element.IsFocused)
+        {
+            if (!_observed.Contains(element) || !IsEligibleTabStop(element))
+            {
+                ClearFocus();
+                if (element.IsFocused)
+                    SetElementFocusState(element, false);
+                return;
+            }
+            SetFocusedElement(element);
+            return;
+        }
+
+        if (ReferenceEquals(_focusedElement, element))
+            SetFocusedElement(null);
+
+        if (_focusedElement is not null && !IsEligibleTabStop(_focusedElement))
+            ClearFocus();
+    }
+
+    private void RefreshObservedElements()
+    {
+        var current = EnumerateSubtree().ToHashSet();
+        foreach (var removed in _observed.Where(element => !current.Contains(element)).ToArray())
+        {
+            removed.StateChanged -= OnObservedElementStateChanged;
+            _observed.Remove(removed);
+        }
+        foreach (var added in current)
+        {
+            if (_observed.Add(added))
+                added.StateChanged += OnObservedElementStateChanged;
+        }
+    }
+
+    private void SynchronizeFromRuntimeState()
+    {
+        foreach (var element in EnumerateSubtree())
+        {
+            if (element.IsFocused && IsEligibleTabStop(element))
+            {
+                SetFocusedElement(element);
+                return;
+            }
+        }
+    }
+
+    private IEnumerable<FrameworkElement> EnumerateSubtree()
+    {
+        var pending = new Stack<UIElement>();
+        pending.Push(_root);
+        while (pending.TryPop(out var current))
+        {
+            if (current is FrameworkElement frameworkElement)
+                yield return frameworkElement;
+
+            var children = current.VisualChildren;
+            for (var index = children.Count - 1; index >= 0; index--)
+                pending.Push(children[index]);
+        }
+    }
+
+    private bool IsEligibleTabStop(FrameworkElement element)
+    {
+        if (!_observed.Contains(element))
+            return false;
+        if (element.TabIndex is < 0)
+            return false;
+        if (element.Focusable is { } focusable
+            ? !focusable
+            : !IsFocusableByDefault(element))
+            return false;
+        if (!element.IsEffectivelyEnabled)
+            return false;
+
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is FrameworkElement frameworkElement && frameworkElement.Visibility != WclVisibility.Visible)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsFocusableByDefault(FrameworkElement element) =>
+        element is WclButton or WclCheckBox or WclTextBox or WclComboBox or WclListView;
+
+    private static int IndexOfReference(IReadOnlyList<FrameworkElement> elements, FrameworkElement target)
+    {
+        for (var index = 0; index < elements.Count; index++)
+        {
+            if (ReferenceEquals(elements[index], target))
+                return index;
+        }
+        return -1;
+    }
+
+    private void SetFocusedElement(FrameworkElement? element)
+    {
+        if (ReferenceEquals(_focusedElement, element))
+        {
+            if (element is not null && !element.IsFocused)
+                SetElementFocusState(element, true);
+            return;
+        }
+
+        var previous = _focusedElement;
+        _focusedElement = element;
+        _synchronizingFocusState = true;
+        try
+        {
+            if (previous is not null && previous.IsFocused)
+                previous.SetFocusStateFromPlatform(false);
+            if (element is not null && !element.IsFocused)
+                element.SetFocusStateFromPlatform(true);
+        }
+        finally
+        {
+            _synchronizingFocusState = false;
+        }
+
+        _focusedElementChanged?.Invoke(this, new WclFocusedElementChangedEventArgs(previous, element));
+    }
+
+    private void SetElementFocusState(FrameworkElement element, bool isFocused)
+    {
+        _synchronizingFocusState = true;
+        try { element.SetFocusStateFromPlatform(isFocused); }
+        finally { _synchronizingFocusState = false; }
+    }
+}

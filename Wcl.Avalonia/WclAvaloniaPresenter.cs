@@ -4,6 +4,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Automation;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -134,6 +135,8 @@ internal static class WclAvaloniaRuntimeLifetime
 public sealed class WclAvaloniaPresenter : Panel
 {
     private readonly WclPanel _runtimeRoot;
+    private WclFocusManager? _runtimeFocusManager;
+    private TopLevel? _focusEventRoot;
 
     internal WclAvaloniaPresenter(WclPanel runtimeRoot, IReadOnlyList<Control> nativeControls)
     {
@@ -161,6 +164,59 @@ public sealed class WclAvaloniaPresenter : Panel
 
     /// <summary>Gets the backend-neutral layout root rendered by this presenter.</summary>
     public WclPanel RuntimeRoot => _runtimeRoot;
+
+    /// <summary>Gets the Runtime-owned focus manager for the top-level WCL presenter.</summary>
+    public WclFocusManager? RuntimeFocusManager => _runtimeFocusManager;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Parent is WclAvaloniaPresenter || _runtimeFocusManager is not null)
+            return;
+
+        _focusEventRoot = TopLevel.GetTopLevel(this);
+        _runtimeFocusManager = new WclFocusManager(_runtimeRoot, new WclAvaloniaFocusHost(_focusEventRoot));
+        _focusEventRoot?.AddHandler(InputElement.KeyDownEvent, OnFocusNavigationKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_runtimeFocusManager is not null)
+        {
+            _focusEventRoot?.RemoveHandler(InputElement.KeyDownEvent, OnFocusNavigationKeyDown);
+            _focusEventRoot = null;
+            _runtimeFocusManager.Dispose();
+            _runtimeFocusManager = null;
+        }
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnFocusNavigationKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.Key != Key.Tab || _runtimeFocusManager is null)
+            return;
+        if (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift)
+            return;
+
+        // Do not steal Tab from native popup/template descendants that do not
+        // correspond to the Runtime element currently reported as focused.
+        var nativeFocusedElement = _focusEventRoot?.FocusManager?.GetFocusedElement();
+        if (nativeFocusedElement is not null)
+        {
+            var runtimeFocusedElement = _runtimeFocusManager.FocusedElement;
+            var expectedNativeElement = runtimeFocusedElement is null
+                ? null
+                : WclAvaloniaControlSync.GetNativeFocusTarget(runtimeFocusedElement);
+            if (!ReferenceEquals(nativeFocusedElement, expectedNativeElement))
+                return;
+        }
+
+        var direction = (args.KeyModifiers & KeyModifiers.Shift) != 0
+            ? WclFocusNavigationDirection.Previous
+            : WclFocusNavigationDirection.Next;
+        if (_runtimeFocusManager.MoveFocus(direction))
+            args.Handled = true;
+    }
 
     private void OnRuntimeLayoutInvalidated(object? sender, WclLayoutInvalidatedEventArgs args)
     {
@@ -246,6 +302,27 @@ internal sealed class WclAvaloniaElementProxy : FrameworkElement
 }
 
 
+
+internal sealed class WclAvaloniaFocusHost(TopLevel? topLevel) : IWclFocusHost
+{
+    public bool TryFocus(FrameworkElement element, WclFocusNavigationMethod method)
+    {
+        var nativeControl = WclAvaloniaControlSync.GetNativeFocusTarget(element);
+        var nativeMethod = method switch
+        {
+            WclFocusNavigationMethod.Tab => NavigationMethod.Tab,
+            WclFocusNavigationMethod.Directional => NavigationMethod.Directional,
+            WclFocusNavigationMethod.Pointer => NavigationMethod.Pointer,
+            _ => NavigationMethod.Unspecified
+        };
+        return nativeControl?.Focus(nativeMethod, KeyModifiers.None) == true && nativeControl.IsFocused;
+    }
+
+    public void ClearFocus()
+    {
+        topLevel?.FocusManager?.Focus(null!, NavigationMethod.Unspecified, KeyModifiers.None);
+    }
+}
 
 public interface IWclAvaloniaRuntimeControl
 {
@@ -1108,6 +1185,11 @@ internal static class WclAvaloniaControlSync
 
     public static Control? TryGetRegisteredNativeControl(UIElement source) =>
         NativeControls.TryGetValue(source, out var holder) ? holder.Control : null;
+
+    public static Control? GetNativeFocusTarget(FrameworkElement source) =>
+        source is IWclAvaloniaRuntimeControl runtimeControl
+            ? runtimeControl.NativeControl
+            : TryGetRegisteredNativeControl(source);
 
     public static Control? GetNativeContent(UIElement? source)
     {

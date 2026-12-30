@@ -1,0 +1,254 @@
+using Wcl.Runtime;
+using Xunit;
+
+namespace Wcl.Tests;
+
+public sealed class WclFocusManagerTests
+{
+    [Fact]
+    public void TabStopsUseTabIndexThenStableVisualOrderAndWrapInBothDirections()
+    {
+        var root = new WclStackPanel();
+        var defaultIndexButton = new WclButton();
+        var secondIndexButton = new WclButton { TabIndex = 2 };
+        var zeroIndexButton = new WclButton { TabIndex = 0 };
+        var firstIndexLabel = new WclTextBlock { Focusable = true, TabIndex = 1 };
+        root.AddChild(defaultIndexButton);
+        root.AddChild(secondIndexButton);
+        root.AddChild(zeroIndexButton);
+        root.AddChild(firstIndexLabel);
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.Equal(
+            new FrameworkElement[] { defaultIndexButton, zeroIndexButton, firstIndexLabel, secondIndexButton },
+            focusManager.GetTabStops());
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(defaultIndexButton, focusManager.FocusedElement);
+        Assert.True(defaultIndexButton.IsFocused);
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(zeroIndexButton, focusManager.FocusedElement);
+        Assert.False(defaultIndexButton.IsFocused);
+        Assert.True(zeroIndexButton.IsFocused);
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(firstIndexLabel, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Previous));
+        Assert.Same(zeroIndexButton, focusManager.FocusedElement);
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Previous));
+        Assert.Same(defaultIndexButton, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Previous));
+        Assert.Same(secondIndexButton, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(defaultIndexButton, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void TabStopsExcludeNegativeIndexDisabledAndNonVisibleElementsIncludingAncestors()
+    {
+        var root = new WclStackPanel();
+        var visible = new WclButton();
+        var negativeIndex = new WclButton { TabIndex = -1 };
+        var explicitlyNotFocusable = new WclButton { Focusable = false };
+        var hidden = new WclButton { Visibility = WclVisibility.Hidden };
+        var collapsed = new WclButton { Visibility = WclVisibility.Collapsed };
+        var disabledParent = new WclStackPanel { IsEnabled = false };
+        var disabledChild = new WclButton();
+        var hiddenParent = new WclStackPanel { Visibility = WclVisibility.Hidden };
+        var hiddenDescendant = new WclButton();
+        disabledParent.AddChild(disabledChild);
+        hiddenParent.AddChild(hiddenDescendant);
+
+        root.AddChild(visible);
+        root.AddChild(negativeIndex);
+        root.AddChild(explicitlyNotFocusable);
+        root.AddChild(hidden);
+        root.AddChild(collapsed);
+        root.AddChild(disabledParent);
+        root.AddChild(hiddenParent);
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.Equal(new FrameworkElement[] { visible }, focusManager.GetTabStops());
+        Assert.False(focusManager.TryFocus(disabledChild));
+        Assert.False(focusManager.TryFocus(hiddenDescendant));
+        Assert.False(focusManager.TryFocus(hidden));
+        Assert.False(focusManager.TryFocus(collapsed));
+        Assert.False(focusManager.TryFocus(negativeIndex));
+        Assert.False(focusManager.TryFocus(explicitlyNotFocusable));
+        Assert.True(focusManager.TryFocus(visible));
+
+        disabledParent.IsEnabled = true;
+        hiddenParent.Visibility = WclVisibility.Visible;
+        Assert.Contains(disabledChild, focusManager.GetTabStops());
+        Assert.Contains(hiddenDescendant, focusManager.GetTabStops());
+    }
+
+    [Fact]
+    public void FocusManagerTracksTreeMutationAndClearsFocusWhenFocusedElementLeavesScope()
+    {
+        var root = new WclStackPanel();
+        var first = new WclButton();
+        var second = new WclButton();
+        root.AddChild(first);
+        using var focusManager = new WclFocusManager(root);
+        var changes = new List<WclFocusedElementChangedEventArgs>();
+        focusManager.FocusedElementChanged += (_, args) => changes.Add(args);
+
+        Assert.True(focusManager.TryFocus(first));
+        Assert.Same(first, focusManager.FocusedElement);
+        Assert.True(root.RemoveChild(first));
+        Assert.Null(focusManager.FocusedElement);
+        Assert.False(first.IsFocused);
+        Assert.Empty(focusManager.GetTabStops());
+
+        root.AddChild(second);
+        Assert.Equal(new FrameworkElement[] { second }, focusManager.GetTabStops());
+        Assert.True(focusManager.TryFocus(second));
+        Assert.Same(second, focusManager.FocusedElement);
+        Assert.Equal(3, changes.Count);
+        Assert.Same(first, changes[0].NewElement);
+        Assert.Same(first, changes[1].OldElement);
+        Assert.Null(changes[1].NewElement);
+        Assert.Same(second, changes[2].NewElement);
+    }
+
+    [Fact]
+    public void FocusManagerPassesFocusReasonToPlatformHostAndReordersLiveTabIndexChanges()
+    {
+        var root = new WclStackPanel();
+        var first = new WclButton();
+        var second = new WclButton();
+        root.AddChild(first);
+        root.AddChild(second);
+        var host = new AcceptingFocusHost();
+        using var focusManager = new WclFocusManager(root, host);
+
+        Assert.Equal(new FrameworkElement[] { first, second }, focusManager.GetTabStops());
+        Assert.True(focusManager.TryFocus(first));
+        Assert.Equal(WclFocusNavigationMethod.Programmatic, host.Methods[^1]);
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(second, focusManager.FocusedElement);
+        Assert.Equal(WclFocusNavigationMethod.Tab, host.Methods[^1]);
+
+        Assert.True(focusManager.TryFocus(first, WclFocusNavigationMethod.Directional));
+        Assert.Equal(WclFocusNavigationMethod.Directional, host.Methods[^1]);
+        Assert.True(focusManager.TryFocus(second, WclFocusNavigationMethod.Pointer));
+        Assert.Equal(WclFocusNavigationMethod.Pointer, host.Methods[^1]);
+
+        first.TabIndex = 0;
+        second.TabIndex = -1;
+        Assert.Equal(new FrameworkElement[] { first }, focusManager.GetTabStops());
+        Assert.Null(focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void FocusManagerClearsFocusWhenFocusableEnabledOrVisibilityChangesMakeTargetIneligible()
+    {
+        var root = new WclStackPanel();
+        var button = new WclButton();
+        root.AddChild(button);
+        using var focusManager = new WclFocusManager(root);
+
+        Assert.True(focusManager.TryFocus(button));
+        button.Focusable = false;
+        Assert.Null(focusManager.FocusedElement);
+        Assert.False(button.IsFocused);
+        Assert.Empty(focusManager.GetTabStops());
+
+        button.Focusable = true;
+        Assert.Contains(button, focusManager.GetTabStops());
+        Assert.True(focusManager.TryFocus(button));
+        root.IsEnabled = false;
+        Assert.Null(focusManager.FocusedElement);
+        Assert.False(button.IsFocused);
+        Assert.Empty(focusManager.GetTabStops());
+
+        root.IsEnabled = true;
+        Assert.True(focusManager.TryFocus(button));
+        root.Visibility = WclVisibility.Collapsed;
+        Assert.Null(focusManager.FocusedElement);
+        Assert.False(button.IsFocused);
+        Assert.Empty(focusManager.GetTabStops());
+    }
+
+    [Fact]
+    public void FocusManagerRejectsTargetsOutsideItsScopeAndHonorsHostFailure()
+    {
+        var root = new WclStackPanel();
+        var button = new WclButton();
+        var outside = new WclButton();
+        root.AddChild(button);
+        var host = new RejectingFocusHost();
+        using var focusManager = new WclFocusManager(root, host);
+
+        Assert.False(focusManager.TryFocus(outside));
+        Assert.False(button.IsFocused);
+        Assert.False(focusManager.TryFocus(button));
+        Assert.Null(focusManager.FocusedElement);
+        Assert.Equal(1, host.FocusAttempts);
+
+        focusManager.ClearFocus();
+        Assert.Equal(1, host.ClearAttempts);
+        Assert.Throws<ArgumentException>(() => focusManager.NotifyFocusedElementChangedFromPlatform(outside));
+    }
+
+    [Fact]
+    public void FocusManagerMirrorsPlatformFocusAndReleasesSubscriptionsOnDispose()
+    {
+        var root = new WclStackPanel();
+        var first = new WclButton();
+        var second = new WclButton();
+        root.AddChild(first);
+        root.AddChild(second);
+        var host = new AcceptingFocusHost();
+        var focusManager = new WclFocusManager(root, host);
+
+        focusManager.NotifyFocusedElementChangedFromPlatform(first);
+        Assert.Same(first, focusManager.FocusedElement);
+        Assert.True(first.IsFocused);
+        focusManager.NotifyFocusedElementChangedFromPlatform(second);
+        Assert.False(first.IsFocused);
+        Assert.True(second.IsFocused);
+        Assert.Same(second, focusManager.FocusedElement);
+
+        focusManager.Dispose();
+        Assert.False(second.IsFocused);
+        Assert.Equal(1, host.ClearAttempts);
+        Assert.Throws<ObjectDisposedException>(() => focusManager.GetTabStops());
+
+        var third = new WclButton();
+        root.AddChild(third);
+        Assert.False(third.IsFocused);
+    }
+
+    private sealed class AcceptingFocusHost : IWclFocusHost
+    {
+        public List<WclFocusNavigationMethod> Methods { get; } = new();
+        public int ClearAttempts { get; private set; }
+
+        public bool TryFocus(FrameworkElement element, WclFocusNavigationMethod method)
+        {
+            Methods.Add(method);
+            return true;
+        }
+
+        public void ClearFocus() => ClearAttempts++;
+    }
+
+    private sealed class RejectingFocusHost : IWclFocusHost
+    {
+        public int FocusAttempts { get; private set; }
+        public int ClearAttempts { get; private set; }
+
+        public bool TryFocus(FrameworkElement element, WclFocusNavigationMethod method)
+        {
+            FocusAttempts++;
+            return false;
+        }
+
+        public void ClearFocus() => ClearAttempts++;
+    }
+}
