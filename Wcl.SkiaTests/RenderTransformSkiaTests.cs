@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SkiaSharp;
 using Wcl.Avalonia;
 using Wcl.Parser;
@@ -137,6 +140,239 @@ public sealed class RenderTransformSkiaTests
             window.Close();
             Dispatcher.UIThread.RunJobs();
         }
+    }
+
+    [Fact]
+    public void MouseInputHitsTranslatedButtonAtItsRenderedPosition()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="160" Height="100">
+                <Grid>
+                    <Button Width="30" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Background="#FFFF0000">
+                        <Button.RenderTransform>
+                            <TranslateTransform X="50" Y="30" />
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+
+            Click(window, new Point(5, 5));
+            Assert.Equal(0, clicks);
+
+            Click(window, new Point(55, 35));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void IsHitTestVisibleFalsePreventsClicksOnTransformedButton()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="160" Height="100">
+                <Grid>
+                    <Button Width="30" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsHitTestVisible="False"
+                            Background="#FFFF0000">
+                        <Button.RenderTransform>
+                            <TranslateTransform X="50" Y="30" />
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+
+            Click(window, new Point(55, 35));
+            Assert.Equal(0, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void MouseInputHitsScaledButtonOutsideItsUntransformedBounds()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="100" Height="80">
+                <Grid>
+                    <Button Width="20" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            RenderTransformOrigin="0.5,0.5"
+                            Background="#FF00AA00">
+                        <Button.RenderTransform>
+                            <ScaleTransform ScaleX="2" ScaleY="2" />
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+
+            // (25,25) is inside the scaled 40x40 rectangle but outside
+            // the original 20x20 layout rectangle.
+            Click(window, new Point(25, 25));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void MouseInputHitsRotatedButtonOutsideItsUntransformedBounds()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="100" Height="80">
+                <Grid>
+                    <Button Width="40" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            RenderTransformOrigin="0.5,0.5"
+                            Background="#FF0000FF">
+                        <Button.RenderTransform>
+                            <RotateTransform Angle="90" />
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+
+            // (15,25) is inside the 90-degree rotated rectangle but outside
+            // the original untransformed 40x20 layout rectangle.
+            Click(window, new Point(15, 25));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void ClipToBoundsExcludesTransformedPixelsFromHitTestingOutsideClip()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="120" Height="80">
+                <Grid>
+                    <Border Width="50" Height="40"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            ClipToBounds="True">
+                        <Grid>
+                            <Button Width="30" Height="20"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    Background="#FFFF0000">
+                                <Button.RenderTransform>
+                                    <TranslateTransform X="40" Y="20" />
+                                </Button.RenderTransform>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+
+            // Inside the clip and transformed button.
+            Click(window, new Point(45, 25));
+            Assert.Equal(1, clicks);
+
+            // Inside the transformed button's bounds, but outside its parent's clip.
+            Click(window, new Point(55, 25));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static void Click(Window window, Point point)
+    {
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static SKBitmap Render(Control control, int width, int height)

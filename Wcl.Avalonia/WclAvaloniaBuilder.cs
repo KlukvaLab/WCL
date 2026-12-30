@@ -454,6 +454,8 @@ public sealed class WclAvaloniaBuilder
                         case "HorizontalAlignment": runtimeBorder.HorizontalAlignment = Enum.Parse<WclHorizontalAlignment>(value, true); break;
                         case "VerticalAlignment": runtimeBorder.VerticalAlignment = Enum.Parse<WclVerticalAlignment>(value, true); break;
                         case "IsEnabled": runtimeBorder.IsEnabled = bool.Parse(value); break;
+                        case "IsHitTestVisible": runtimeBorder.IsHitTestVisible = bool.Parse(value); break;
+                        case "ClipToBounds": runtimeBorder.ClipToBounds = bool.Parse(value); break;
                         case "Opacity": runtimeBorder.Opacity = double.Parse(value, CultureInfo.InvariantCulture); break;
                         case "Visibility": runtimeBorder.Visibility = Enum.Parse<WclVisibility>(value, true); break;
                         case "RenderTransformOrigin": break; // Parsed once by ApplyRuntimeRenderTransform.
