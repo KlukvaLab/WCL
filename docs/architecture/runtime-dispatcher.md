@@ -158,7 +158,14 @@ remain owner-thread operations. `RaiseEvent` does not dispatch automatically.
   `INotifyPropertyChanged` notifications are posted before the binding rebuilds
   subscriptions, reads the source path, and applies the target. Binding creation,
   disposal, DataContext changes, and other FrameworkElement lifecycle operations
-  remain owner-thread operations.
+  remain owner-thread operations. Source-path subscription setup is transactional:
+  the subscription record is installed before invoking an event accessor, and a
+  failed add triggers best-effort removal of every attempted handler. This also
+  covers custom accessors that attach and then throw. Cleanup attempts each handler
+  independently so one throwing remove accessor does not block later removals.
+  An accessor that both leaves a handler attached and refuses its matching remove
+  cannot be repaired by WCL; custom event accessors must provide a usable removal
+  operation for deterministic cleanup.
 - ItemsSource collection/item notifications are posted before snapshot refresh.
   Replacing the source, changing the display path, reading/refreshing snapshots,
   and disposing the view remain owner-thread operations. The underlying enumerable

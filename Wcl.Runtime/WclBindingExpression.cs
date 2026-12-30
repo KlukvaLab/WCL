@@ -375,17 +375,18 @@ public sealed class WclBindingExpression : IDisposable
                 {
                     var segmentIndex = index;
                     PropertyChangedEventHandler handler = (_, args) => OnSourcePropertyChanged(segmentIndex, args);
-                    _subscriptions[index] = SourceSubscription.ForNotify(notifying, handler);
-                    notifying.PropertyChanged += handler;
+                    var subscription = SourceSubscription.ForNotify(notifying, handler);
+                    _subscriptions[index] = subscription;
+                    subscription.Attach();
                 }
                 else if (current is FrameworkElement frameworkElement)
                 {
                     var segmentIndex = index;
                     EventHandler handler = (_, _) => RefreshPath(segmentIndex);
-                    frameworkElement.StateChanged += handler;
                     EventHandler<WclDataContextChangedEventArgs> dataContextHandler = (_, _) => RefreshPath(segmentIndex);
-                    _subscriptions[index] = SourceSubscription.ForFramework(frameworkElement, handler, dataContextHandler);
-                    frameworkElement.DataContextChanged += dataContextHandler;
+                    var subscription = SourceSubscription.ForFramework(frameworkElement, handler, dataContextHandler);
+                    _subscriptions[index] = subscription;
+                    subscription.Attach();
                 }
                 if (_twoWay && index == _segments.Length - 1 && property.SetMethod is not { IsPublic: true })
                     throw new InvalidOperationException($"TwoWay binding path '{Path}' must end in a public writable property.");
@@ -480,6 +481,10 @@ public sealed class WclBindingExpression : IDisposable
         private readonly FrameworkElement? _framework;
         private readonly EventHandler? _stateHandler;
         private readonly EventHandler<WclDataContextChangedEventArgs>? _dataContextHandler;
+        private bool _propertyAttachAttempted;
+        private bool _stateAttachAttempted;
+        private bool _dataContextAttachAttempted;
+
         private SourceSubscription(INotifyPropertyChanged source, PropertyChangedEventHandler handler)
         { _notifying = source; _propertyHandler = handler; }
         private SourceSubscription(FrameworkElement source, EventHandler handler,
@@ -488,11 +493,53 @@ public sealed class WclBindingExpression : IDisposable
         public static SourceSubscription ForNotify(INotifyPropertyChanged source, PropertyChangedEventHandler handler) => new(source, handler);
         public static SourceSubscription ForFramework(FrameworkElement source, EventHandler handler,
             EventHandler<WclDataContextChangedEventArgs> dataContextHandler) => new(source, handler, dataContextHandler);
+
+        public void Attach()
+        {
+            try
+            {
+                if (_notifying is not null && _propertyHandler is not null)
+                {
+                    _propertyAttachAttempted = true;
+                    _notifying.PropertyChanged += _propertyHandler;
+                }
+                if (_framework is not null && _stateHandler is not null)
+                {
+                    _stateAttachAttempted = true;
+                    _framework.StateChanged += _stateHandler;
+                }
+                if (_framework is not null && _dataContextHandler is not null)
+                {
+                    _dataContextAttachAttempted = true;
+                    _framework.DataContextChanged += _dataContextHandler;
+                }
+            }
+            catch
+            {
+                // An event accessor may attach and then throw. Best-effort removal
+                // of every attempted add handles both ordinary and partial failures.
+                Dispose();
+                throw;
+            }
+        }
+
         public void Dispose()
         {
-            if (_notifying is not null && _propertyHandler is not null) _notifying.PropertyChanged -= _propertyHandler;
-            if (_framework is not null && _stateHandler is not null) _framework.StateChanged -= _stateHandler;
-            if (_framework is not null && _dataContextHandler is not null) _framework.DataContextChanged -= _dataContextHandler;
+            if (_propertyAttachAttempted && _notifying is not null && _propertyHandler is not null)
+            {
+                _propertyAttachAttempted = false;
+                try { _notifying.PropertyChanged -= _propertyHandler; } catch { }
+            }
+            if (_stateAttachAttempted && _framework is not null && _stateHandler is not null)
+            {
+                _stateAttachAttempted = false;
+                try { _framework.StateChanged -= _stateHandler; } catch { }
+            }
+            if (_dataContextAttachAttempted && _framework is not null && _dataContextHandler is not null)
+            {
+                _dataContextAttachAttempted = false;
+                try { _framework.DataContextChanged -= _dataContextHandler; } catch { }
+            }
         }
     }
 }

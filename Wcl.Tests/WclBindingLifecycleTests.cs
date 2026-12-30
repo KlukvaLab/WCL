@@ -154,6 +154,21 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void EventAddThatAttachesThenThrowsIsRolledBack()
+    {
+        var source = new AttachThenThrowModel();
+        var target = new WclTextBlock { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value", value =>
+            target.Text = value?.ToString() ?? "fallback");
+
+        Assert.Equal("fallback", target.Text);
+        Assert.Equal(0, source.ActiveSubscriptions);
+
+        source.NotifyValueChanged();
+        Assert.Equal("fallback", target.Text);
+    }
+
+    [Fact]
     public void ThrowingSubscriptionRemovalDoesNotPreventLaterPathCleanup()
     {
         var nested = new ObservableValue("value");
@@ -479,6 +494,28 @@ public sealed class WclBindingLifecycleTests
                 ActiveSubscriptions--;
             }
         }
+    }
+
+    private sealed class AttachThenThrowModel : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public int ActiveSubscriptions { get; private set; }
+        public string Value => "value";
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                _propertyChanged += value;
+                ActiveSubscriptions++;
+                throw new InvalidOperationException("event add failed after attaching");
+            }
+            remove
+            {
+                _propertyChanged -= value;
+                ActiveSubscriptions--;
+            }
+        }
+        public void NotifyValueChanged() => _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
     }
 
     private sealed class ThrowingRemovePath(ObservableValue nested) : INotifyPropertyChanged
