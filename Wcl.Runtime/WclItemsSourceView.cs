@@ -28,7 +28,7 @@ public sealed class WclItemsSourceView : IDisposable
     private IReadOnlyList<object?> _sourceItems = Array.Empty<object?>();
     private IReadOnlyList<string> _displayValues = Array.Empty<string>();
     private string _displayMemberPath = string.Empty;
-    private bool _disposed;
+    private volatile bool _disposed;
     private readonly IWclDispatcher _dispatcher;
     private readonly object _dispatchGate = new();
     private int _generation;
@@ -99,9 +99,13 @@ public sealed class WclItemsSourceView : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        InvalidatePendingRefresh();
+        lock (_dispatchGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _generation++;
+            _refreshPending = false;
+        }
         DetachObservedSource();
         DetachObservedItems();
         _itemsSource = null;
@@ -133,15 +137,26 @@ public sealed class WclItemsSourceView : IDisposable
             generation = _generation;
         }
 
-        _dispatcher.Post(() =>
+        try
+        {
+            _dispatcher.Post(() =>
+            {
+                lock (_dispatchGate)
+                {
+                    if (generation != _generation || _disposed) return;
+                    _refreshPending = false;
+                }
+                Refresh();
+            });
+        }
+        catch
         {
             lock (_dispatchGate)
             {
-                if (generation != _generation || _disposed) return;
-                _refreshPending = false;
+                if (generation == _generation) _refreshPending = false;
             }
-            Refresh();
-        });
+            throw;
+        }
     }
 
     private void InvalidatePendingRefresh()

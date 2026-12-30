@@ -244,6 +244,67 @@ public sealed class WclItemsSourceViewTests
         Assert.Equal(0, changes);
     }
 
+    [Fact]
+    public void QueuedRefreshIsIgnoredAfterStaticSnapshotReplacement()
+    {
+        var dispatcher = new FakeDispatcher();
+        var source = new ObservableCollection<string> { "first" };
+        var view = new WclItemsSourceView(dispatcher) { ItemsSource = source };
+
+        var worker = new Thread(() => source.Add("stale"));
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+        view.SetStaticItems(new object?[] { "static" });
+        dispatcher.Drain();
+
+        Assert.Equal(new object?[] { "static" }, view.SourceItems);
+    }
+
+    [Fact]
+    public void FailedDispatcherPostDoesNotLeaveRefreshPermanentlyPending()
+    {
+        var dispatcher = new ThrowOnceDispatcher();
+        var source = new ObservableCollection<string> { "first" };
+        var view = new WclItemsSourceView(dispatcher) { ItemsSource = source };
+
+        var firstWorker = new Thread(() => Assert.Throws<InvalidOperationException>(() => source.Add("failed")));
+        firstWorker.Start();
+        Assert.True(firstWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, dispatcher.PendingCount);
+
+        var secondWorker = new Thread(() => source.Add("second"));
+        secondWorker.Start();
+        Assert.True(secondWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "first", "failed", "second" }, view.DisplayValues);
+    }
+
+    private sealed class ThrowOnceDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        private int _postCount;
+        public int PendingCount => _pending.Count;
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            if (Interlocked.Increment(ref _postCount) == 1)
+                throw new InvalidOperationException("Dispatcher unavailable.");
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending)
+            {
+                actions = _pending.ToArray();
+                _pending.Clear();
+            }
+            foreach (var action in actions) action();
+        }
+    }
+
     private sealed class FakeDispatcher : IWclDispatcher
     {
         private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
