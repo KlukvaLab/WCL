@@ -2,7 +2,7 @@
 
 - **Status:** active roadmap; Phase 3 framework/runtime semantics in progress, with template and visual-state foundations implemented
 - **Last reviewed:** 2026-12-30
-- **Scope:** WCL sidecar under `wcl/`; Kotlin Designer modules remain independent unless a later integration milestone explicitly changes that boundary.
+- **Scope:** standalone WCL repository; Kotlin Designer remains a separate consumer through a versioned, language-neutral API.
 
 ## Product direction
 
@@ -109,7 +109,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Extend Binding validation and target coverage further. Explicit/default OneWay, OneTime, scalar FallbackValue/TargetNullValue, and the current constrained TwoWay targets are materialized. OneWay targets include common FrameworkElement properties (Width, Height, Margin, alignments, IsEnabled, Opacity, Visibility), including panel and Border paths with native alignment synchronization. Added live OneWay bindings for TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding, and ScrollViewer scrollbar visibility / BringIntoViewOnFocusChange; remaining control-specific properties and conversion/error-policy parity are open.
 - [x] Add one-way `ElementName` bindings through active namescopes and `RelativeSource FindAncestor` with `AncestorType` / `AncestorLevel`; re-resolve on name registration and visual-tree reparenting. The current Avalonia builder materializes these sources for `TextBlock.Text`, `TextBox.Text`, and `Content` on Button, Border, and ContentPresenter.
 - [ ] Research `x:Bind` separately; it requires compile-time code generation and is not part of the initial runtime subset.
-- [ ] Define a versioned Designer ↔ WCL request/response contract and preview update lifecycle before IPC work.
+- [ ] Implement the versioned Designer ↔ WCL request/response contract and preview update lifecycle defined in `KOTLIN_API.md`.
 - [ ] Keep Kotlin `xaml-core` authoritative for editing and round-trip preservation.
 
 ### Phase 7 — Composition, animation, and compatibility hardening
@@ -117,7 +117,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities.
 - [ ] Evaluate effects and advanced composition features individually; do not promise full Microsoft.UI.Composition compatibility.
 - [ ] Maintain a compatibility matrix for supported, partial, unsupported, and intentionally unsafe features.
-- [ ] Add support compiling for lib [compose-fluent/kotlin-winrt](https://github.com/compose-fluent/kotlin-winrt) on Linux.
+- [ ] Implement and publish the versioned Kotlin-facing API described in `KOTLIN_API.md`; do not add a Kotlin/WinRT build branch to WCL.
 - [ ] Add cross-platform CI and real desktop smoke tests where runners permit.
 
 **Exit criteria:** documented feature matrix, reproducible CI, and clear compatibility claims.
