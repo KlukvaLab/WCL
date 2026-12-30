@@ -61,6 +61,55 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void WorkerNotificationsAreCoalescedAndRefreshFromEarliestChangedSegment()
+    {
+        var dispatcher = new QueuedBindingDispatcher();
+        var nested = new ObservableValue("before");
+        var source = new ObservablePath(nested);
+        var target = new WclTextBlock { DataContext = source };
+        var binding = WclBindingExpression.Bind(target, "Nested.Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            dispatcher: dispatcher);
+
+        var firstWorker = new Thread(() => nested.Value = "first");
+        firstWorker.Start();
+        firstWorker.Join();
+        var secondWorker = new Thread(() => source.Nested = new ObservableValue("latest"));
+        secondWorker.Start();
+        secondWorker.Join();
+
+        Assert.Equal(1, dispatcher.PendingCount);
+        Assert.Equal("before", target.Text);
+
+        dispatcher.Drain();
+
+        Assert.Equal("latest", target.Text);
+        binding.Dispose();
+    }
+
+    [Fact]
+    public void OwnerThreadRefreshInvalidatesQueuedWorkerNotification()
+    {
+        var dispatcher = new QueuedBindingDispatcher();
+        var oldSource = new ObservableValue("old");
+        var target = new WclTextBlock { DataContext = oldSource };
+        var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            dispatcher: dispatcher);
+
+        var worker = new Thread(() => oldSource.Value = "stale");
+        worker.Start();
+        worker.Join();
+        target.DataContext = new ObservableValue("current");
+
+        Assert.Equal("current", target.Text);
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+        Assert.Equal("current", target.Text);
+        binding.Dispose();
+    }
+
+    [Fact]
     public void ThrowingSubscriptionRemovalDoesNotPreventLaterPathCleanup()
     {
         var nested = new ObservableValue("value");

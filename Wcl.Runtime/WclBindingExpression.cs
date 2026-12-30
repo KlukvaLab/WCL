@@ -28,7 +28,11 @@ public sealed class WclBindingExpression : IDisposable
     private readonly bool _oneTime;
     private readonly Func<PropertyInfo, bool>? _propertyAccessPolicy;
     private readonly List<SourceSubscription?> _subscriptions = new();
+    private readonly object _dispatchGate = new();
     private bool _disposed;
+    private bool _refreshPending;
+    private int _pendingRefreshSegment = int.MaxValue;
+    private int _dispatchGeneration;
 
     private WclBindingExpression(FrameworkElement target, string path, Action<object?> apply,
         Func<object?> sourceResolver, WclNameScope? nameScope = null, bool trackVisualTree = false,
@@ -126,8 +130,14 @@ public sealed class WclBindingExpression : IDisposable
     /// <summary>Releases all source and target subscriptions.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        lock (_dispatchGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _dispatchGeneration++;
+            _refreshPending = false;
+            _pendingRefreshSegment = int.MaxValue;
+        }
         _target.DataContextChanged -= OnDataContextChanged;
         if (_twoWay) _target.BindingTargetValueChanged -= OnTargetValueChanged;
         if (_nameScope is not null) _nameScope.Changed -= OnSourceScopeChanged;
@@ -286,7 +296,6 @@ public sealed class WclBindingExpression : IDisposable
 
     private void OnSourcePropertyChanged(int index, PropertyChangedEventArgs args)
     {
-        if (_disposed) return;
         if (!string.IsNullOrEmpty(args.PropertyName) &&
             !string.Equals(args.PropertyName, _segments[index], StringComparison.Ordinal)) return;
         if (_dispatcher.CheckAccess())
@@ -295,18 +304,42 @@ public sealed class WclBindingExpression : IDisposable
             return;
         }
 
-        // PropertyChanged may be raised by an arbitrary model thread. Only schedule
-        // the binding refresh here; path subscriptions and target application belong
-        // to the runtime owner's thread.
+        int generation;
+        lock (_dispatchGate)
+        {
+            if (_disposed) return;
+            _pendingRefreshSegment = Math.Min(_pendingRefreshSegment, index);
+            if (_refreshPending) return;
+            _refreshPending = true;
+            generation = _dispatchGeneration;
+        }
+
+        // PropertyChanged may be raised by arbitrary model threads. Coalesce pending
+        // refreshes and always rebuild from the earliest changed path segment.
         _dispatcher.Post(() =>
         {
-            if (!_disposed) RefreshPath(index);
+            int segment;
+            lock (_dispatchGate)
+            {
+                if (_disposed || generation != _dispatchGeneration) return;
+                segment = _pendingRefreshSegment;
+                _pendingRefreshSegment = int.MaxValue;
+                _refreshPending = false;
+            }
+            RefreshPath(segment);
         });
     }
 
     private void RefreshPath(int changedSegment = 0)
     {
-        if (_disposed) return;
+        lock (_dispatchGate)
+        {
+            if (_disposed) return;
+            // An owner-thread refresh supersedes any queued worker notification.
+            _dispatchGeneration++;
+            _refreshPending = false;
+            _pendingRefreshSegment = int.MaxValue;
+        }
         ClearSubscriptionsFrom(changedSegment);
         object? value;
         try

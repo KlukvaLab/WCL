@@ -20,7 +20,7 @@ The backend-neutral dispatcher abstraction in `Wcl.Runtime` is `IWclDispatcher`:
 - The default dispatcher for controls created without a host remains an inline/thread-affine implementation. It does not silently create a thread or claim thread safety.
 - The dispatcher is injected into the Runtime control / `WclItemsSourceView` at construction by the host builder, rather than stored in a global static or inferred from ambient `SynchronizationContext`.
 
-`WclItemsSourceView` routes collection and item notifications through this dispatcher before mutating its snapshots, subscriptions, or raising `Changed` when a thread hop is required. `WclBindingExpression` similarly dispatches external `INotifyPropertyChanged` callbacks before rebuilding path subscriptions or applying a value to the target. Dynamic-resource expressions dispatch resource-dictionary and theme notifications before resolving and applying the new resource. `WclItemsSourceView` coalesces queued refreshes and invalidates stale callbacks on source replacement or disposal; binding and dynamic-resource callbacks currently post independently and check disposal before applying.
+`WclItemsSourceView` routes collection and item notifications through this dispatcher before mutating its snapshots, subscriptions, or raising `Changed` when a thread hop is required. `WclBindingExpression` similarly dispatches external `INotifyPropertyChanged` callbacks before rebuilding path subscriptions or applying a value to the target. Dynamic-resource expressions dispatch resource-dictionary and theme notifications before resolving and applying the new resource. `WclItemsSourceView` coalesces queued refreshes and invalidates stale callbacks on source replacement or disposal. Live binding notifications now use the same lifecycle discipline: worker notifications coalesce into one pending refresh from the earliest changed path segment, owner-thread refreshes invalidate superseded queued work, and disposal invalidates pending callbacks. Dynamic-resource callbacks still post independently and check disposal before applying.
 
 ## Important limit: source collection synchronization
 
@@ -52,7 +52,7 @@ If stronger support is needed later, add an explicit synchronization callback / 
 3. [x] Move collection/item notification refresh scheduling into `WclItemsSourceView`; add generation-based stale callback suppression and coalescing.
 4. [x] Add deterministic tests for worker notifications, replacement-before-drain, disposal-before-drain, item notifications, and multiple queued notifications.
 5. [x] Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
-6. [x] Route live binding source notifications through the Runtime dispatcher; add a worker-thread regression test.
+6. [x] Route live binding source notifications through the Runtime dispatcher; add worker-thread, coalescing, and stale-callback regression tests.
 7. [x] Route dynamic-resource dictionary/theme notifications through the Runtime dispatcher; add a worker-thread regression test.
 8. [x] Gate all Avalonia proxy state-to-native synchronization through a shared UI-thread scheduler; verify a worker-thread Runtime property change is applied after the UI queue drains.
 
