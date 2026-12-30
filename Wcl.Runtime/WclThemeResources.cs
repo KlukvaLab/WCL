@@ -107,6 +107,9 @@ public partial class FrameworkElement
                 throw new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
             if (_hasValue && EqualityComparer<T>.Default.Equals(_lastValue!, typed)) return;
             _apply(typed);
+            // Application code may dispose this expression reentrantly. Do not
+            // mutate its cached state after its lifetime has ended.
+            if (_disposed) return;
             _lastValue = typed;
             _hasValue = true;
         }

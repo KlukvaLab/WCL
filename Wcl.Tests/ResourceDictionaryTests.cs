@@ -319,6 +319,26 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DisposingDynamicResourceInsideApplyCallbackStopsFurtherRefreshes()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "initial");
+        IDisposable? binding = null;
+        var observed = new List<string>();
+        binding = root.BindDynamicResource<string>("Accent", value =>
+        {
+            observed.Add(value);
+            if (value == "dispose") binding!.Dispose();
+        });
+
+        root.Resources.Set("Accent", "dispose");
+        root.Resources.Set("Accent", "after-dispose");
+
+        Assert.Equal(new[] { "initial", "dispose" }, observed);
+        binding.Dispose();
+    }
+
+    [Fact]
     public void FailedDynamicResourceDispatcherPostCanBeRetried()
     {
         var root = new WclStackPanel();
