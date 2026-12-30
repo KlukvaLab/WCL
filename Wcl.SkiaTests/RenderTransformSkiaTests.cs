@@ -61,6 +61,73 @@ public sealed class RenderTransformSkiaTests
     }
 
     [Fact]
+    public void RuntimeTransformMutationUpdatesRenderedPixelsAndPointerHitTesting()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="120" Height="80">
+                <Grid>
+                    <Button Width="20" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Background="#FFFF0000" />
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var nativeButton = Assert.Single(presenter.Children);
+            var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+            var clicks = 0;
+            nativeButton.AddHandler(Button.ClickEvent, (_, _) => clicks++);
+
+            runtimeButton.RenderTransform = new Wcl.Runtime.WclTranslateTransform(30, 10);
+            Dispatcher.UIThread.RunJobs();
+
+            var firstTransform = Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeButton.RenderTransform);
+            Assert.Equal(30, firstTransform.X);
+            Assert.Equal(10, firstTransform.Y);
+            using (var firstFrame = Render(presenter, 120, 80))
+            {
+                Assert.True(IsRed(firstFrame.GetPixel(35, 15)),
+                    $"First transform was not rendered at (35,15): {DescribeColorBounds(firstFrame, IsRed)}.");
+                AssertNotRed(firstFrame, 5, 5, "the old layout position should be empty after the first mutation");
+            }
+            Click(window, new Point(35, 15));
+            Assert.Equal(1, clicks);
+
+            runtimeButton.RenderTransform = new Wcl.Runtime.WclTranslateTransform(60, 30);
+            Dispatcher.UIThread.RunJobs();
+
+            var secondTransform = Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeButton.RenderTransform);
+            Assert.Equal(60, secondTransform.X);
+            Assert.Equal(30, secondTransform.Y);
+            using (var secondFrame = Render(presenter, 120, 80))
+            {
+                Assert.True(IsRed(secondFrame.GetPixel(65, 35)),
+                    $"Second transform was not rendered at (65,35): {DescribeColorBounds(secondFrame, IsRed)}.");
+                AssertNotRed(secondFrame, 35, 15, "the previous transformed position should be empty");
+            }
+            Click(window, new Point(35, 15));
+            Assert.Equal(1, clicks);
+            Click(window, new Point(65, 35));
+            Assert.Equal(2, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
     public void TransformGroupAndOriginAffectRenderedGeometry()
     {
         const string xaml = """
