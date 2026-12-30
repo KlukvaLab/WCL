@@ -110,6 +110,80 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void RepeatedDataContextReplacementKeepsOnlyCurrentSourceSubscribed()
+    {
+        var first = new ObservableValue("first");
+        var target = new WclTextBlock { DataContext = first };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty);
+
+        var current = first;
+        for (var index = 0; index < 20; index++)
+        {
+            var replacement = new ObservableValue($"value-{index}");
+            target.DataContext = replacement;
+            Assert.Equal(0, current.ActiveSubscriptions);
+            Assert.Equal(1, replacement.ActiveSubscriptions);
+            current.Value = "stale";
+            Assert.Equal($"value-{index}", target.Text);
+            current = replacement;
+        }
+
+        Assert.Equal(1, current.ActiveSubscriptions);
+    }
+
+    [Fact]
+    public void RepeatedElementNameReplacementDetachesOldElementDataContext()
+    {
+        var scope = new WclNameScope();
+        var first = new WclTextBlock { DataContext = new ObservableValue("first") };
+        scope.Register("Source", first);
+        var target = new WclTextBlock();
+        using var binding = WclBindingExpression.BindElementName(target, scope, "Source", "DataContext.Value",
+            value => target.Text = value?.ToString() ?? string.Empty);
+
+        var current = first;
+        for (var index = 0; index < 20; index++)
+        {
+            var replacement = new WclTextBlock { DataContext = new ObservableValue($"value-{index}") };
+            Assert.True(scope.Unregister("Source", current));
+            scope.Register("Source", replacement);
+            current.DataContext = new ObservableValue("stale");
+            Assert.Equal($"value-{index}", target.Text);
+            current = replacement;
+        }
+
+        ((ObservableValue)current.DataContext!).Value = "latest";
+        Assert.Equal("latest", target.Text);
+    }
+
+    [Fact]
+    public void RepeatedRelativeSourceReparentingTracksOnlyCurrentAncestor()
+    {
+        var target = new WclTextBlock();
+        var subtree = new TestPanel();
+        subtree.AddChild(target);
+        var current = new WclGrid { Opacity = 0.1 };
+        current.AddChild(subtree);
+        using var binding = WclBindingExpression.BindRelativeSource(target, "Grid", 1, "Opacity",
+            value => target.Text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+
+        for (var index = 2; index <= 20; index++)
+        {
+            var previous = current;
+            var replacement = new WclGrid { Opacity = index / 100.0 };
+            previous.RemoveChild(subtree);
+            replacement.AddChild(subtree);
+            previous.Opacity = 0.99;
+            Assert.Equal(index / 100.0, double.Parse(target.Text, System.Globalization.CultureInfo.InvariantCulture));
+            current = replacement;
+        }
+
+        current.Opacity = 0.42;
+        Assert.Equal("0.42", target.Text);
+    }
+
+    [Fact]
     public void FailedDispatcherPostCanBeRetriedByLaterSourceNotification()
     {
         var dispatcher = new ThrowOnceBindingDispatcher();
