@@ -1320,19 +1320,19 @@ public sealed class WclAvaloniaBuilder
             {
                 _ = WclBindingExpression.BindElementName(runtimeElement, nameScope!, name, binding.Path, apply,
                     binding.FallbackValue, binding.HasFallbackValue, binding.TargetNullValue, binding.HasTargetNullValue,
-                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy);
+                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher);
             }
             else if (binding.AncestorType is { } ancestorType)
             {
                 _ = WclBindingExpression.BindRelativeSource(runtimeElement, ancestorType, binding.AncestorLevel, binding.Path, apply,
                     binding.FallbackValue, binding.HasFallbackValue, binding.TargetNullValue, binding.HasTargetNullValue,
-                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy);
+                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher);
             }
             else
             {
                 _ = WclBindingExpression.Bind(runtimeElement, binding.Path, apply,
                     binding.FallbackValue, binding.HasFallbackValue, binding.TargetNullValue, binding.HasTargetNullValue,
-                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy);
+                    twoWay, oneTime, twoWay ? property.Name : null, propertyAccessPolicy, runtimeDispatcher);
             }
         }
 
@@ -2784,30 +2784,30 @@ public sealed class WclAvaloniaBuilder
                     var parsed = ParseBrush(brush.Color, property.Source);
                     if (isBackground) SetBackground(native, parsed, property.Source);
                     else SetForeground(native, parsed, property.Source);
-                }));
+                }, runtimeDispatcher));
                 return true;
             }
             case "Padding":
                 if (runtimeElement is Wcl.Runtime.WclButton button)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => button.Padding = value));
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => button.Padding = value, runtimeDispatcher));
                 else if (runtimeElement is Wcl.Runtime.WclTextBox textBox)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => textBox.Padding = value));
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => textBox.Padding = value, runtimeDispatcher));
                 else if (runtimeElement is WclAvaloniaBorderProxy border)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => border.Padding = value));
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => border.Padding = value, runtimeDispatcher));
                 else
                     throw new WclException($"DynamicResource is not supported for Padding on '{runtimeElement.GetType().Name}'.", property.Source);
                 return true;
             case "Margin":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value, runtimeDispatcher));
                 return true;
             case "Width":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Width = value));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Width = value, runtimeDispatcher));
                 return true;
             case "Height":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Height = value));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Height = value, runtimeDispatcher));
                 return true;
             case "Opacity":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Opacity = value));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Opacity = value, runtimeDispatcher));
                 return true;
             default:
                 throw new WclException(

@@ -13,6 +13,7 @@ public sealed class WclBindingExpression : IDisposable
     private const int MaximumPathLength = 2_048;
     private const int MaximumPathSegments = 32;
     private readonly FrameworkElement _target;
+    private readonly IWclDispatcher _dispatcher;
     private readonly string[] _segments;
     private readonly Action<object?> _apply;
     private readonly Func<object?> _sourceResolver;
@@ -31,9 +32,10 @@ public sealed class WclBindingExpression : IDisposable
 
     private WclBindingExpression(FrameworkElement target, string path, Action<object?> apply,
         Func<object?> sourceResolver, WclNameScope? nameScope = null, bool trackVisualTree = false,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
     {
         _target = target;
+        _dispatcher = dispatcher ?? WclInlineDispatcher.Instance;
         Path = path;
         _segments = path.Split('.');
         _apply = apply;
@@ -86,10 +88,10 @@ public sealed class WclBindingExpression : IDisposable
 
     /// <summary>Creates a binding to the target's effective DataContext.</summary>
     public static WclBindingExpression Bind(FrameworkElement target, string path, Action<object?> apply,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
     {
         ValidateArguments(target, path, apply);
-        var expression = new WclBindingExpression(target, path, apply, () => target.DataContext, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy);
+        var expression = new WclBindingExpression(target, path, apply, () => target.DataContext, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher);
         target.RegisterBinding(expression);
         return expression;
     }
@@ -97,12 +99,12 @@ public sealed class WclBindingExpression : IDisposable
     /// <summary>Creates a binding to an element resolved in the supplied namescope.</summary>
     public static WclBindingExpression BindElementName(FrameworkElement target, WclNameScope scope,
         string elementName, string path, Action<object?> apply,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
     {
         ValidateArguments(target, path, apply);
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentException.ThrowIfNullOrWhiteSpace(elementName);
-        var expression = new WclBindingExpression(target, path, apply, () => scope.FindName(elementName), scope, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy);
+        var expression = new WclBindingExpression(target, path, apply, () => scope.FindName(elementName), scope, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher);
         target.RegisterBinding(expression);
         return expression;
     }
@@ -110,13 +112,13 @@ public sealed class WclBindingExpression : IDisposable
     /// <summary>Creates a binding to the requested ancestor in the visual tree.</summary>
     public static WclBindingExpression BindRelativeSource(FrameworkElement target, string ancestorType,
         int ancestorLevel, string path, Action<object?> apply,
-        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null)
+        object? fallbackValue = null, bool hasFallbackValue = false, object? targetNullValue = null, bool hasTargetNullValue = false, bool twoWay = false, bool oneTime = false, string? twoWayTargetPropertyName = null, Func<PropertyInfo, bool>? propertyAccessPolicy = null, IWclDispatcher? dispatcher = null)
     {
         ValidateArguments(target, path, apply);
         ArgumentException.ThrowIfNullOrWhiteSpace(ancestorType);
         if (ancestorLevel < 1) throw new ArgumentOutOfRangeException(nameof(ancestorLevel));
         var expression = new WclBindingExpression(target, path, apply,
-            () => FindAncestor(target, ancestorType, ancestorLevel), trackVisualTree: true, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy);
+            () => FindAncestor(target, ancestorType, ancestorLevel), trackVisualTree: true, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher);
         target.RegisterBinding(expression);
         return expression;
     }
@@ -287,7 +289,19 @@ public sealed class WclBindingExpression : IDisposable
         if (_disposed) return;
         if (!string.IsNullOrEmpty(args.PropertyName) &&
             !string.Equals(args.PropertyName, _segments[index], StringComparison.Ordinal)) return;
-        RefreshPath(index);
+        if (_dispatcher.CheckAccess())
+        {
+            RefreshPath(index);
+            return;
+        }
+
+        // PropertyChanged may be raised by an arbitrary model thread. Only schedule
+        // the binding refresh here; path subscriptions and target application belong
+        // to the runtime owner's thread.
+        _dispatcher.Post(() =>
+        {
+            if (!_disposed) RefreshPath(index);
+        });
     }
 
     private void RefreshPath(int changedSegment = 0)

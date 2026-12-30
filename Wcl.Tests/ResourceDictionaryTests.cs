@@ -169,6 +169,27 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceNotificationsAreDispatchedBeforeApplyingToRuntimeTarget()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "before");
+        var dispatcher = new QueuedResourceDispatcher();
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add, dispatcher);
+
+        var worker = new Thread(() => root.Resources.Set("Accent", "after"));
+        worker.Start();
+        worker.Join();
+
+        Assert.Equal(new[] { "before" }, observed);
+        Assert.Equal(1, dispatcher.PendingCount);
+
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "before", "after" }, observed);
+    }
+
+    [Fact]
     public void DynamicResourceRebindsWhenElementIsReparented()
     {
         var firstRoot = new WclStackPanel(); var secondRoot = new WclStackPanel(); var child = new WclTextBlock();
@@ -235,6 +256,26 @@ public sealed class ThemeResourceTests
         Assert.Equal(new[] { "initial", "next" }, observed);
     }
 
+    private sealed class QueuedResourceDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        public int PendingCount => _pending.Count;
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending)
+            {
+                actions = _pending.ToArray();
+                _pending.Clear();
+            }
+            foreach (var action in actions) action();
+        }
+    }
 }
 
 public sealed class ThemeLookupRegressionTests

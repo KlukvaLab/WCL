@@ -38,6 +38,29 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void SourcePropertyNotificationsAreDispatchedToTheRuntimeOwnerThread()
+    {
+        var dispatcher = new QueuedBindingDispatcher();
+        var source = new ObservableValue("before");
+        var target = new WclTextBlock { DataContext = source };
+        var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            dispatcher: dispatcher);
+
+        var worker = new Thread(() => source.Value = "after");
+        worker.Start();
+        worker.Join();
+
+        Assert.Equal("before", target.Text);
+        Assert.Equal(1, dispatcher.PendingCount);
+
+        dispatcher.Drain();
+
+        Assert.Equal("after", target.Text);
+        binding.Dispose();
+    }
+
+    [Fact]
     public void ThrowingSubscriptionRemovalDoesNotPreventLaterPathCleanup()
     {
         var nested = new ObservableValue("value");
@@ -516,6 +539,27 @@ public sealed class WclBindingLifecycleTests
 
         target.Text = "attempted";
         Assert.Equal("unchanged", source.Secret);
+    }
+
+    private sealed class QueuedBindingDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        public int PendingCount => _pending.Count;
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending)
+            {
+                actions = _pending.ToArray();
+                _pending.Clear();
+            }
+            foreach (var action in actions) action();
+        }
     }
 
     private sealed class RestrictedBindingModel : System.ComponentModel.INotifyPropertyChanged

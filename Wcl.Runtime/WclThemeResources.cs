@@ -6,11 +6,11 @@ public partial class FrameworkElement
     private readonly List<IDynamicResourceExpression> _dynamicResourceExpressions = new();
 
     /// <summary>Creates a disposable expression that reapplies a resource when its value or scope changes.</summary>
-    public IDisposable BindDynamicResource<T>(string key, Action<T> apply)
+    public IDisposable BindDynamicResource<T>(string key, Action<T> apply, IWclDispatcher? dispatcher = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(apply);
-        var expression = new WclDynamicResourceExpression<T>(this, key, apply);
+        var expression = new WclDynamicResourceExpression<T>(this, key, apply, dispatcher ?? WclInlineDispatcher.Instance);
         _dynamicResourceExpressions.Add(expression);
         RegisterBinding(expression);
         try
@@ -53,16 +53,18 @@ public partial class FrameworkElement
         private readonly FrameworkElement _owner;
         private readonly string _key;
         private readonly Action<T> _apply;
+        private readonly IWclDispatcher _dispatcher;
         private readonly List<WclResourceDictionary> _observed = new();
         private bool _hasValue;
         private T? _lastValue;
         private bool _disposed;
 
-        public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply)
+        public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply, IWclDispatcher dispatcher)
         {
             _owner = owner;
             _key = key;
             _apply = apply;
+            _dispatcher = dispatcher;
             _owner.ActualThemeChanged += OnThemeChanged;
         }
 
@@ -99,8 +101,23 @@ public partial class FrameworkElement
             _hasValue = true;
         }
 
-        private void OnThemeChanged(object? sender, WclThemeChangedEventArgs args) => Refresh(false);
-        private void OnDictionaryChanged(object? sender, EventArgs args) => Refresh(false);
+        private void OnThemeChanged(object? sender, WclThemeChangedEventArgs args) => ScheduleRefresh();
+        private void OnDictionaryChanged(object? sender, EventArgs args) => ScheduleRefresh();
+
+        private void ScheduleRefresh()
+        {
+            if (_disposed) return;
+            if (_dispatcher.CheckAccess())
+            {
+                Refresh(false);
+                return;
+            }
+
+            _dispatcher.Post(() =>
+            {
+                if (!_disposed) Refresh(false);
+            });
+        }
 
         public void Dispose()
         {

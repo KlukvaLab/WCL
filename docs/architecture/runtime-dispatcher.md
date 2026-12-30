@@ -2,7 +2,7 @@
 
 ## Status
 
-Runtime dispatcher contract implemented for ItemsSource notifications. This is not a general Runtime thread-safety guarantee.
+Runtime dispatcher contract is used by ItemsSource snapshots, live bindings, and dynamic-resource refreshes. This is not a general Runtime thread-safety guarantee.
 
 ## Problem
 
@@ -20,7 +20,7 @@ The backend-neutral dispatcher abstraction in `Wcl.Runtime` is `IWclDispatcher`:
 - The default dispatcher for controls created without a host remains an inline/thread-affine implementation. It does not silently create a thread or claim thread safety.
 - The dispatcher is injected into the Runtime control / `WclItemsSourceView` at construction by the host builder, rather than stored in a global static or inferred from ambient `SynchronizationContext`.
 
-`WclItemsSourceView` routes collection and item notifications through this dispatcher before mutating its snapshots, subscriptions, or raising `Changed` when a thread hop is required. A single pending-refresh flag coalesces bursts; the callback reads the latest source state, not captured stale event args. Source replacement and disposal invalidate queued callbacks through a generation counter.
+`WclItemsSourceView` routes collection and item notifications through this dispatcher before mutating its snapshots, subscriptions, or raising `Changed` when a thread hop is required. `WclBindingExpression` similarly dispatches external `INotifyPropertyChanged` callbacks before rebuilding path subscriptions or applying a value to the target. Dynamic-resource expressions dispatch resource-dictionary and theme notifications before resolving and applying the new resource. `WclItemsSourceView` coalesces queued refreshes and invalidates stale callbacks on source replacement or disposal; binding and dynamic-resource callbacks currently post independently and check disposal before applying.
 
 ## Important limit: source collection synchronization
 
@@ -31,7 +31,8 @@ The first implementation must therefore state a precise source contract:
 1. Runtime view state and all `Changed` callbacks are owned by the injected dispatcher.
 2. The source collection itself must not be concurrently mutated while WCL snapshots it. Callers must serialize source writes with snapshot reads, or use a future explicit collection-synchronization contract.
 3. WCL does not promise that merely raising `CollectionChanged` from a worker thread makes concurrent collection mutation safe.
-4. Item property getters used by `DisplayMemberPath` must be safe to read on the dispatcher thread.
+4. Item property getters used by `DisplayMemberPath` and binding source getters must be safe to read on the dispatcher thread.
+5. Resource-dictionary mutations must be serialized with resource lookups. Dispatching `Changed` prevents a worker callback from applying a resource directly to the UI, but it does not make the dictionary storage itself safe for concurrent reads and writes.
 
 If stronger support is needed later, add an explicit synchronization callback / lock contract similar in purpose to collection synchronization APIs, or accept immutable change records that can be applied without enumerating the source. Do not silently assume either policy.
 
@@ -51,10 +52,12 @@ If stronger support is needed later, add an explicit synchronization callback / 
 3. [x] Move collection/item notification refresh scheduling into `WclItemsSourceView`; add generation-based stale callback suppression and coalescing.
 4. [x] Add deterministic tests for worker notifications, replacement-before-drain, disposal-before-drain, item notifications, and multiple queued notifications.
 5. [x] Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
+6. [x] Route live binding source notifications through the Runtime dispatcher; add a worker-thread regression test.
+7. [x] Route dynamic-resource dictionary/theme notifications through the Runtime dispatcher; add a worker-thread regression test.
 
 ## Non-goals
 
 - Making all of `Wcl.Runtime` thread-safe.
-- Allowing dependency-property, visual-tree, routed-event, or binding lifecycle mutation from arbitrary threads.
+- Allowing dependency-property, visual-tree, routed-event, binding lifecycle, or resource-dictionary mutation to become generally thread-safe.
 - Adding locks around every Runtime collection.
 - Changing the ABI or exposing Avalonia types from `Wcl.Runtime`.
