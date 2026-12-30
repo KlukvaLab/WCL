@@ -573,6 +573,64 @@ public sealed class RenderTransformSkiaTests
     }
 
     [Fact]
+    public void PointerMovedReportsLocalCoordinatesUnderRotationAndNonUniformScale()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="120" Height="100">
+                <Grid>
+                    <Button Width="30" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Background="#FFFF0000" RenderTransformOrigin="0,0">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform ScaleX="1.5" ScaleY="0.75" />
+                                <RotateTransform Angle="30" />
+                                <TranslateTransform X="30" Y="20" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            Point? buttonPosition = null;
+            Point? presenterPosition = null;
+            button.PointerMoved += (_, args) =>
+            {
+                buttonPosition = args.GetPosition(button);
+                presenterPosition = args.GetPosition(presenter);
+            };
+
+            var expectedLocalPoint = new Point(10, 10);
+            var transformedPoint = button.TranslatePoint(expectedLocalPoint, window);
+            Assert.NotNull(transformedPoint);
+            window.MouseMove(transformedPoint!.Value);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.NotNull(buttonPosition);
+            Assert.InRange(Math.Abs(buttonPosition!.Value.X - expectedLocalPoint.X), 0, 0.01);
+            Assert.InRange(Math.Abs(buttonPosition.Value.Y - expectedLocalPoint.Y), 0, 0.01);
+            Assert.Equal(transformedPoint.Value, presenterPosition);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
     public void NearSingularScaleProducesFiniteTransformedCoordinates()
     {
         const string xaml = """
