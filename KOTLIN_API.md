@@ -44,7 +44,3 @@ handoff need a separate platform-host contract.
 
 The exact transport and whether Kotlin needs an embedded native surface or only
 document/preview services must be decided before promising an in-process ABI.
-
-# Remove accidental leading plus signs from heredoc patch-style lines
-sed -i 's/^+//' KOTLIN_API.md
-git add .github/workflows/ci.yml KOTLIN_API.md && git commit -m "docs: define Kotlin integration API boundary" && git push origin main

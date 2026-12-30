@@ -249,3 +249,8 @@ Before either Avalonia builder starts recursive control creation, it iteratively
 
 
 `WclXamlParser.ParseFile` checks the opened file length and also enforces byte and decoded-character limits while reading. The bounded read prevents a file that grows or is replaced after an initial metadata check from bypassing the 64 MiB byte cap; BOM-based UTF encodings remain supported.
+
+
+## Kotlin integration
+
+The language-neutral Kotlin-facing API boundary and initial protocol proposal are documented in [KOTLIN_API.md](KOTLIN_API.md). The bridge is not implemented yet.
