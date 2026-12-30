@@ -339,6 +339,43 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceCoalescesReentrantChangesAndAppliesLatestValue()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "initial");
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", value =>
+        {
+            observed.Add(value);
+            if (value == "trigger")
+                root.Resources.Set("Accent", "updated");
+        });
+
+        root.Resources.Set("Accent", "trigger");
+
+        Assert.Equal(new[] { "initial", "trigger", "updated" }, observed);
+    }
+
+    [Fact]
+    public void DynamicResourceStopsNonStabilizingReentrantRefreshCycle()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "initial");
+        var applications = 0;
+        using var binding = root.BindDynamicResource<string>("Accent", value =>
+        {
+            applications++;
+            if (value is "left" or "right")
+                root.Resources.Set("Accent", value == "left" ? "right" : "left");
+        });
+
+        var exception = Assert.Throws<InvalidOperationException>(() => root.Resources.Set("Accent", "left"));
+
+        Assert.Contains("did not stabilize", exception.Message);
+        Assert.Equal(33, applications);
+    }
+
+    [Fact]
     public void FailedDynamicResourceDispatcherPostCanBeRetried()
     {
         var root = new WclStackPanel();

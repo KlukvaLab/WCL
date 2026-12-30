@@ -60,7 +60,10 @@ public partial class FrameworkElement
         private T? _lastValue;
         private volatile bool _disposed;
         private bool _refreshPending;
+        private bool _refreshing;
+        private bool _refreshRequested;
         private int _dispatchGeneration;
+        private const int MaxReentrantRefreshPasses = 32;
 
         public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply, IWclDispatcher dispatcher)
         {
@@ -97,21 +100,53 @@ public partial class FrameworkElement
         public void Refresh(bool requireValue)
         {
             if (_disposed) return;
-            if (!_owner.TryFindResource(_key, out var raw))
+            if (_refreshing)
             {
-                if (requireValue || !_hasValue)
-                    throw new KeyNotFoundException($"Dynamic resource '{_key}' was not found.");
+                // Resource changes raised by application code during _apply are
+                // coalesced and handled after the current callback returns.
+                _refreshRequested = true;
                 return;
             }
-            if (raw is not T typed)
-                throw new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
-            if (_hasValue && EqualityComparer<T>.Default.Equals(_lastValue!, typed)) return;
-            _apply(typed);
-            // Application code may dispose this expression reentrantly. Do not
-            // mutate its cached state after its lifetime has ended.
-            if (_disposed) return;
-            _lastValue = typed;
-            _hasValue = true;
+
+            _refreshing = true;
+            try
+            {
+                var passes = 0;
+                var requireValueThisPass = requireValue;
+                do
+                {
+                    _refreshRequested = false;
+                    if (_disposed) return;
+                    if (!_owner.TryFindResource(_key, out var raw))
+                    {
+                        if (requireValueThisPass || !_hasValue)
+                            throw new KeyNotFoundException($"Dynamic resource '{_key}' was not found.");
+                    }
+                    else
+                    {
+                        if (raw is not T typed)
+                            throw new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
+                        if (!_hasValue || !EqualityComparer<T>.Default.Equals(_lastValue!, typed))
+                        {
+                            _apply(typed);
+                            // Application code may dispose this expression reentrantly.
+                            if (_disposed) return;
+                            _lastValue = typed;
+                            _hasValue = true;
+                        }
+                    }
+
+                    requireValueThisPass = false;
+                    if (_refreshRequested && ++passes >= MaxReentrantRefreshPasses)
+                        throw new InvalidOperationException($"Dynamic resource '{_key}' did not stabilize after {MaxReentrantRefreshPasses} reentrant refreshes.");
+                }
+                while (_refreshRequested && !_disposed);
+            }
+            finally
+            {
+                _refreshRequested = false;
+                _refreshing = false;
+            }
         }
 
         private void OnThemeChanged(object? sender, WclThemeChangedEventArgs args) => ScheduleRefresh();
