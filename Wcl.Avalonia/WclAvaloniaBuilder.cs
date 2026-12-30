@@ -1249,8 +1249,8 @@ public sealed class WclAvaloniaBuilder
     private static WclVisualStateSetter CreatePaddingSetter(string targetName, WclVisualStateSetterDefinition definition)
     {
         var value = ParseSetterThickness(definition);
-        return WclVisualStateManager.Setter<WclContentControl, WclThickness>(
-            targetName, WclContentControl.PaddingProperty, value);
+        return WclVisualStateManager.Setter<FrameworkElement, WclThickness>(
+            targetName, FrameworkElement.PaddingProperty, value);
     }
 
     private static double ParseSetterDouble(WclVisualStateSetterDefinition definition)
@@ -1347,9 +1347,9 @@ public sealed class WclAvaloniaBuilder
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
                     value => contentPresenter.Content = value);
                 return true;
-            case "Padding" when runtimeElement is WclContentControl contentControl:
+            case "Padding":
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
-                    value => contentControl.Padding = (WclThickness)value!);
+                    value => runtimeElement.Padding = (WclThickness)value!);
                 return true;
             case "Width":
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
@@ -1478,6 +1478,7 @@ public sealed class WclAvaloniaBuilder
             "Width" => x => runtimeElement.Width = BindingSize(x, property),
             "Height" => x => runtimeElement.Height = BindingSize(x, property),
             "Margin" => x => runtimeElement.Margin = BindingThickness(x, property),
+            "Padding" => x => runtimeElement.Padding = BindingThickness(x, property),
             "HorizontalAlignment" => x => runtimeElement.HorizontalAlignment = BindingEnum<WclHorizontalAlignment>(x, property),
             "VerticalAlignment" => x => runtimeElement.VerticalAlignment = BindingEnum<WclVerticalAlignment>(x, property),
             "IsEnabled" => x => runtimeElement.IsEnabled = BindingBoolean(x, property),
@@ -1700,8 +1701,6 @@ public sealed class WclAvaloniaBuilder
                     "TextWrapping" when runtimeElement is WclTextBlock textBlock => x => textBlock.TextWrapping = BindingEnum<WclTextWrapping>(x, property),
                     "TextWrapping" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.TextWrapping = BindingEnum<WclTextWrapping>(x, property),
                     "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.AcceptsReturn = BindingBoolean(x, property),
-                    "Padding" when runtimeElement is Wcl.Runtime.WclButton button => x => button.Padding = BindingThickness(x, property),
-                    "Padding" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.Padding = BindingThickness(x, property),
                     "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.HorizontalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "VerticalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.VerticalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "BringIntoViewOnFocusChange" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.BringIntoViewOnFocusChange = BindingBoolean(x, property),
@@ -1724,6 +1723,7 @@ public sealed class WclAvaloniaBuilder
                     "Width" => x => runtimeElement.Width = BindingSize(x, property),
                     "Height" => x => runtimeElement.Height = BindingSize(x, property),
                     "Margin" => x => runtimeElement.Margin = BindingThickness(x, property),
+                    "Padding" => x => runtimeElement.Padding = BindingThickness(x, property),
                     "HorizontalAlignment" => x => runtimeElement.HorizontalAlignment = BindingEnum<WclHorizontalAlignment>(x, property),
                     "VerticalAlignment" => x => runtimeElement.VerticalAlignment = BindingEnum<WclVerticalAlignment>(x, property),
                     "IsEnabled" => x => runtimeElement.IsEnabled = BindingBoolean(x, property),
@@ -1803,12 +1803,7 @@ public sealed class WclAvaloniaBuilder
                     case "Foreground":
                         SetForeground(GetNativeControl(runtimeElement), ParseBrushProperty(property), property.Source);
                         break;
-                    case "Padding" when runtimeElement is Wcl.Runtime.WclButton button:
-                        button.Padding = ParseRuntimeThicknessProperty(property);
-                        break;
-                    case "Padding" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
-                        textBox.Padding = ParseRuntimeThicknessProperty(property);
-                        break;
+                    case "Padding": runtimeElement.Padding = ParseRuntimeThicknessProperty(property); break;
                     case "Width": runtimeElement.Width = ParseSizeProperty(property); break;
                     case "Height": runtimeElement.Height = ParseSizeProperty(property); break;
                     case "Margin": runtimeElement.Margin = ParseRuntimeThicknessProperty(property); break;
@@ -2714,16 +2709,16 @@ public sealed class WclAvaloniaBuilder
     {
         var allowed = definition.TargetType switch
         {
-            "FrameworkElement" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "Button" or "Border" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Padding", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBox" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Padding", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "CheckBox" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ComboBox" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ItemsControl" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ListView" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ScrollViewer" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBlock" => new[] { "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ListView" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             _ => throw new WclException($"Style TargetType '{definition.TargetType}' is not supported.", definition.Source)
         };
         foreach (var setter in definition.Setters)
@@ -2858,6 +2853,8 @@ public sealed class WclAvaloniaBuilder
                     target.SetValueFromStyle(FrameworkElement.HeightProperty, setter, height); break;
                 case "Margin" when setter.Value is WclThickness margin:
                     target.SetValueFromStyle(FrameworkElement.MarginProperty, setter, margin); break;
+                case "Padding" when setter.Value is WclThickness padding:
+                    target.SetValueFromStyle(FrameworkElement.PaddingProperty, setter, padding); break;
                 case "HorizontalAlignment" when setter.Value is WclHorizontalAlignment horizontal:
                     target.SetValueFromStyle(FrameworkElement.HorizontalAlignmentProperty, setter, horizontal); break;
                 case "VerticalAlignment" when setter.Value is WclVerticalAlignment vertical:
@@ -2894,14 +2891,8 @@ public sealed class WclAvaloniaBuilder
                     verticalViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.VerticalScrollBarVisibilityProperty, setter, verticalVisibility); break;
                 case "BringIntoViewOnFocusChange" when setter.Value is bool bringIntoView && target is Wcl.Runtime.WclScrollViewer scrollViewer:
                     scrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.BringIntoViewOnFocusChangeProperty, setter, bringIntoView); break;
-                case "Padding" when setter.Value is WclThickness padding && target is Wcl.Runtime.WclButton button:
-                    button.SetValueFromStyle(WclContentControl.PaddingProperty, setter, padding); break;
-                case "Padding" when setter.Value is WclThickness padding && target is Wcl.Runtime.WclTextBox textBox:
-                    textBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.PaddingProperty, setter, padding); break;
                 case "TextWrapping" when setter.Value is WclTextWrapping wrapping && target is Wcl.Runtime.WclTextBox textBox:
                     textBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.TextWrappingProperty, setter, wrapping); break;
-                case "Padding" when setter.Value is WclThickness padding && target is Wcl.Runtime.WclBorder border:
-                    border.SetValueFromStyle(WclContentControl.PaddingProperty, setter, padding); break;
                 case "Text" when setter.Value is string text && target is WclTextBlock textBlock:
                     textBlock.SetValueFromStyle(WclTextBlock.TextProperty, setter, text); break;
                 case "TextWrapping" when setter.Value is WclTextWrapping wrapping && target is WclTextBlock textBlock:
@@ -3087,14 +3078,8 @@ public sealed class WclAvaloniaBuilder
                 return true;
             }
             case "Padding":
-                if (runtimeElement is Wcl.Runtime.WclButton button)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => button.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
-                else if (runtimeElement is Wcl.Runtime.WclTextBox textBox)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => textBox.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
-                else if (runtimeElement is WclAvaloniaBorderProxy border)
-                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => border.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
-                else
-                    throw new WclException($"DynamicResource is not supported for Padding on '{runtimeElement.GetType().Name}'.", property.Source);
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(
+                    key, value => runtimeElement.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Margin":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));

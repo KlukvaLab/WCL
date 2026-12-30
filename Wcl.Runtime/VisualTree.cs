@@ -484,6 +484,11 @@ public partial class FrameworkElement : UIElement
         DependencyProperty<WclThickness>.Register<FrameworkElement>(
             "Margin", new PropertyMetadata<WclThickness>(default, IsValidThickness, OnMeasurePropertyChanged));
 
+    /// <summary>Identifies the inner padding dependency property shared by all framework elements.</summary>
+    public static readonly DependencyProperty<WclThickness> PaddingProperty =
+        DependencyProperty<WclThickness>.Register<FrameworkElement>(
+            nameof(Padding), new PropertyMetadata<WclThickness>(default, IsValidThickness, OnMeasurePropertyChanged));
+
     /// <summary>Identifies the horizontal alignment dependency property.</summary>
     public static readonly DependencyProperty<WclHorizontalAlignment> HorizontalAlignmentProperty =
         DependencyProperty<WclHorizontalAlignment>.Register<FrameworkElement>(
@@ -555,6 +560,8 @@ public partial class FrameworkElement : UIElement
     public double Height { get => GetValue(HeightProperty); set => SetValue(HeightProperty, value); }
     /// <summary>Gets or sets the outer margin.</summary>
     public WclThickness Margin { get => GetValue(MarginProperty); set => SetValue(MarginProperty, value); }
+    /// <summary>Gets or sets the inner space between this element's bounds and its layout content.</summary>
+    public WclThickness Padding { get => GetValue(PaddingProperty); set => SetValue(PaddingProperty, value); }
     /// <summary>Gets or sets horizontal alignment.</summary>
     public WclHorizontalAlignment HorizontalAlignment { get => GetValue(HorizontalAlignmentProperty); set => SetValue(HorizontalAlignmentProperty, value); }
     /// <summary>Gets or sets vertical alignment.</summary>
@@ -665,54 +672,15 @@ public abstract class WclPanel : FrameworkElement
 /// <summary>Base for elements that own at most one visual content element.</summary>
 public class WclContentControl : WclContentPresenter
 {
-    /// <summary>Identifies the inner padding dependency property.</summary>
-    public static readonly DependencyProperty<WclThickness> PaddingProperty =
-        DependencyProperty<WclThickness>.Register<WclContentControl>(
-            nameof(Padding), new PropertyMetadata<WclThickness>(default, value => value.IsValid, OnPaddingChanged));
-
-    /// <summary>Gets or sets the space between the control boundary and its content.</summary>
-    public WclThickness Padding { get => GetValue(PaddingProperty); set => SetValue(PaddingProperty, value); }
-
     /// <inheritdoc />
     protected override WclSize MeasureOverride(WclSize availableSize)
     {
         if (PresentedContent is not FrameworkElement child || child.Visibility == WclVisibility.Collapsed)
-            return new WclSize(Padding.Left + Padding.Right, Padding.Top + Padding.Bottom);
+            return WclSize.Zero;
 
-        var childWidth = Subtract(availableSize.Width, Padding.Left + Padding.Right);
-        var childHeight = Subtract(availableSize.Height, Padding.Top + Padding.Bottom);
-        child.Measure(new WclSize(childWidth, childHeight));
-        return new WclSize(
-            child.DesiredSize.Width + Padding.Left + Padding.Right,
-            child.DesiredSize.Height + Padding.Top + Padding.Bottom);
+        child.Measure(availableSize);
+        return child.DesiredSize;
     }
-
-    /// <inheritdoc />
-    protected override void ArrangeOverride(WclSize finalSize)
-    {
-        if (PresentedContent is not FrameworkElement child)
-            return;
-
-        var width = Math.Max(0, finalSize.Width - Padding.Left - Padding.Right);
-        var height = Math.Max(0, finalSize.Height - Padding.Top - Padding.Bottom);
-        child.Arrange(new WclRect(
-            ArrangedRect.X + Padding.Left,
-            ArrangedRect.Y + Padding.Top,
-            width,
-            height));
-    }
-
-    private static double Subtract(double value, double amount) =>
-        double.IsPositiveInfinity(value) ? value : Math.Max(0, value - amount);
-
-    private static void OnPaddingChanged(DependencyObject target, WclThickness oldValue, WclThickness newValue)
-    {
-        var control = (WclContentControl)target;
-        control.InvalidateMeasure();
-        control.NotifyContentStateChanged();
-    }
-
-    private void NotifyContentStateChanged() => NotifyStateChanged();
 }
 
 /// <summary>A single-child container with backend-neutral content ownership and layout.</summary>
@@ -813,10 +781,11 @@ public readonly record struct WclThickness(double Left, double Top, double Right
     /// <summary>Creates a thickness with horizontal and vertical values shared by opposite sides.</summary>
     public WclThickness(double horizontal, double vertical) : this(horizontal, vertical, horizontal, vertical) { }
 
-    /// <summary>Returns true when every side is finite and non-negative.</summary>
+    /// <summary>Returns true when every side and the horizontal/vertical totals are finite and non-negative.</summary>
     public bool IsValid => double.IsFinite(Left) && double.IsFinite(Top) &&
         double.IsFinite(Right) && double.IsFinite(Bottom) &&
-        Left >= 0 && Top >= 0 && Right >= 0 && Bottom >= 0;
+        Left >= 0 && Top >= 0 && Right >= 0 && Bottom >= 0 &&
+        double.IsFinite(Left + Right) && double.IsFinite(Top + Bottom);
 }
 
 /// <summary>Horizontal alignment values used by the WCL framework model.</summary>

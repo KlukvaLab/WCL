@@ -131,7 +131,7 @@ public sealed class WclGrid : WclPanel
         var columns = CreateTracks(ColumnDefinitions.Cast<WclGridDefinition>(), finalSize.Width);
         if (RowDefinitions.Count == 0 && ColumnDefinitions.Count == 0)
         {
-            foreach (var child in Children.OfType<FrameworkElement>()) child.Arrange(ArrangedRect);
+            foreach (var child in Children.OfType<FrameworkElement>()) child.Arrange(ContentRect);
             return;
         }
 
@@ -147,7 +147,7 @@ public sealed class WclGrid : WclPanel
         {
             if (child.Visibility == WclVisibility.Collapsed)
             {
-                child.Arrange(new WclRect(ArrangedRect.X, ArrangedRect.Y, 0, 0));
+                child.Arrange(new WclRect(ContentRect.X, ContentRect.Y, 0, 0));
                 continue;
             }
 
@@ -155,8 +155,8 @@ public sealed class WclGrid : WclPanel
             var width = RangeSize(columns, cell.Column, cell.ColumnSpan) + ColumnSpacing * (cell.ColumnSpan - 1);
             var height = RangeSize(rows, cell.Row, cell.RowSpan) + RowSpacing * (cell.RowSpan - 1);
             child.Arrange(new WclRect(
-                ArrangedRect.X + columnOffsets[cell.Column],
-                ArrangedRect.Y + rowOffsets[cell.Row], width, height));
+                ContentRect.X + columnOffsets[cell.Column],
+                ContentRect.Y + rowOffsets[cell.Row], width, height));
         }
     }
 

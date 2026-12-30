@@ -297,7 +297,7 @@ internal sealed class WclAvaloniaElementProxy : FrameworkElement
 
     protected override void ArrangeOverride(WclSize finalSize)
     {
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 }
 
@@ -332,6 +332,7 @@ public interface IWclAvaloniaRuntimeControl
 
 internal sealed class WclAvaloniaButtonProxy : WclButton, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
     private bool _isPointerOver;
     private bool _isPressed;
 
@@ -397,7 +398,7 @@ internal sealed class WclAvaloniaButtonProxy : WclButton, IWclAvaloniaRuntimeCon
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private void SyncToNative()
@@ -421,6 +422,7 @@ internal sealed class WclAvaloniaButtonProxy : WclButton, IWclAvaloniaRuntimeCon
 
 internal sealed class WclAvaloniaCheckBoxProxy : WclCheckBox, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
     private bool _isPointerOver;
     private bool _isPressed;
 
@@ -494,7 +496,7 @@ internal sealed class WclAvaloniaCheckBoxProxy : WclCheckBox, IWclAvaloniaRuntim
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private void UpdatePlatformVisualStates()
@@ -520,12 +522,15 @@ internal sealed class WclAvaloniaCheckBoxProxy : WclCheckBox, IWclAvaloniaRuntim
         NativeControl.IsThreeState = IsThreeState;
         NativeControl.IsChecked = IsChecked;
         NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
 }
 
 internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
+
     private IReadOnlyList<WclComboBoxItemData>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
@@ -568,12 +573,13 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
         var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
             _nativeDisplayMemberPathSnapshot != DisplayMemberPath;
@@ -619,6 +625,8 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
 
 internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
+
     private IReadOnlyList<WclItemsControlItem>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
@@ -654,12 +662,13 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
         var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
             _nativeDisplayMemberPathSnapshot != DisplayMemberPath;
@@ -703,6 +712,8 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
 
 internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
+
     private IReadOnlyList<WclListViewItemData>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
@@ -747,7 +758,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private static IDataTemplate CreateGridViewItemTemplate(IReadOnlyList<WclListViewColumn> definition) =>
@@ -776,6 +787,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
         var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
             _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
@@ -834,6 +846,8 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
 
 internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
+
     public WclAvaloniaScrollViewerProxy(global::Wcl.Controls.WclScrollViewer nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
@@ -857,7 +871,7 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private static global::Avalonia.Controls.Primitives.ScrollBarVisibility ToAvaloniaVisibility(WclScrollBarVisibility value) => value switch
@@ -872,6 +886,7 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         NativeControl.HorizontalScrollBarVisibility = ToAvaloniaVisibility(HorizontalScrollBarVisibility);
         NativeControl.VerticalScrollBarVisibility = ToAvaloniaVisibility(VerticalScrollBarVisibility);
         NativeControl.BringIntoViewOnFocusChange = BringIntoViewOnFocusChange;
@@ -882,6 +897,7 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
 
 internal sealed class WclAvaloniaTextBoxProxy : WclTextBox, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
     public WclAvaloniaTextBoxProxy(Wcl.Controls.WclTextBox nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
@@ -909,7 +925,7 @@ internal sealed class WclAvaloniaTextBoxProxy : WclTextBox, IWclAvaloniaRuntimeC
     }
 
     protected override void ArrangeOverride(WclSize finalSize) =>
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
 
     private void SyncToNative()
     {
@@ -946,7 +962,7 @@ internal sealed class WclAvaloniaTextBlockProxy : WclTextBlock, IWclAvaloniaRunt
     }
 
     protected override void ArrangeOverride(WclSize finalSize) =>
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
 
     private void SyncToNative()
     {
@@ -961,6 +977,7 @@ internal sealed class WclAvaloniaTextBlockProxy : WclTextBlock, IWclAvaloniaRunt
 
 internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
     public WclAvaloniaBorderProxy(Border nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
@@ -997,7 +1014,7 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private void SyncToNative()
@@ -1011,6 +1028,7 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
 
 internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IWclAvaloniaRuntimeControl
 {
+    protected override bool PaddingHandledByPlatform => true;
     public WclAvaloniaContentPresenterProxy(Border nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
@@ -1047,12 +1065,13 @@ internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IW
     protected override void ArrangeOverride(WclSize finalSize)
     {
         base.ArrangeOverride(finalSize);
-        NativeControl.Arrange(new Rect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         NativeControl.Child = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }

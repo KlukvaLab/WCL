@@ -45,7 +45,7 @@ public sealed class WclTemplateBindingExpression : IDisposable
         Func<object?> read = path switch
         {
             nameof(WclContentPresenter.Content) => () => source.Content,
-            nameof(WclContentControl.Padding) => () => source.Padding,
+            nameof(FrameworkElement.Padding) => () => source.Padding,
             nameof(FrameworkElement.Width) => () => source.Width,
             nameof(FrameworkElement.Height) => () => source.Height,
             nameof(FrameworkElement.Margin) => () => source.Margin,

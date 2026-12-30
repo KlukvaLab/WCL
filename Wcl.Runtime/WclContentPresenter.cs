@@ -91,7 +91,7 @@ public class WclContentPresenter : FrameworkElement
         if (PresentedContent is not FrameworkElement child)
             return;
 
-        child.Arrange(new WclRect(ArrangedRect.X, ArrangedRect.Y, finalSize.Width, finalSize.Height));
+        child.Arrange(new WclRect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
     }
 
     private static void OnContentChanged(DependencyObject target, object? oldValue, object? newValue) =>

@@ -86,6 +86,60 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void FrameworkElementPaddingIsSharedAndAppliedByStackPanelAndGrid()
+    {
+        Assert.Same(FrameworkElement.PaddingProperty, WclContentControl.PaddingProperty);
+        Assert.Same(FrameworkElement.PaddingProperty, WclTextBox.PaddingProperty);
+
+        var stack = new WclStackPanel { Padding = new WclThickness(5, 2, 7, 4) };
+        var stackChild = new FixedElement(20, 10);
+        stack.AddChild(stackChild);
+        stack.Measure(new WclSize(100, 80));
+        stack.Arrange(new WclRect(10, 20, 60, 40));
+
+        Assert.Equal(new WclSize(32, 16), stack.DesiredSize);
+        Assert.Equal(new WclRect(10, 20, 60, 40), stack.ArrangedRect);
+        Assert.Equal(new WclRect(15, 22, 48, 34), stack.ContentRect);
+        Assert.Equal(new WclRect(15, 22, 48, 10), stackChild.LayoutSlot);
+
+        var grid = new WclGrid { Padding = new WclThickness(5, 2, 7, 4) };
+        var gridChild = new FixedElement(20, 10);
+        grid.AddChild(gridChild);
+        grid.Measure(new WclSize(100, 80));
+        grid.Arrange(new WclRect(10, 20, 60, 40));
+
+        Assert.Equal(new WclSize(32, 16), grid.DesiredSize);
+        Assert.Equal(new WclRect(15, 22, 48, 34), grid.ContentRect);
+        Assert.Equal(new WclRect(15, 22, 48, 34), gridChild.LayoutSlot);
+    }
+
+    [Fact]
+    public void FrameworkElementPaddingCannotOverflowAnUnboundedDesiredSize()
+    {
+        var element = new FixedElement(double.MaxValue, 10)
+        {
+            Padding = new WclThickness(double.MaxValue / 2)
+        };
+
+        Assert.Throws<InvalidOperationException>(() =>
+            element.Measure(new WclSize(double.PositiveInfinity, double.PositiveInfinity)));
+    }
+
+    [Fact]
+    public void FrameworkElementPaddingInvalidatesMeasureAndRejectsInvalidValuesOnAnyElement()
+    {
+        var element = new WclTextBlock();
+        element.Measure(new WclSize(100, 80));
+        element.Arrange(new WclRect(0, 0, 100, 80));
+
+        element.Padding = new WclThickness(3);
+
+        Assert.False(element.IsMeasureValid);
+        Assert.Throws<ArgumentException>(() => element.Padding = new WclThickness(-1));
+        Assert.Throws<ArgumentException>(() => element.Padding = new WclThickness(double.MaxValue));
+    }
+
+    [Fact]
     public void ContentControlPaddingInvalidatesMeasureAndRejectsInvalidValues()
     {
         var control = new WclContentControl();

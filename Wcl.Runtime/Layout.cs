@@ -39,6 +39,23 @@ public partial class FrameworkElement
     private long _measureInvalidationVersion;
     private long _arrangeInvalidationVersion;
 
+    /// <summary>
+    /// Gets whether the presentation backend applies <see cref="FrameworkElement.Padding"/>
+    /// inside its native control. Runtime-only elements use the default WCL layout inset.
+    /// </summary>
+    protected virtual bool PaddingHandledByPlatform => false;
+
+    /// <summary>Gets the inner rectangle remaining after WCL applies padding.</summary>
+    public WclRect ContentRect
+    {
+        get { VerifyAccess(); return _contentRect; }
+        private set => _contentRect = value;
+    }
+
+    private WclRect _contentRect;
+
+    private WclThickness LayoutPadding => PaddingHandledByPlatform ? default : Padding;
+
     /// <summary>Gets the most recently calculated desired size.</summary>
     public WclSize DesiredSize
     {
@@ -53,7 +70,7 @@ public partial class FrameworkElement
         private set => _layoutSlot = value;
     }
 
-    /// <summary>Gets the content rectangle after margin and alignment have been applied.</summary>
+    /// <summary>Gets the outer element rectangle after margin and alignment have been applied, before padding.</summary>
     public WclRect ArrangedRect
     {
         get { VerifyAccess(); return _arrangedRect; }
@@ -116,13 +133,22 @@ public partial class FrameworkElement
             var availableHeight = SubtractFinite(availableSize.Height, margin.Top + margin.Bottom);
             var widthConstraint = double.IsNaN(Width) ? availableWidth : Math.Min(Width, availableWidth);
             var heightConstraint = double.IsNaN(Height) ? availableHeight : Math.Min(Height, availableHeight);
-            var desired = MeasureOverride(new WclSize(widthConstraint, heightConstraint));
-            if (!IsValidDesiredSize(desired))
+            var padding = LayoutPadding;
+            var contentWidthConstraint = SubtractFinite(widthConstraint, padding.Left + padding.Right);
+            var contentHeightConstraint = SubtractFinite(heightConstraint, padding.Top + padding.Bottom);
+            var measuredContent = MeasureOverride(new WclSize(contentWidthConstraint, contentHeightConstraint));
+            if (!IsValidDesiredSize(measuredContent))
                 throw new InvalidOperationException("MeasureOverride returned an invalid desired size.");
 
+            var desired = new WclSize(
+                measuredContent.Width + padding.Left + padding.Right,
+                measuredContent.Height + padding.Top + padding.Bottom);
             var desiredWidth = Math.Min(Math.Max(desired.Width, double.IsNaN(Width) ? 0 : Width), widthConstraint) + margin.Left + margin.Right;
             var desiredHeight = Math.Min(Math.Max(desired.Height, double.IsNaN(Height) ? 0 : Height), heightConstraint) + margin.Top + margin.Bottom;
-            DesiredSize = new WclSize(desiredWidth, desiredHeight);
+            var desiredSize = new WclSize(desiredWidth, desiredHeight);
+            if (!IsValidDesiredSize(desiredSize))
+                throw new InvalidOperationException("Padding or margin caused the desired size to overflow.");
+            DesiredSize = desiredSize;
             // An invalidation raised from inside MeasureOverride belongs to a later
             // layout pass. Do not let the outer pass overwrite that invalid state.
             IsMeasureValid = _measureInvalidationVersion == invalidationVersion;
@@ -162,6 +188,7 @@ public partial class FrameworkElement
             if (Visibility == WclVisibility.Collapsed)
             {
                 ArrangedRect = new WclRect(finalRect.X, finalRect.Y, 0, 0);
+                ContentRect = ArrangedRect;
                 ArrangeOverride(WclSize.Zero);
                 IsArrangeValid = IsMeasureValid &&
                     _measureInvalidationVersion == measureVersion &&
@@ -179,7 +206,15 @@ public partial class FrameworkElement
             var x = finalRect.X + margin.Left + AlignmentOffset(availableWidth - width, HorizontalAlignment);
             var y = finalRect.Y + margin.Top + AlignmentOffset(availableHeight - height, VerticalAlignment);
             ArrangedRect = new WclRect(x, y, width, height);
-            ArrangeOverride(new WclSize(width, height));
+            var padding = LayoutPadding;
+            var contentWidth = Math.Max(0, width - padding.Left - padding.Right);
+            var contentHeight = Math.Max(0, height - padding.Top - padding.Bottom);
+            ContentRect = new WclRect(
+                x + padding.Left,
+                y + padding.Top,
+                contentWidth,
+                contentHeight);
+            ArrangeOverride(new WclSize(contentWidth, contentHeight));
             // Invalidation raised by an ArrangeOverride (or by a child while it is
             // being arranged) must survive this pass and schedule another one.
             IsArrangeValid = IsMeasureValid &&

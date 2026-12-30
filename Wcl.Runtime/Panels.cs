@@ -69,7 +69,7 @@ public sealed class WclStackPanel : WclPanel
     protected override void ArrangeOverride(WclSize finalSize)
     {
         var offset = 0d;
-        var origin = ArrangedRect;
+        var origin = ContentRect;
         foreach (var child in Children.OfType<FrameworkElement>())
         {
             if (child.Visibility == WclVisibility.Collapsed)

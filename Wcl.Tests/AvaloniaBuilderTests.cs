@@ -948,6 +948,101 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderSupportsInheritedPaddingBindingAndStyleOnFrameworkElements()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Padding" Value="9,5" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel Padding="{Binding PanelPadding}">
+                    <TextBlock Text="Bound" Padding="{Binding TextPadding}" />
+                </StackPanel>
+            </Window>
+            """;
+        var dataContext = new { PanelPadding = new WclThickness(2, 3, 4, 5), TextPadding = new WclThickness(6) };
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var text = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(stack.VisualChildren));
+
+        Assert.Equal(dataContext.PanelPadding, stack.Padding);
+        Assert.Equal(dataContext.TextPadding, text.Padding);
+        Assert.True(text.HasStyleValue(FrameworkElement.PaddingProperty,
+            Assert.IsType<WclStyle>(stack.Resources.Get("__wcl_implicit_style__:TextBlock")).Setters[0]));
+    }
+
+    [Fact]
+    public void RuntimeBuilderForwardsPaddingToNativeTemplatedControlsWithoutDoubleInsets()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <CheckBox Padding="1,2,3,4" Content="Check" />
+                    <ComboBox Padding="2"><ComboBoxItem Content="Choice" /></ComboBox>
+                    <ItemsControl Padding="3"><TextBlock Text="Item" /></ItemsControl>
+                    <ListView Padding="4"><ListViewItem Content="Row" /></ListView>
+                    <ScrollViewer Padding="5"><TextBlock Text="Scroll" /></ScrollViewer>
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var children = root.VisualChildren.OfType<FrameworkElement>().ToArray();
+        Assert.Equal(5, children.Length);
+
+        static Thickness GetNativePadding(FrameworkElement element)
+        {
+            var native = element.GetType().GetProperty("NativeControl")!.GetValue(element)!;
+            return Assert.IsType<Thickness>(native.GetType().GetProperty("Padding")!.GetValue(native));
+        }
+
+        Assert.Equal(new Thickness(1, 2, 3, 4), GetNativePadding(children[0]));
+        Assert.Equal(new Thickness(2), GetNativePadding(children[1]));
+        Assert.Equal(new Thickness(3), GetNativePadding(children[2]));
+        Assert.Equal(new Thickness(4), GetNativePadding(children[3]));
+        Assert.Equal(new Thickness(5), GetNativePadding(children[4]));
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        foreach (var child in children)
+            Assert.Equal(child.ArrangedRect, child.ContentRect);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeBuilderTracksDynamicPaddingResourcesOnGenericFrameworkElements()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel Padding="{DynamicResource Insets}">
+                    <TextBlock Text="Padded" />
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("Insets", new WclThickness(1, 2, 3, 4));
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+
+        Assert.Equal(new WclThickness(1, 2, 3, 4), stack.Padding);
+        resources.Set("Insets", new WclThickness(5));
+        Assert.Equal(new WclThickness(5), stack.Padding);
+
+        window.Show();
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsThicknessResourceUsedAsBrush()
     {
         const string xaml = """
