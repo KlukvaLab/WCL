@@ -62,3 +62,48 @@ If stronger support is needed later, add an explicit synchronization callback / 
 - Allowing dependency-property, visual-tree, routed-event, binding lifecycle, or resource-dictionary mutation to become generally thread-safe.
 - Adding locks around every Runtime collection.
 - Changing the ABI or exposing Avalonia types from `Wcl.Runtime`.
+
+## Avalonia-to-Runtime callback audit
+
+The Avalonia backend also has callbacks in the opposite direction: native Avalonia
+controls report input and selection changes to their WCL proxy objects. The current
+subscriptions in `WclAvaloniaPresenter.cs` are:
+
+- Button and CheckBox `Click` events, forwarded to Runtime routed events.
+- CheckBox `IsChecked` property changes, forwarded through
+  `UpdateIsCheckedFromPlatform`.
+- ComboBox and ListView `SelectionChanged`, forwarded through
+  `UpdateSelectedIndexFromPlatform`.
+- TextBox `Text` property changes, forwarded through `UpdateTextFromPlatform`.
+- Pointer, focus, enabled-state, and visual-tree attachment notifications, which
+  update proxy-local visual state or trigger a native synchronization.
+
+These are Avalonia control/property/input notifications. Avalonia controls are
+UI-thread-affine: their normal input, layout, visual-tree, and property mutation
+lifecycles run on the owning UI thread. Consequently, these native-originated
+callbacks are not arbitrary worker-thread ingress points, and the proxy callbacks
+currently do not need to post every update back through `runtimeDispatcher`.
+This is distinct from Runtime-originated notifications. Runtime state can be
+mutated by application code or a binding source on another thread; those paths
+must use the dispatcher before touching Avalonia controls. The existing
+`EnsureUiThread` / `RunOnUiThread` guards and dispatcher-aware binding/resource
+subscriptions cover those outbound paths.
+
+The boundary does not make Runtime generally thread-safe. In particular:
+
+- Application code must not mutate Avalonia native controls from worker threads.
+- Application code must not mutate WCL Runtime visual state or raise Runtime
+  routed events from worker threads unless that specific API documents a
+  dispatcher-aware contract.
+- `IWclEventHandlerResolver` handlers are invoked synchronously as part of the
+  Runtime event route; the resolver does not itself provide thread marshalling.
+- A custom Avalonia control or third-party integration that raises callbacks from
+  a worker thread would violate the normal control-affinity assumption and must
+  marshal at that integration boundary.
+
+Audit result: no additional Avalonia-to-Runtime dispatcher hop is warranted for
+these built-in control callbacks. Adding one unconditionally would only enqueue
+work that already originates on the UI thread, changing event timing and possibly
+ordering without adding thread-safety. The remaining requirement is to keep the
+UI-thread-affinity contract explicit and avoid presenting the Runtime event system
+as safe for arbitrary-thread invocation.
