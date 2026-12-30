@@ -367,6 +367,209 @@ public sealed class RenderTransformSkiaTests
         }
     }
 
+    [Fact]
+    public void NegativeScaleKeepsRenderedGeometryAndPointerHitTestingConsistent()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="100" Height="80">
+                <Grid>
+                    <Button Width="40" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            RenderTransformOrigin="0,0"
+                            Background="#FFFF0000">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform ScaleX="-1" ScaleY="1" />
+                                <TranslateTransform X="50" Y="0" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            using var pixels = Render(presenter, 100, 80);
+            AssertRed(pixels, 15, 5, "negative scale followed by translation should render at the transformed position");
+            AssertNotRed(pixels, 5, 5, "the original untransformed position should remain empty");
+
+            var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+            Click(window, new Point(5, 5));
+            Assert.Equal(0, clicks);
+            Click(window, new Point(15, 5));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void ZeroScaleProducesNoVisibleOrHitTestableButtonGeometry()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="100" Height="80">
+                <Grid>
+                    <Button Width="40" Height="20"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            RenderTransformOrigin="0.5,0.5"
+                            Background="#FFFF0000">
+                        <Button.RenderTransform>
+                            <ScaleTransform ScaleX="0" ScaleY="1" />
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            using var pixels = Render(presenter, 100, 80);
+            Assert.Equal("none", DescribeColorBounds(pixels, IsRed));
+
+            var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+            Click(window, new Point(20, 10));
+            Assert.Equal(0, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void NestedTransformsComposeForRenderingAndPointerInput()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="120" Height="80">
+                <Grid>
+                    <Border Width="80" Height="50"
+                            HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Border.RenderTransform>
+                            <TranslateTransform X="30" Y="10" />
+                        </Border.RenderTransform>
+                        <Grid>
+                            <Button Width="20" Height="20"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    Background="#FFFF0000">
+                                <Button.RenderTransform>
+                                    <TranslateTransform X="20" Y="10" />
+                                </Button.RenderTransform>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            using var pixels = Render(presenter, 120, 80);
+            AssertRed(pixels, 55, 25, "parent and child translations should compose");
+            AssertNotRed(pixels, 25, 5, "the original child location should remain empty");
+
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+            Click(window, new Point(55, 25));
+            Assert.Equal(1, clicks);
+            Click(window, new Point(25, 5));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void NestedClipToBoundsRegionsBothRestrictTransformedPointerInput()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="120" Height="80">
+                <Grid>
+                    <Border Width="60" Height="40"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            ClipToBounds="True">
+                        <Border Width="40" Height="30"
+                                HorizontalAlignment="Left" VerticalAlignment="Top"
+                                ClipToBounds="True">
+                            <Grid>
+                                <Button Width="30" Height="20"
+                                        HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Background="#FFFF0000">
+                                    <Button.RenderTransform>
+                                        <TranslateTransform X="30" Y="20" />
+                                    </Button.RenderTransform>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+
+            // (35,25) is within both clips and the translated Button.
+            Click(window, new Point(35, 25));
+            Assert.Equal(1, clicks);
+
+            // (45,25) is within the outer clip and Button, but outside the inner clip.
+            Click(window, new Point(45, 25));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
     private static void Click(Window window, Point point)
     {
         window.MouseMove(point);
