@@ -35,6 +35,8 @@ public sealed class WclItemsSourceView : IDisposable
     private int _generation;
     private bool _refreshPending;
     private bool _attachingItemSubscriptions;
+    private bool _raisingChanged;
+    private readonly Queue<WclItemsSourceViewChangedEventArgs> _pendingChanged = new();
     private const int MaximumSnapshotItems = 100_000;
 
     public WclItemsSourceView(IWclDispatcher? dispatcher = null)
@@ -116,6 +118,7 @@ public sealed class WclItemsSourceView : IDisposable
         _itemsSource = null;
         _sourceItems = Array.Empty<object?>();
         _displayValues = Array.Empty<string>();
+        _pendingChanged.Clear();
         Changed = null;
     }
 
@@ -262,7 +265,40 @@ public sealed class WclItemsSourceView : IDisposable
         var previous = _sourceItems;
         _sourceItems = Array.AsReadOnly(source);
         _displayValues = Array.AsReadOnly(source.Select(ResolveDisplayValue).ToArray());
-        Changed?.Invoke(this, new WclItemsSourceViewChangedEventArgs(previous, _sourceItems));
+        RaiseChanged(new WclItemsSourceViewChangedEventArgs(previous, _sourceItems));
+    }
+
+    private void RaiseChanged(WclItemsSourceViewChangedEventArgs args)
+    {
+        if (_disposed) return;
+        _pendingChanged.Enqueue(args);
+        if (_raisingChanged) return;
+
+        _raisingChanged = true;
+        try
+        {
+            while (!_disposed && _pendingChanged.TryDequeue(out var pendingArgs))
+            {
+                // Snapshot the invocation list for this transition. Reentrant changes
+                // are queued until every subscriber has observed the current transition.
+                var handlers = Changed?.GetInvocationList();
+                if (handlers is null) continue;
+                foreach (var callback in handlers)
+                {
+                    if (_disposed) break;
+                    ((EventHandler<WclItemsSourceViewChangedEventArgs>)callback)(this, pendingArgs);
+                }
+            }
+        }
+        catch
+        {
+            _pendingChanged.Clear();
+            throw;
+        }
+        finally
+        {
+            _raisingChanged = false;
+        }
     }
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs args)

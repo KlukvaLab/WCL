@@ -136,6 +136,87 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ReentrantChangedRefreshIsQueuedUntilCurrentSubscribersFinish()
+    {
+        var view = new WclItemsSourceView
+        {
+            DisplayMemberPath = "AlternateName",
+            ItemsSource = new object?[] { new ReentrantDisplayModel("Ada", "Grace") }
+        };
+        var calls = new List<string>();
+        var depth = 0;
+        var maximumDepth = 0;
+        var changedPath = false;
+        view.Changed += (_, _) =>
+        {
+            depth++;
+            maximumDepth = Math.Max(maximumDepth, depth);
+            calls.Add("first");
+            if (!changedPath)
+            {
+                changedPath = true;
+                view.DisplayMemberPath = "AlternateName";
+            }
+            depth--;
+        };
+        view.Changed += (_, _) => calls.Add("second");
+
+        view.DisplayMemberPath = "Name"; // First transition; handler queues a second transition.
+
+        Assert.Equal(new[] { "first", "second", "first", "second" }, calls);
+        Assert.Equal(1, maximumDepth);
+        Assert.Equal("Grace", Assert.Single(view.DisplayValues));
+    }
+
+    [Fact]
+    public void ReentrantItemsSourceReplacementQueuesSecondChangedNotification()
+    {
+        var view = new WclItemsSourceView { ItemsSource = new object?[] { "initial" } };
+        var calls = new List<string>();
+        var depth = 0;
+        var maximumDepth = 0;
+        var replaced = false;
+        view.Changed += (_, _) =>
+        {
+            depth++;
+            maximumDepth = Math.Max(maximumDepth, depth);
+            calls.Add("first");
+            if (!replaced)
+            {
+                replaced = true;
+                view.ItemsSource = new object?[] { "replacement" };
+            }
+            depth--;
+        };
+        view.Changed += (_, _) => calls.Add("second");
+
+        view.ItemsSource = new object?[] { "outer" };
+
+        Assert.Equal(new[] { "first", "second", "first", "second" }, calls);
+        Assert.Equal(1, maximumDepth);
+        Assert.Equal(new[] { "replacement" }, view.DisplayValues);
+    }
+
+    [Fact]
+    public void DisposeDuringChangedStopsRemainingSubscribersAndDropsQueuedNotifications()
+    {
+        var view = new WclItemsSourceView { ItemsSource = new object?[] { "initial" } };
+        var calls = new List<string>();
+        view.Changed += (_, _) =>
+        {
+            calls.Add("dispose");
+            view.Dispose();
+        };
+        view.Changed += (_, _) => calls.Add("must-not-run");
+
+        view.ItemsSource = new object?[] { "replacement" };
+
+        Assert.Equal(new[] { "dispose" }, calls);
+        Assert.Empty(view.SourceItems);
+        Assert.Empty(view.DisplayValues);
+    }
+
+    [Fact]
     public void ViewRefreshesDisplayValuesWhenSourceItemPropertiesChange()
     {
         var first = new ObservableCollection<MutablePerson> { new("Ada") };
@@ -423,6 +504,8 @@ public sealed class WclItemsSourceViewTests
             }
         }
     }
+
+    private sealed record ReentrantDisplayModel(string Name, string AlternateName);
 
     private sealed class ThrowingRemoveCollection(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
     {
