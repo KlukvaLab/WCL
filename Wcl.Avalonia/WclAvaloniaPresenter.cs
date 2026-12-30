@@ -7,9 +7,74 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Wcl.Runtime;
 
 namespace Wcl.Avalonia;
+
+internal static class WclAvaloniaRuntimeLifetime
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Registration> Registrations = new();
+
+    public static void Subscribe<THandler>(
+        FrameworkElement owner,
+        THandler handler,
+        Action<THandler> subscribe,
+        Action<THandler> unsubscribe)
+        where THandler : Delegate
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(handler);
+        ArgumentNullException.ThrowIfNull(subscribe);
+        ArgumentNullException.ThrowIfNull(unsubscribe);
+        owner.VerifyAccess();
+        subscribe(handler);
+        Track(owner, () => unsubscribe(handler));
+    }
+
+    public static void Track(FrameworkElement owner, Action unsubscribe)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(unsubscribe);
+        owner.VerifyAccess();
+        var registration = Registrations.GetValue(owner, static _ => new Registration());
+        if (System.Threading.Volatile.Read(ref registration.IsDisposed) != 0)
+        {
+            unsubscribe();
+            return;
+        }
+        registration.Unsubscribe.Add(unsubscribe);
+    }
+
+    public static bool IsDisposed(FrameworkElement owner) =>
+        Registrations.TryGetValue(owner, out var registration) &&
+        System.Threading.Volatile.Read(ref registration.IsDisposed) != 0;
+
+    public static void Dispose(FrameworkElement owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        owner.VerifyAccess();
+        var registration = Registrations.GetValue(owner, static _ => new Registration());
+        if (System.Threading.Interlocked.Exchange(ref registration.IsDisposed, 1) != 0)
+            return;
+
+        List<Exception>? errors = null;
+        for (var index = registration.Unsubscribe.Count - 1; index >= 0; index--)
+        {
+            try { registration.Unsubscribe[index](); }
+            catch (Exception exception) { (errors ??= new List<Exception>()).Add(exception); }
+        }
+        registration.Unsubscribe.Clear();
+        if (errors is not null)
+            throw new AggregateException("One or more WCL Avalonia event subscriptions could not be detached.", errors);
+    }
+
+    private sealed class Registration
+    {
+        public readonly List<Action> Unsubscribe = new();
+        public int IsDisposed;
+    }
+}
 
 /// <summary>
 /// Avalonia host for a WCL-owned layout tree. Native Avalonia controls provide leaf
@@ -26,8 +91,17 @@ public sealed class WclAvaloniaPresenter : Panel
         // legitimately overflow (for example, a MinWidth track in a narrow window),
         // but pixels must not escape the window's client area.
         ClipToBounds = true;
-        _runtimeRoot.LayoutInvalidated += OnRuntimeLayoutInvalidated;
-        _runtimeRoot.StateChanged += (_, _) => WclAvaloniaControlSync.RunOnUiThread(this, () => WclAvaloniaControlSync.Sync(_runtimeRoot, this));
+        WclAvaloniaRuntimeLifetime.Subscribe(
+            _runtimeRoot,
+            (EventHandler<WclLayoutInvalidatedEventArgs>)OnRuntimeLayoutInvalidated,
+            handler => _runtimeRoot.LayoutInvalidated += handler,
+            handler => _runtimeRoot.LayoutInvalidated -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(
+            _runtimeRoot,
+            (EventHandler)((_, _) => WclAvaloniaControlSync.RunOnUiThread(this, () => WclAvaloniaControlSync.Sync(_runtimeRoot, this))),
+            handler => _runtimeRoot.StateChanged += handler,
+            handler => _runtimeRoot.StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Track(_runtimeRoot, () => WclAvaloniaControlSync.CancelPendingSync(this));
         WclAvaloniaControlSync.Sync(_runtimeRoot, this);
         foreach (var nativeControl in nativeControls)
             Children.Add(nativeControl);
@@ -40,9 +114,10 @@ public sealed class WclAvaloniaPresenter : Panel
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => OnRuntimeLayoutInvalidated(sender, args));
+            WclAvaloniaControlSync.RunOnUiThread(this, () => OnRuntimeLayoutInvalidated(sender, args));
             return;
         }
+        if (WclAvaloniaRuntimeLifetime.IsDisposed(_runtimeRoot)) return;
         if (args.Kind == WclLayoutInvalidationKind.Measure)
             InvalidateMeasure();
         else
@@ -129,53 +204,40 @@ internal sealed class WclAvaloniaButtonProxy : WclButton, IWclAvaloniaRuntimeCon
     public WclAvaloniaButtonProxy(Wcl.Controls.WclButton nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) =>
-        {
-            SyncToNative();
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.Click += (_, _) => RaiseClick();
-        NativeControl.PropertyChanged += (_, args) =>
-        {
-            if (args.Property == InputElement.IsEffectivelyEnabledProperty)
-                UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerEntered += (_, _) =>
-        {
-            _isPointerOver = true;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerExited += (_, _) =>
-        {
-            _isPointerOver = false;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerPressed += (_, _) =>
-        {
-            if (IsEnabled)
-                _isPressed = true;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerReleased += (_, _) =>
-        {
-            _isPressed = false;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerCaptureLost += (_, _) =>
-        {
-            _isPressed = false;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.GotFocus += (_, _) =>
-        {
-            _isFocused = true;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.LostFocus += (_, _) =>
-        {
-            _isFocused = false;
-            UpdatePlatformVisualStates();
-        };
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => { SyncToNative(); UpdatePlatformVisualStates(); }),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<global::Avalonia.Interactivity.RoutedEventArgs>)((_, _) => RaiseClick()),
+            handler => NativeControl.Click += handler, handler => NativeControl.Click -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<AvaloniaPropertyChangedEventArgs>)((_, args) =>
+            {
+                if (args.Property == InputElement.IsEffectivelyEnabledProperty)
+                    UpdatePlatformVisualStates();
+            }),
+            handler => NativeControl.PropertyChanged += handler, handler => NativeControl.PropertyChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerEventArgs>)((_, _) => { _isPointerOver = true; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerEntered += handler, handler => NativeControl.PointerEntered -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerEventArgs>)((_, _) => { _isPointerOver = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerExited += handler, handler => NativeControl.PointerExited -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerEventArgs>)((_, _) => { if (IsEnabled) _isPressed = true; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerPressed += handler, handler => NativeControl.PointerPressed -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerReleasedEventArgs>)((_, _) => { _isPressed = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerReleased += handler, handler => NativeControl.PointerReleased -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerCaptureLostEventArgs>)((_, _) => { _isPressed = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerCaptureLost += handler, handler => NativeControl.PointerCaptureLost -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<FocusChangedEventArgs>)((_, _) => { _isFocused = true; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.GotFocus += handler, handler => NativeControl.GotFocus -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<FocusChangedEventArgs>)((_, _) => { _isFocused = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.LostFocus += handler, handler => NativeControl.LostFocus -= handler);
         SyncToNative();
         UpdatePlatformVisualStates();
     }
@@ -224,54 +286,42 @@ internal sealed class WclAvaloniaCheckBoxProxy : WclCheckBox, IWclAvaloniaRuntim
     public WclAvaloniaCheckBoxProxy(global::Wcl.Controls.WclCheckBox nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) =>
-        {
-            SyncToNative();
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PropertyChanged += (_, args) =>
-        {
-            if (args.Property == global::Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty)
-                UpdateIsCheckedFromPlatform(NativeControl.IsChecked);
-            else if (args.Property == InputElement.IsEffectivelyEnabledProperty)
-                UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerEntered += (_, _) =>
-        {
-            _isPointerOver = true;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerExited += (_, _) =>
-        {
-            _isPointerOver = false;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerPressed += (_, _) =>
-        {
-            if (NativeControl.IsEffectivelyEnabled) _isPressed = true;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerReleased += (_, _) =>
-        {
-            _isPressed = false;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.PointerCaptureLost += (_, _) =>
-        {
-            _isPressed = false;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.Click += (_, _) => RaiseClick();
-        NativeControl.GotFocus += (_, _) =>
-        {
-            _isFocused = true;
-            UpdatePlatformVisualStates();
-        };
-        NativeControl.LostFocus += (_, _) =>
-        {
-            _isFocused = false;
-            UpdatePlatformVisualStates();
-        };
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => { SyncToNative(); UpdatePlatformVisualStates(); }),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<AvaloniaPropertyChangedEventArgs>)((_, args) =>
+            {
+                if (args.Property == global::Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty)
+                    UpdateIsCheckedFromPlatform(NativeControl.IsChecked);
+                else if (args.Property == InputElement.IsEffectivelyEnabledProperty)
+                    UpdatePlatformVisualStates();
+            }),
+            handler => NativeControl.PropertyChanged += handler, handler => NativeControl.PropertyChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerEventArgs>)((_, _) => { _isPointerOver = true; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerEntered += handler, handler => NativeControl.PointerEntered -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerEventArgs>)((_, _) => { _isPointerOver = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerExited += handler, handler => NativeControl.PointerExited -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerEventArgs>)((_, _) => { if (NativeControl.IsEffectivelyEnabled) _isPressed = true; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerPressed += handler, handler => NativeControl.PointerPressed -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerReleasedEventArgs>)((_, _) => { _isPressed = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerReleased += handler, handler => NativeControl.PointerReleased -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<PointerCaptureLostEventArgs>)((_, _) => { _isPressed = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.PointerCaptureLost += handler, handler => NativeControl.PointerCaptureLost -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<global::Avalonia.Interactivity.RoutedEventArgs>)((_, _) => RaiseClick()),
+            handler => NativeControl.Click += handler, handler => NativeControl.Click -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<FocusChangedEventArgs>)((_, _) => { _isFocused = true; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.GotFocus += handler, handler => NativeControl.GotFocus -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<FocusChangedEventArgs>)((_, _) => { _isFocused = false; UpdatePlatformVisualStates(); }),
+            handler => NativeControl.LostFocus += handler, handler => NativeControl.LostFocus -= handler);
         SyncToNative();
         UpdatePlatformVisualStates();
     }
@@ -337,17 +387,21 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
         : base(dispatcher)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        NativeControl.DetachedFromVisualTree += (_, _) => _isDetached = true;
-        NativeControl.AttachedToVisualTree += (_, _) =>
-        {
-            _isDetached = false;
-            SyncToNative();
-        };
-        StateChanged += (_, _) => SyncToNative();
-        NativeControl.SelectionChanged += (_, _) =>
-        {
-            if (!_syncing) UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
-        };
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<VisualTreeAttachmentEventArgs>)((_, _) => _isDetached = true),
+            handler => NativeControl.DetachedFromVisualTree += handler, handler => NativeControl.DetachedFromVisualTree -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<VisualTreeAttachmentEventArgs>)((_, _) => { _isDetached = false; SyncToNative(); }),
+            handler => NativeControl.AttachedToVisualTree += handler, handler => NativeControl.AttachedToVisualTree -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<SelectionChangedEventArgs>)((_, _) =>
+            {
+                if (!_syncing) UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
+            }),
+            handler => NativeControl.SelectionChanged += handler, handler => NativeControl.SelectionChanged -= handler);
         SyncToNative();
     }
 
@@ -419,13 +473,15 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
         : base(dispatcher)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        NativeControl.DetachedFromVisualTree += (_, _) => _isDetached = true;
-        NativeControl.AttachedToVisualTree += (_, _) =>
-        {
-            _isDetached = false;
-            SyncToNative();
-        };
-        StateChanged += (_, _) => SyncToNative();
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<VisualTreeAttachmentEventArgs>)((_, _) => _isDetached = true),
+            handler => NativeControl.DetachedFromVisualTree += handler, handler => NativeControl.DetachedFromVisualTree -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<VisualTreeAttachmentEventArgs>)((_, _) => { _isDetached = false; SyncToNative(); }),
+            handler => NativeControl.AttachedToVisualTree += handler, handler => NativeControl.AttachedToVisualTree -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
         SyncToNative();
     }
 
@@ -499,18 +555,21 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         Grid.SetIsSharedSizeScope(NativeControl, true);
-        NativeControl.DetachedFromVisualTree += (_, _) => _isDetached = true;
-        NativeControl.AttachedToVisualTree += (_, _) =>
-        {
-            _isDetached = false;
-            SyncToNative();
-        };
-        StateChanged += (_, _) => SyncToNative();
-        NativeControl.SelectionChanged += (_, _) =>
-        {
-            if (!_syncing)
-                UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
-        };
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<VisualTreeAttachmentEventArgs>)((_, _) => _isDetached = true),
+            handler => NativeControl.DetachedFromVisualTree += handler, handler => NativeControl.DetachedFromVisualTree -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<VisualTreeAttachmentEventArgs>)((_, _) => { _isDetached = false; SyncToNative(); }),
+            handler => NativeControl.AttachedToVisualTree += handler, handler => NativeControl.AttachedToVisualTree -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<SelectionChangedEventArgs>)((_, _) =>
+            {
+                if (!_syncing) UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
+            }),
+            handler => NativeControl.SelectionChanged += handler, handler => NativeControl.SelectionChanged -= handler);
         SyncToNative();
     }
 
@@ -612,7 +671,9 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
     public WclAvaloniaScrollViewerProxy(global::Wcl.Controls.WclScrollViewer nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) => SyncToNative();
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
         SyncToNative();
     }
 
@@ -657,12 +718,16 @@ internal sealed class WclAvaloniaTextBoxProxy : WclTextBox, IWclAvaloniaRuntimeC
     public WclAvaloniaTextBoxProxy(Wcl.Controls.WclTextBox nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) => SyncToNative();
-        NativeControl.PropertyChanged += (_, args) =>
-        {
-            if (args.Property == TextBox.TextProperty)
-                UpdateTextFromPlatform(NativeControl.Text);
-        };
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<AvaloniaPropertyChangedEventArgs>)((_, args) =>
+            {
+                if (args.Property == TextBox.TextProperty)
+                    UpdateTextFromPlatform(NativeControl.Text);
+            }),
+            handler => NativeControl.PropertyChanged += handler, handler => NativeControl.PropertyChanged -= handler);
         SyncToNative();
     }
 
@@ -696,7 +761,9 @@ internal sealed class WclAvaloniaTextBlockProxy : WclTextBlock, IWclAvaloniaRunt
     public WclAvaloniaTextBlockProxy(TextBlock nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) => SyncToNative();
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
         SyncToNative();
     }
 
@@ -728,23 +795,22 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
     public WclAvaloniaBorderProxy(Border nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) => SyncToNative();
-        LayoutInvalidated += (_, args) =>
-        {
-            if (!Dispatcher.UIThread.CheckAccess())
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<WclLayoutInvalidatedEventArgs>)((_, args) =>
             {
-                Dispatcher.UIThread.Post(() =>
+                void Invalidate()
                 {
+                    if (WclAvaloniaRuntimeLifetime.IsDisposed(this)) return;
                     if (args.Kind == WclLayoutInvalidationKind.Measure) NativeControl.InvalidateMeasure();
                     else NativeControl.InvalidateArrange();
-                });
-                return;
-            }
-            if (args.Kind == WclLayoutInvalidationKind.Measure)
-                NativeControl.InvalidateMeasure();
-            else
-                NativeControl.InvalidateArrange();
-        };
+                }
+                if (!Dispatcher.UIThread.CheckAccess()) WclAvaloniaControlSync.RunOnUiThread(this, Invalidate);
+                else Invalidate();
+            }),
+            handler => LayoutInvalidated += handler, handler => LayoutInvalidated -= handler);
         SyncToNative();
     }
 
@@ -778,23 +844,22 @@ internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IW
     public WclAvaloniaContentPresenterProxy(Border nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
-        StateChanged += (_, _) => SyncToNative();
-        LayoutInvalidated += (_, args) =>
-        {
-            if (!Dispatcher.UIThread.CheckAccess())
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<WclLayoutInvalidatedEventArgs>)((_, args) =>
             {
-                Dispatcher.UIThread.Post(() =>
+                void Invalidate()
                 {
+                    if (WclAvaloniaRuntimeLifetime.IsDisposed(this)) return;
                     if (args.Kind == WclLayoutInvalidationKind.Measure) NativeControl.InvalidateMeasure();
                     else NativeControl.InvalidateArrange();
-                });
-                return;
-            }
-            if (args.Kind == WclLayoutInvalidationKind.Measure)
-                NativeControl.InvalidateMeasure();
-            else
-                NativeControl.InvalidateArrange();
-        };
+                }
+                if (!Dispatcher.UIThread.CheckAccess()) WclAvaloniaControlSync.RunOnUiThread(this, Invalidate);
+                else Invalidate();
+            }),
+            handler => LayoutInvalidated += handler, handler => LayoutInvalidated -= handler);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
 
@@ -835,6 +900,7 @@ internal static class WclAvaloniaControlSync
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(action);
+        if (owner is FrameworkElement frameworkElement && WclAvaloniaRuntimeLifetime.IsDisposed(frameworkElement)) return false;
         if (Dispatcher.UIThread.CheckAccess()) return true;
 
         PostCoalesced(owner, action);
@@ -843,6 +909,7 @@ internal static class WclAvaloniaControlSync
 
     public static void RunOnUiThread(object owner, Action action)
     {
+        if (owner is FrameworkElement frameworkElement && WclAvaloniaRuntimeLifetime.IsDisposed(frameworkElement)) return;
         if (Dispatcher.UIThread.CheckAccess()) action();
         else PostCoalesced(owner, action);
     }
@@ -850,19 +917,71 @@ internal static class WclAvaloniaControlSync
     private static void PostCoalesced(object owner, Action action)
     {
         var pending = PendingUiSyncs.GetValue(owner, static _ => new PendingUiSync());
+        if (System.Threading.Volatile.Read(ref pending.IsDisposed) != 0) return;
         if (System.Threading.Interlocked.Exchange(ref pending.IsPending, 1) == 0)
         {
-            Dispatcher.UIThread.Post(() =>
+            try
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    System.Threading.Interlocked.Exchange(ref pending.IsPending, 0);
+                    if (System.Threading.Volatile.Read(ref pending.IsDisposed) == 0)
+                        action();
+                });
+            }
+            catch
             {
                 System.Threading.Interlocked.Exchange(ref pending.IsPending, 0);
-                action();
-            });
+                throw;
+            }
         }
+    }
+
+    public static void CancelPendingSync(object owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (!PendingUiSyncs.TryGetValue(owner, out var pending)) return;
+        System.Threading.Interlocked.Exchange(ref pending.IsDisposed, 1);
+        System.Threading.Interlocked.Exchange(ref pending.IsPending, 0);
+    }
+
+    public static void DisposeRuntimeTree(FrameworkElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        root.VerifyAccess();
+        List<Exception>? errors = null;
+        try { root.DisposeBindings(); }
+        catch (Exception exception) { (errors ??= new List<Exception>()).Add(exception); }
+
+        var ordered = new List<FrameworkElement>();
+        var pending = new Stack<FrameworkElement>();
+        var visited = new HashSet<FrameworkElement>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!visited.Add(current)) continue;
+            ordered.Add(current);
+            foreach (var child in current.VisualChildren.OfType<FrameworkElement>())
+                pending.Push(child);
+        }
+
+        for (var index = ordered.Count - 1; index >= 0; index--)
+        {
+            var element = ordered[index];
+            CancelPendingSync(element);
+            NativeControls.Remove(element);
+            try { WclAvaloniaRuntimeLifetime.Dispose(element); }
+            catch (Exception exception) { (errors ??= new List<Exception>()).Add(exception); }
+        }
+        if (errors is not null)
+            throw new AggregateException("WCL Runtime window teardown encountered one or more cleanup failures.", errors);
     }
 
     private sealed class PendingUiSync
     {
         public int IsPending;
+        public int IsDisposed;
     }
 
     public static void RegisterNativeControl(UIElement source, Control target)
@@ -887,11 +1006,14 @@ internal static class WclAvaloniaControlSync
         {
             var nativeText = new TextBlock { Text = textBlock.Text };
             Sync(textBlock, nativeText);
-            textBlock.StateChanged += (_, _) => RunOnUiThread(textBlock, () =>
-            {
-                nativeText.Text = textBlock.Text;
-                Sync(textBlock, nativeText);
-            });
+            WclAvaloniaRuntimeLifetime.Subscribe(textBlock,
+                (EventHandler)((_, _) => RunOnUiThread(textBlock, () =>
+                {
+                    nativeText.Text = textBlock.Text;
+                    Sync(textBlock, nativeText);
+                })),
+                handler => textBlock.StateChanged += handler,
+                handler => textBlock.StateChanged -= handler);
             RegisterNativeControl(textBlock, nativeText);
             return nativeText;
         }

@@ -200,11 +200,13 @@ public sealed class WclAvaloniaBuilder
                 object builtRoot;
                 try { builtRoot = BuildRuntimeControl(root.Children[0]); }
                 finally { bindingNameScopes.Pop(); }
-                if (dataContext is not null && GetRuntimeElement(builtRoot) is { } dataContextRoot) dataContextRoot.DataContext = dataContext;
+                if (GetRuntimeElement(builtRoot) is { } builtRuntimeRoot)
+                    runtimeRootForCleanup = builtRuntimeRoot;
+                if (dataContext is not null && runtimeRootForCleanup is { } dataContextRoot)
+                    dataContextRoot.DataContext = dataContext;
                 window.Content = GetNativeControl(builtRoot);
-                if (GetRuntimeElement(builtRoot) is { } runtimeRoot)
+                if (runtimeRootForCleanup is { } runtimeRoot)
                 {
-                    runtimeRootForCleanup = runtimeRoot;
                     runtimeRoot.RequestedTheme = applicationTheme;
                     // Merged dictionaries are searched from last to first: window resources
                     // override application resources while application resources remain fallback.
@@ -213,28 +215,43 @@ public sealed class WclAvaloniaBuilder
                     if (rootResources.Dictionary.Count > 0)
                         runtimeRoot.Resources.AddMergedDictionary(rootResources.Dictionary);
 
-                    // The runtime tree can outlive the native Window object through resource
-                    // dictionaries or application services. Explicitly detach all binding
-                    // subscriptions when the Window closes.
-                    window.Closed += (_, _) => runtimeRoot.DisposeBindings();
+                    // Runtime proxies and presenter callbacks are owned by this tree. Close
+                    // detaches both model bindings and every native/backend subscription.
+                    EventHandler closed = null!;
+                    closed = (_, _) =>
+                    {
+                        window.Closed -= closed;
+                        WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRoot);
+                    };
+                    window.Closed += closed;
                 }
             }
             RegisterKeyboardAccelerators(window);
-            try
-            {
-                foreach (var bind in pendingDynamicResourceBindings.ToArray())
-                    bind();
-                pendingDynamicResourceBindings.Clear();
-                foreach (var bind in pendingOneTimeBindings.ToArray())
-                    bind();
-                pendingOneTimeBindings.Clear();
-            }
-            catch
-            {
-                runtimeRootForCleanup?.DisposeBindings();
-                throw;
-            }
+            foreach (var bind in pendingDynamicResourceBindings.ToArray())
+                bind();
+            pendingDynamicResourceBindings.Clear();
+            foreach (var bind in pendingOneTimeBindings.ToArray())
+                bind();
+            pendingOneTimeBindings.Clear();
             return window;
+        }
+        catch (Exception buildException)
+        {
+            if (runtimeRootForCleanup is not null)
+            {
+                try
+                {
+                    WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRootForCleanup);
+                }
+                catch (Exception cleanupException)
+                {
+                    throw new AggregateException(
+                        "Runtime Window construction failed and its partially built tree could not be fully disposed.",
+                        buildException,
+                        cleanupException);
+                }
+            }
+            throw;
         }
         finally
         {
@@ -287,7 +304,7 @@ public sealed class WclAvaloniaBuilder
             if (element.Children.Count == 1 && element.FindProperty("Content") is not null)
                 throw new WclException("Button Content cannot be set both as an attribute and as a child element.", element.Source);
 
-            var dataTemplate = CreateRuntimeDataTemplate(element);
+            var dataTemplate = CreateRuntimeDataTemplate(element, runtimeButton);
             var controlTemplate = CreateRuntimeControlTemplate(element);
             if (dataTemplate is not null && controlTemplate is not null)
                 throw new WclException("Button cannot declare both ContentTemplate and ControlTemplate in this WCL subset.", element.Source);
@@ -334,7 +351,7 @@ public sealed class WclAvaloniaBuilder
             var items = ParseRuntimeListViewItems(element);
             var runtimeListView = new WclAvaloniaListViewProxy(new Wcl.Controls.WclListView(), runtimeDispatcher);
             runtimeListView.SetItems(items);
-            var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
+            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeListView, "ItemTemplate");
             if (itemTemplate is not null) runtimeListView.ItemTemplate = itemTemplate;
             var viewElement = element.PropertyElements.FirstOrDefault(property => property.Name == "View");
             if (viewElement?.GridView is not null)
@@ -351,7 +368,7 @@ public sealed class WclAvaloniaBuilder
             var items = ParseRuntimeItemsControlItems(element);
             var runtimeItemsControl = new WclAvaloniaItemsControlProxy(new Wcl.Controls.WclItemsControl(), runtimeDispatcher);
             runtimeItemsControl.SetItems(items);
-            var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
+            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeItemsControl, "ItemTemplate");
             if (itemTemplate is not null) runtimeItemsControl.ItemTemplate = itemTemplate;
             ApplyElementStyle(runtimeItemsControl, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeItemsControl.NativeControl.Name = element.Name;
@@ -363,7 +380,7 @@ public sealed class WclAvaloniaBuilder
             var items = ParseRuntimeComboBoxItems(element);
             var runtimeComboBox = new WclAvaloniaComboBoxProxy(new Wcl.Controls.WclComboBox(), runtimeDispatcher);
             runtimeComboBox.SetItems(items);
-            var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
+            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeComboBox, "ItemTemplate");
             if (itemTemplate is not null) runtimeComboBox.ItemTemplate = itemTemplate;
             WireRuntimeEvents(runtimeComboBox, element);
             ApplyElementStyle(runtimeComboBox, element);
@@ -492,7 +509,7 @@ public sealed class WclAvaloniaBuilder
             if (element.Children.Count == 1 && element.FindProperty("Content") is not null)
                 throw new WclException("ContentPresenter Content cannot be set both as an attribute and as a child element.", element.Source);
 
-            var dataTemplate = CreateRuntimeDataTemplate(element);
+            var dataTemplate = CreateRuntimeDataTemplate(element, runtimePresenter);
             if (dataTemplate is not null && element.Children.Count == 1)
                 throw new WclException("ContentPresenter cannot combine visual child content and ContentTemplate in this WCL subset.", element.Source);
             ApplyRuntimeLeafProperties(runtimePresenter, element);
@@ -531,13 +548,19 @@ public sealed class WclAvaloniaBuilder
 
         var menu = new StackPanel { Spacing = 2 };
         foreach (var item in declaration.Items)
-            menu.Children.Add(BuildRuntimeFlyoutItem(item, 0));
-        ConfigureRadioMenuGroups(menu.Children.OfType<MenuItem>());
+            menu.Children.Add(BuildRuntimeFlyoutItem(item, 0, button));
+        ConfigureRadioMenuGroups(menu.Children.OfType<MenuItem>(), button);
 
-        button.NativeControl.Flyout = new Flyout { Content = menu };
+        var flyout = new Flyout { Content = menu };
+        button.NativeControl.Flyout = flyout;
+        WclAvaloniaRuntimeLifetime.Track(button, () =>
+        {
+            if (ReferenceEquals(button.NativeControl.Flyout, flyout))
+                button.NativeControl.Flyout = null;
+        });
     }
 
-    private Control BuildRuntimeFlyoutItem(WclElement item, int depth)
+    private Control BuildRuntimeFlyoutItem(WclElement item, int depth, WclAvaloniaButtonProxy lifetimeOwner)
     {
         const int maxSubmenuDepth = 8;
         if (depth > maxSubmenuDepth)
@@ -686,14 +709,16 @@ public sealed class WclAvaloniaBuilder
             if (eventHandlerResolver is null)
                 throw new WclException($"Click handler '{xamlEvent.HandlerName}' requires an event resolver.", xamlEvent.Source);
             var handler = eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, item);
-            nativeItem.Click += (_, args) => handler(nativeItem, args);
+            EventHandler<RoutedEventArgs> clickHandler = (_, args) => handler(nativeItem, args);
+            nativeItem.Click += clickHandler;
+            WclAvaloniaRuntimeLifetime.Track(lifetimeOwner, () => nativeItem.Click -= clickHandler);
         }
 
         if (isSubItem)
         {
             foreach (var child in item.Children)
-                nativeItem.Items.Add(BuildRuntimeFlyoutItem(child, depth + 1));
-            ConfigureRadioMenuGroups(nativeItem.Items.OfType<MenuItem>());
+                nativeItem.Items.Add(BuildRuntimeFlyoutItem(child, depth + 1, lifetimeOwner));
+            ConfigureRadioMenuGroups(nativeItem.Items.OfType<MenuItem>(), lifetimeOwner);
         }
         return nativeItem;
     }
@@ -740,7 +765,7 @@ public sealed class WclAvaloniaBuilder
             return;
 
         var accelerators = pendingKeyboardAccelerators.ToArray();
-        window.KeyDown += (_, args) =>
+        EventHandler<KeyEventArgs> keyDown = (_, args) =>
         {
             var match = accelerators.FirstOrDefault(entry =>
                 entry.Gesture.Key == args.Key && entry.Gesture.KeyModifiers == args.KeyModifiers);
@@ -749,14 +774,22 @@ public sealed class WclAvaloniaBuilder
             args.Handled = true;
             match.Item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         };
+        EventHandler closed = null!;
+        closed = (_, _) =>
+        {
+            window.KeyDown -= keyDown;
+            window.Closed -= closed;
+        };
+        window.KeyDown += keyDown;
+        window.Closed += closed;
     }
 
-    private static void ConfigureRadioMenuGroups(IEnumerable<MenuItem> items)
+    private static void ConfigureRadioMenuGroups(IEnumerable<MenuItem> items, FrameworkElement lifetimeOwner)
     {
         var radioItems = items.OfType<Wcl.Controls.WclRadioMenuFlyoutItem>().ToArray();
         foreach (var radioItem in radioItems)
         {
-            radioItem.Click += (_, _) =>
+            EventHandler<RoutedEventArgs> clickHandler = (_, _) =>
             {
                 foreach (var sibling in radioItems)
                 {
@@ -766,6 +799,8 @@ public sealed class WclAvaloniaBuilder
                 }
                 radioItem.IsChecked = true;
             };
+            radioItem.Click += clickHandler;
+            WclAvaloniaRuntimeLifetime.Track(lifetimeOwner, () => radioItem.Click -= clickHandler);
         }
     }
 
@@ -889,7 +924,10 @@ public sealed class WclAvaloniaBuilder
         _ => null
     };
 
-    private WclDataTemplate? CreateRuntimeDataTemplate(WclElement owner, string propertyName = "ContentTemplate")
+    private WclDataTemplate? CreateRuntimeDataTemplate(
+        WclElement owner,
+        FrameworkElement runtimeOwner,
+        string propertyName = "ContentTemplate")
     {
         var declarations = owner.PropertyElements.Where(property => property.Name == propertyName).ToArray();
         if (declarations.Length == 0) return null;
@@ -924,6 +962,10 @@ public sealed class WclAvaloniaBuilder
                     ?? throw new WclException("The DataTemplate visual root did not produce a WCL FrameworkElement.", visualRoot.Source);
                 WclAvaloniaControlSync.RegisterNativeControl(runtimeRoot, GetNativeControl(built));
                 runtimeRoot.DataContext = content;
+                WclAvaloniaRuntimeLifetime.Track(runtimeOwner,
+                    () => WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRoot));
+                if (WclAvaloniaRuntimeLifetime.IsDisposed(runtimeOwner))
+                    return runtimeRoot;
                 DeferDynamicResourceBindingsUntilParented(runtimeRoot, bindingStart);
                 DeferOneTimeBindingsUntilParented(runtimeRoot, oneTimeBindingStart);
                 return runtimeRoot;
@@ -969,6 +1011,10 @@ public sealed class WclAvaloniaBuilder
                     ?? throw new WclException("The ControlTemplate visual root did not produce a WCL FrameworkElement.", visualRoot.Source);
                 WclAvaloniaControlSync.RegisterNativeControl(runtimeRoot, GetNativeControl(built));
                 ApplyRuntimeVisualStateGroups(runtimeRoot, visualRoot);
+                WclAvaloniaRuntimeLifetime.Track(templatedParent,
+                    () => WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRoot));
+                if (WclAvaloniaRuntimeLifetime.IsDisposed(templatedParent))
+                    return runtimeRoot;
                 DeferDynamicResourceBindingsUntilParented(runtimeRoot, bindingStart);
                 DeferOneTimeBindingsUntilParented(runtimeRoot, oneTimeBindingStart);
                 return runtimeRoot;
@@ -1004,6 +1050,7 @@ public sealed class WclAvaloniaBuilder
             }
         };
         runtimeRoot.VisualTreeChanged += handler;
+        WclAvaloniaRuntimeLifetime.Track(runtimeRoot, () => runtimeRoot.VisualTreeChanged -= handler);
         if (runtimeRoot.Parent is not null)
             handler(runtimeRoot, EventArgs.Empty);
     }
@@ -1030,6 +1077,7 @@ public sealed class WclAvaloniaBuilder
             }
         };
         runtimeRoot.VisualTreeChanged += handler;
+        WclAvaloniaRuntimeLifetime.Track(runtimeRoot, () => runtimeRoot.VisualTreeChanged -= handler);
         // A template host may have parented the root before the subscription was attached.
         if (runtimeRoot.Parent is not null)
             handler(runtimeRoot, EventArgs.Empty);
@@ -1085,7 +1133,11 @@ public sealed class WclAvaloniaBuilder
                     // Avalonia permits one transition per property. Each WCL group
                     // selects its own duration immediately before applying its setters.
                     var groupTransition = sharedTransition;
-                    group.CurrentStateChanging += (_, _) => groupTransition.Duration = duration;
+                    EventHandler<WclVisualStateChangedEventArgs> stateChanging = (_, _) => groupTransition.Duration = duration;
+                    group.CurrentStateChanging += stateChanging;
+                    if (root is FrameworkElement lifetimeOwner)
+                        WclAvaloniaRuntimeLifetime.Track(lifetimeOwner,
+                            () => group.CurrentStateChanging -= stateChanging);
                 }
             }
         }
@@ -1770,17 +1822,17 @@ public sealed class WclAvaloniaBuilder
             {
                 case "Click":
                     var clickHandler = eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, element);
-                    checkBox.AddHandler(Wcl.Runtime.WclCheckBox.ClickEvent,
+                    AddRuntimeEventHandler(checkBox, Wcl.Runtime.WclCheckBox.ClickEvent,
                         (_, _) => clickHandler(checkBox.NativeControl, new RoutedEventArgs()));
                     break;
                 case "Checked":
                     var checkedHandler = eventHandlerResolver.ResolveChecked(xamlEvent.HandlerName, element);
-                    checkBox.AddHandler(Wcl.Runtime.WclCheckBox.CheckedEvent,
+                    AddRuntimeEventHandler(checkBox, Wcl.Runtime.WclCheckBox.CheckedEvent,
                         (_, _) => checkedHandler(checkBox.NativeControl, new RoutedEventArgs()));
                     break;
                 case "Unchecked":
                     var uncheckedHandler = eventHandlerResolver.ResolveUnchecked(xamlEvent.HandlerName, element);
-                    checkBox.AddHandler(Wcl.Runtime.WclCheckBox.UncheckedEvent,
+                    AddRuntimeEventHandler(checkBox, Wcl.Runtime.WclCheckBox.UncheckedEvent,
                         (_, _) => uncheckedHandler(checkBox.NativeControl, new RoutedEventArgs()));
                     break;
                 default:
@@ -1799,7 +1851,7 @@ public sealed class WclAvaloniaBuilder
             if (eventHandlerResolver is null)
                 throw new WclException($"SelectionChanged handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.", xamlEvent.Source);
             var handler = eventHandlerResolver.ResolveSelectionChanged(xamlEvent.HandlerName, element);
-            listView.AddHandler(Wcl.Runtime.WclListView.SelectionChangedEvent,
+            AddRuntimeEventHandler(listView, Wcl.Runtime.WclListView.SelectionChangedEvent,
                 (_, _) => handler(listView.NativeControl, new RoutedEventArgs()));
         }
     }
@@ -1814,7 +1866,7 @@ public sealed class WclAvaloniaBuilder
             if (eventHandlerResolver is null)
                 throw new WclException($"SelectionChanged handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.", xamlEvent.Source);
             var handler = eventHandlerResolver.ResolveSelectionChanged(xamlEvent.HandlerName, element);
-            comboBox.AddHandler(Wcl.Runtime.WclComboBox.SelectionChangedEvent,
+            AddRuntimeEventHandler(comboBox, Wcl.Runtime.WclComboBox.SelectionChangedEvent,
                 (_, _) => handler(comboBox.NativeControl, new RoutedEventArgs()));
         }
     }
@@ -1829,9 +1881,18 @@ public sealed class WclAvaloniaBuilder
             if (eventHandlerResolver is null)
                 throw new WclException($"Click handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.", xamlEvent.Source);
             var handler = eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, element);
-            button.AddHandler(Wcl.Runtime.WclButton.ClickEvent,
+            AddRuntimeEventHandler(button, Wcl.Runtime.WclButton.ClickEvent,
                 (_, _) => handler(button.NativeControl, new RoutedEventArgs()));
         }
+    }
+
+    private static void AddRuntimeEventHandler(
+        FrameworkElement owner,
+        WclRoutedEvent routedEvent,
+        EventHandler<WclRoutedEventArgs> handler)
+    {
+        owner.AddHandler(routedEvent, handler);
+        WclAvaloniaRuntimeLifetime.Track(owner, () => owner.RemoveHandler(routedEvent, handler));
     }
 
     private static void ApplyRuntimeGridDefinitions(WclGrid grid, WclElement element)

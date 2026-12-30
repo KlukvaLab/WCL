@@ -210,8 +210,8 @@ explicitly posted by the host before Runtime state is mutated.
 
 Audit conclusion: the known asynchronous notification sources use the injected
 dispatcher, and direct Runtime mutation/event delivery remains owner-thread-only.
-The remaining audit is limited to foreign model event accessors, native callback
-entry points, and host teardown boundaries.
+The follow-up audit of foreign model event accessors, native callback entry points,
+and Runtime Window teardown is recorded below.
 
 ## Runtime ownership lifecycle: current Avalonia host
 
@@ -231,7 +231,22 @@ graph remains UI-thread-affine. There is no supported transfer of an existing
 Runtime tree to another dispatcher or UI thread.
 
 The current fail-fast checks cover the initial Runtime object graph and its major
-mutable subsystems, but the audit is not declared complete. Continue checking custom
-model event accessors, callbacks entering from native controls, and shutdown/cleanup
-ordering. Do not silently dispatch synchronous mutation APIs: that would change
-their semantics, ordering and exception behavior.
+mutable subsystems. The subsequent audit of native callbacks and Runtime Window
+shutdown ordering is complete for the current Avalonia Runtime path; see the
+teardown contract below. Custom event accessors remain an external failure boundary:
+WCL cannot force a source to release a delegate when its remove accessor throws.
+Do not silently dispatch synchronous mutation APIs: that would change their
+semantics, ordering and exception behavior.
+
+
+## Avalonia callback ownership and Window teardown
+
+The Runtime Window builder now gives every backend subscription an explicit Runtime owner. `WclAvaloniaRuntimeLifetime` records the matching unsubscribe operation on the owning `FrameworkElement`; registrations are removed in reverse order and disposal is idempotent. This applies to presenter state/layout notifications and proxy subscriptions for native button/check-box input, effective-enabled changes, focus, pointer capture, selection changes, TextBox text changes, and visual-tree attach/detach notifications.
+
+When a Runtime Window closes, the builder calls `DisposeRuntimeTree` on the Runtime root. Teardown first disposes model bindings, then walks the WCL visual tree and, from descendants toward the root, cancels coalesced Avalonia Dispatcher callbacks, drops native-control lookup registrations, and detaches backend subscriptions. Template-generated visual roots are separately registered against their owning control so instances created by DataTemplate or ControlTemplate factories are included even when they are not children in the main WCL visual tree. Deferred `VisualTreeChanged` handlers are also tracked by their generated root. A cleanup failure is collected while teardown continues through the remaining backend subscriptions; the aggregate is reported after the cleanup pass.
+
+The builder also removes Window-level `KeyDown` accelerator routing when the Window closes. Button Flyout teardown clears the native Flyout reference and detaches menu-item and radio-group Click handlers, so retaining an old menu-item reference does not keep invoking application handlers after the Window is closed. XAML-declared Runtime routed-event handlers are removed from their Runtime elements during the same teardown.
+
+This is an explicit host-lifecycle contract, not automatic disposal on arbitrary visual detachment: controls may be detached and reattached during normal layout or template work. The Runtime Window owns its generated trees until close. Direct native-control access by application code after close is outside the live-window contract. Runtime mutations and disposal still require the Runtime owner's UI thread. If a custom model event remove accessor refuses to detach a previously attached handler, WCL can invalidate its own callback state but cannot force that external source to release the delegate.
+
+Headless regression coverage verifies that close prevents late worker-originated binding application, native TextBox-to-Runtime synchronization, Runtime-to-native synchronization, native and Runtime button event forwarding, saved Flyout menu callbacks, and Window keyboard accelerator dispatch. The tests also verify idempotent cleanup through the close/finally path.

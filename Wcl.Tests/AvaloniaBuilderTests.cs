@@ -217,6 +217,20 @@ public sealed class AvaloniaBuilderTests
         window.RaiseEvent(saveArgs);
         Assert.True(saveArgs.Handled);
         Assert.Equal(1, saveClicks);
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        var afterCloseArgs = new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Key = Key.O,
+            KeyModifiers = KeyModifiers.Control
+        };
+        window.RaiseEvent(afterCloseArgs);
+        Assert.False(afterCloseArgs.Handled);
     }
 
     [Fact]
