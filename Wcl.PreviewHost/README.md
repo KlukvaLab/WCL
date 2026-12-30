@@ -126,18 +126,15 @@ not create them.
 ## Session diagnostics
 
 Each run creates a UTF-8 session log. PreviewHost first tries `Logs` beside the
-application, then the user's local application-data directory, then the system
-temporary directory. If none is writable, it continues with stderr only. The
+application. On Linux it then uses `$XDG_STATE_HOME/wcl/preview-host/logs` when
+`XDG_STATE_HOME` is an absolute path, otherwise
+`~/.local/state/wcl/preview-host/logs`. On Windows it uses the user's local
+application-data directory. The system temporary directory is the final file
+fallback. If none is writable, it continues with stderr only. The
 log includes startup failures, Runtime diagnostics (including stable WCL codes,
 operation/path/source metadata), unhandled Avalonia dispatcher exceptions,
 and process-level unhandled exceptions. Unobserved task exceptions are logged
 without being marked observed.
-
-An unhandled UI-dispatcher exception is logged but deliberately not marked as
-handled: continuing after an arbitrary callback failure could leave the Runtime
-visual tree inconsistent. A controlled fatal UI state and recovery policy still
-need to be designed; this logger is not an exception-recovery mechanism.
-
 
 ## Fatal runtime callback failures
 

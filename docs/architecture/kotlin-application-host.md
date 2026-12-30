@@ -5,7 +5,7 @@
 ## Core idea
 
 WCL is the executable host. A Kotlin/Native application is compiled as a shared
-library (`.so` on Linux, `.dll` on Windows) and exports a stable C ABI entry
+library (a `.so` on Linux, a `.dll` on Windows) and exports a stable C ABI entry
 point, initially named `startApp`. WCL starts its own Avalonia application and
 window, loads the Kotlin library, resolves the entry point, and invokes it with
 a versioned WCL host table. Kotlin does not load Avalonia or own the native
@@ -17,7 +17,7 @@ lifecycle. The first prototype should use XAML strings/data passed through the
 host API; a later build-time resource pipeline can be considered separately.
 
 ```text
-Kotlin/Native application (.so / .dll)
+Kotlin/Native shared library (.so on Linux; .dll on Windows)
   startApp(WclApplicationApi*)
        │  register app callbacks / provide initial UI description
        ▼
@@ -50,9 +50,38 @@ serialized delegates cross the boundary.
 ### Host ABI
 
 Defines capabilities exposed by WCL: logging, diagnostics, UI creation/update,
-resource access and lifecycle notifications. Capabilities are explicitly
-versioned and negotiated; the Kotlin application cannot assume a function is
-present just because a newer host might provide it.
+resource access, lifecycle notifications and window management. Capabilities
+are explicitly versioned and negotiated; the Kotlin application cannot assume
+a function is present just because a newer host might provide it.
+
+#### Window management capability
+
+WCL owns every native window. Kotlin receives opaque `WclWindowHandle` values
+and requests operations through the Host ABI; it never creates or manipulates
+HWND, X11 or Wayland objects directly. The initial public surface should cover:
+
+- create a window from a bounded XAML document and receive its opaque handle;
+- set or read the window title;
+- set the window icon from a length-delimited image buffer (PNG as the
+  portable baseline; WCL copies/decodes the bytes during the call, so Kotlin
+  may release its buffer after the call returns);
+- show, hide and close a window;
+- receive a close-request / closed notification so Kotlin can release
+  window-scoped state and callbacks.
+
+The first window created by `startApp` is the primary window. Closing a
+secondary window only closes that window. Closing the primary window requests
+application shutdown; the host then closes remaining windows in a defined
+order. If the application has no live windows, it terminates normally. A
+window handle becomes invalid after its closed notification and must not be
+reused. Handle validation must reject stale or cross-application handles.
+
+Window operations are UI-thread-affine internally. Calls made from a Kotlin
+callback already running on the WCL UI thread may complete synchronously;
+other threads must use an explicit asynchronous enqueue operation rather than
+blocking on the UI thread. Host callbacks into Kotlin must never run while
+internal WCL locks are held. These operations are negotiated Host ABI
+capabilities, not implicit functions in the base ABI.
 
 ## Ownership and threading
 
@@ -83,11 +112,11 @@ ownership, runtime initialization and shutdown before freezing the ABI.
 
 ## Rendering model
 
-The default model is **WCL-owned top-level window**, not foreign-window
+The default model is **WCL-owned top-level windows**, not foreign-window
 embedding. This avoids requiring Kotlin/Compose to host an Avalonia surface.
 The Kotlin application asks WCL to create/update its UI; Avalonia renders it in
-the WCL-owned window. Multiple windows and app-level navigation can be added
-later through explicit host handles.
+WCL-owned windows. Additional windows use the negotiated Window management
+capability and opaque handles described above.
 
 Foreign HWND/X11/Wayland surface embedding is not a prerequisite for this
 architecture. Revisit it only if a concrete product requirement says a WCL view

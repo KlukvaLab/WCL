@@ -30,7 +30,7 @@ internal sealed class PreviewSessionLog : IWclRuntimeDiagnosticSink, IDisposable
         var candidates = new[]
         {
             System.IO.Path.Combine(AppContext.BaseDirectory, "Logs"),
-            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WCL", "PreviewHost", "Logs"),
+            GetUserLogDirectory(),
             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "WCL", "PreviewHost", "Logs")
         }.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.Ordinal).ToArray();
 
@@ -51,6 +51,25 @@ internal sealed class PreviewSessionLog : IWclRuntimeDiagnosticSink, IDisposable
         }
 
         return new PreviewSessionLog(null, null, lastError);
+    }
+
+    private static string GetUserLogDirectory()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            var stateHome = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+            if (!string.IsNullOrWhiteSpace(stateHome) && System.IO.Path.IsPathFullyQualified(stateHome))
+                return System.IO.Path.Combine(stateHome, "wcl", "preview-host", "logs");
+
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return System.IO.Path.Combine(home, ".local", "state", "wcl", "preview-host", "logs");
+        }
+
+        var localAppData = Environment.GetFolderPath(
+            OperatingSystem.IsWindows()
+                ? Environment.SpecialFolder.LocalApplicationData
+                : Environment.SpecialFolder.ApplicationData);
+        return System.IO.Path.Combine(localAppData, "WCL", "PreviewHost", "Logs");
     }
 
     public void Report(WclRuntimeDiagnostic diagnostic)
