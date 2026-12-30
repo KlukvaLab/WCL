@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia.Automation;
 using Avalonia.Animation;
 using Avalonia;
@@ -1346,6 +1348,116 @@ public sealed class AvaloniaBuilderTests
         presenter.RuntimeRoot.DataContext = new BindingTestModel("Replacement context");
         Assert.Equal("Initial snapshot", target.Text);
         Assert.Equal("Initial snapshot", native.Text);
+    }
+
+    [Theory]
+    [InlineData("ItemsControl")]
+    [InlineData("ListView")]
+    [InlineData("ComboBox")]
+    public void RuntimeItemTemplateInstancesAreDisposedWhenItemsOrTemplateChanges(string controlType)
+    {
+        var first = new TrackedTemplateItem("first");
+        var second = new TrackedTemplateItem("second");
+        var items = new ObservableCollection<TrackedTemplateItem> { first, second };
+        var source = new ItemTemplateCollectionModel(items);
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <{{controlType}} ItemsSource="{Binding Items}">
+                        <{{controlType}}.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate>
+                        </{{controlType}}.ItemTemplate>
+                    </{{controlType}}>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeControl = presenter.RuntimeRoot.VisualChildren[0];
+        var template = runtimeControl switch
+        {
+            Wcl.Runtime.WclItemsControl value => value.ItemTemplate,
+            Wcl.Runtime.WclListView value => value.ItemTemplate,
+            Wcl.Runtime.WclComboBox value => value.ItemTemplate,
+            _ => null
+        };
+        Assert.NotNull(template);
+
+        try
+        {
+            var firstVisual = Assert.IsAssignableFrom<WclTextBlock>(template!.Build(first));
+            var secondVisual = Assert.IsAssignableFrom<WclTextBlock>(template.Build(second));
+            Assert.Equal("first", firstVisual.Text);
+            Assert.Equal("second", secondVisual.Text);
+            Assert.Equal(2, first.ActiveSubscriptions); // ItemsSource observer + generated TextBlock binding.
+            Assert.Equal(2, second.ActiveSubscriptions);
+
+            // The current native adapter rebuilds the entire Items collection for a new
+            // Runtime snapshot, so all generated visuals from the old snapshot are retired.
+            items.Remove(first);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, first.ActiveSubscriptions);
+            Assert.Equal(1, second.ActiveSubscriptions); // The surviving item still belongs to ItemsSource.
+
+            var replacementVisual = Assert.IsAssignableFrom<WclTextBlock>(template.Build(second));
+            Assert.Equal("second", replacementVisual.Text);
+            Assert.Equal(2, second.ActiveSubscriptions);
+
+            SetItemTemplate(runtimeControl, null);
+            Assert.Equal(1, second.ActiveSubscriptions);
+            SetItemTemplate(runtimeControl, template);
+            _ = template.Build(second);
+            Assert.Equal(2, second.ActiveSubscriptions);
+
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, first.ActiveSubscriptions);
+            Assert.Equal(0, second.ActiveSubscriptions);
+        }
+        finally
+        {
+            if (window.IsVisible) window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static void SetItemTemplate(Wcl.Runtime.UIElement element, WclDataTemplate? template)
+    {
+        switch (element)
+        {
+            case Wcl.Runtime.WclItemsControl itemsControl: itemsControl.ItemTemplate = template; break;
+            case Wcl.Runtime.WclListView listView: listView.ItemTemplate = template; break;
+            case Wcl.Runtime.WclComboBox comboBox: comboBox.ItemTemplate = template; break;
+            default: throw new InvalidOperationException($"Unexpected item control '{element.GetType().Name}'.");
+        }
+    }
+
+    private sealed class ItemTemplateCollectionModel(ObservableCollection<TrackedTemplateItem> items)
+    {
+        public ObservableCollection<TrackedTemplateItem> Items { get; } = items;
+    }
+
+    private sealed class TrackedTemplateItem(string name) : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public string Name { get; } = name;
+        public int ActiveSubscriptions { get; private set; }
+
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                _propertyChanged += value;
+                ActiveSubscriptions++;
+            }
+            remove
+            {
+                _propertyChanged -= value;
+                ActiveSubscriptions--;
+            }
+        }
     }
 
     [Fact]

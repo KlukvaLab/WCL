@@ -15,6 +15,7 @@ namespace Wcl.Avalonia;
 internal static class WclAvaloniaRuntimeLifetime
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Registration> Registrations = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, TemplateInstanceRegistry> TemplateInstances = new();
 
     public static void Subscribe<THandler>(
         FrameworkElement owner,
@@ -50,6 +51,35 @@ internal static class WclAvaloniaRuntimeLifetime
         Registrations.TryGetValue(owner, out var registration) &&
         System.Threading.Volatile.Read(ref registration.IsDisposed) != 0;
 
+    public static void RegisterTemplateInstance(FrameworkElement owner, FrameworkElement root)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(root);
+        owner.VerifyAccess();
+        root.VerifyAccess();
+        if (IsDisposed(owner))
+        {
+            WclAvaloniaControlSync.DisposeRuntimeTree(root);
+            return;
+        }
+
+        if (!TemplateInstances.TryGetValue(owner, out var instances))
+        {
+            instances = new TemplateInstanceRegistry();
+            TemplateInstances.Add(owner, instances);
+            Track(owner, instances.DisposeAll);
+        }
+        instances.Add(root);
+    }
+
+    public static void DisposeTemplateInstances(FrameworkElement owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        owner.VerifyAccess();
+        if (TemplateInstances.TryGetValue(owner, out var instances))
+            instances.DisposeAll();
+    }
+
     public static void Dispose(FrameworkElement owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -67,6 +97,27 @@ internal static class WclAvaloniaRuntimeLifetime
         registration.Unsubscribe.Clear();
         if (errors is not null)
             throw new AggregateException("One or more WCL Avalonia event subscriptions could not be detached.", errors);
+    }
+
+    private sealed class TemplateInstanceRegistry
+    {
+        private readonly List<FrameworkElement> _instances = new();
+
+        public void Add(FrameworkElement root) => _instances.Add(root);
+
+        public void DisposeAll()
+        {
+            List<Exception>? errors = null;
+            var snapshot = _instances.ToArray();
+            _instances.Clear();
+            for (var index = snapshot.Length - 1; index >= 0; index--)
+            {
+                try { WclAvaloniaControlSync.DisposeRuntimeTree(snapshot[index]); }
+                catch (Exception exception) { (errors ??= new List<Exception>()).Add(exception); }
+            }
+            if (errors is not null)
+                throw new AggregateException("One or more generated WCL item-template visuals could not be disposed.", errors);
+        }
     }
 
     private sealed class Registration
@@ -424,11 +475,16 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
+        var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
+            _nativeDisplayMemberPathSnapshot != DisplayMemberPath;
+        if (itemsChanged || templateChanged)
+            WclAvaloniaRuntimeLifetime.DisposeTemplateInstances(this);
         if (_isDetached) return;
         _syncing = true;
         try
         {
-            if (!ReferenceEquals(_nativeItemsSnapshot, Items))
+            if (itemsChanged)
             {
                 NativeControl.Items.Clear();
                 if ((ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null)
@@ -442,7 +498,7 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
                 }
                 _nativeItemsSnapshot = Items;
             }
-            if (!ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) || _nativeDisplayMemberPathSnapshot != DisplayMemberPath)
+            if (templateChanged)
             {
                 NativeControl.ItemTemplate = ItemTemplate is not null
                     ? new FuncDataTemplate<object?>((item, _) =>
@@ -504,8 +560,13 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
+        var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
+            _nativeDisplayMemberPathSnapshot != DisplayMemberPath;
+        if (itemsChanged || templateChanged)
+            WclAvaloniaRuntimeLifetime.DisposeTemplateInstances(this);
         if (_isDetached) return;
-        if (!ReferenceEquals(_nativeItemsSnapshot, Items))
+        if (itemsChanged)
         {
             NativeControl.Items.Clear();
             if ((ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null)
@@ -520,8 +581,7 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
             }
             _nativeItemsSnapshot = Items;
         }
-        if (!ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
-            _nativeDisplayMemberPathSnapshot != DisplayMemberPath)
+        if (templateChanged)
         {
             NativeControl.ItemTemplate = ItemTemplate is not null
                 ? new FuncDataTemplate<object?>((item, _) =>
@@ -615,11 +675,17 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
+        var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
+            _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
+            !ReferenceEquals(_nativeGridViewSnapshot, GridView);
+        if (itemsChanged || templateChanged)
+            WclAvaloniaRuntimeLifetime.DisposeTemplateInstances(this);
         if (_isDetached) return;
         _syncing = true;
         try
         {
-            if (!ReferenceEquals(_nativeItemsSnapshot, Items))
+            if (itemsChanged)
             {
                 NativeControl.Items.Clear();
                 if ((GridView is not null || ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null)
@@ -634,8 +700,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
                 _nativeItemsSnapshot = Items;
             }
 
-            if (!ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) || _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
-                !ReferenceEquals(_nativeGridViewSnapshot, GridView))
+            if (templateChanged)
             {
                 if (GridView is not null)
                     NativeControl.SetGridViewColumns(GridView.Select(column => (column.Header, column.Width)).ToArray());

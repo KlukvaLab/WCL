@@ -351,7 +351,7 @@ public sealed class WclAvaloniaBuilder
             var items = ParseRuntimeListViewItems(element);
             var runtimeListView = new WclAvaloniaListViewProxy(new Wcl.Controls.WclListView(), runtimeDispatcher);
             runtimeListView.SetItems(items);
-            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeListView, "ItemTemplate");
+            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeListView, "ItemTemplate", trackItemInstances: true);
             if (itemTemplate is not null) runtimeListView.ItemTemplate = itemTemplate;
             var viewElement = element.PropertyElements.FirstOrDefault(property => property.Name == "View");
             if (viewElement?.GridView is not null)
@@ -368,7 +368,7 @@ public sealed class WclAvaloniaBuilder
             var items = ParseRuntimeItemsControlItems(element);
             var runtimeItemsControl = new WclAvaloniaItemsControlProxy(new Wcl.Controls.WclItemsControl(), runtimeDispatcher);
             runtimeItemsControl.SetItems(items);
-            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeItemsControl, "ItemTemplate");
+            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeItemsControl, "ItemTemplate", trackItemInstances: true);
             if (itemTemplate is not null) runtimeItemsControl.ItemTemplate = itemTemplate;
             ApplyElementStyle(runtimeItemsControl, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeItemsControl.NativeControl.Name = element.Name;
@@ -380,7 +380,7 @@ public sealed class WclAvaloniaBuilder
             var items = ParseRuntimeComboBoxItems(element);
             var runtimeComboBox = new WclAvaloniaComboBoxProxy(new Wcl.Controls.WclComboBox(), runtimeDispatcher);
             runtimeComboBox.SetItems(items);
-            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeComboBox, "ItemTemplate");
+            var itemTemplate = CreateRuntimeDataTemplate(element, runtimeComboBox, "ItemTemplate", trackItemInstances: true);
             if (itemTemplate is not null) runtimeComboBox.ItemTemplate = itemTemplate;
             WireRuntimeEvents(runtimeComboBox, element);
             ApplyElementStyle(runtimeComboBox, element);
@@ -927,7 +927,8 @@ public sealed class WclAvaloniaBuilder
     private WclDataTemplate? CreateRuntimeDataTemplate(
         WclElement owner,
         FrameworkElement runtimeOwner,
-        string propertyName = "ContentTemplate")
+        string propertyName = "ContentTemplate",
+        bool trackItemInstances = false)
     {
         var declarations = owner.PropertyElements.Where(property => property.Name == propertyName).ToArray();
         if (declarations.Length == 0) return null;
@@ -962,8 +963,11 @@ public sealed class WclAvaloniaBuilder
                     ?? throw new WclException("The DataTemplate visual root did not produce a WCL FrameworkElement.", visualRoot.Source);
                 WclAvaloniaControlSync.RegisterNativeControl(runtimeRoot, GetNativeControl(built));
                 runtimeRoot.DataContext = content;
-                WclAvaloniaRuntimeLifetime.Track(runtimeOwner,
-                    () => WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRoot));
+                if (trackItemInstances)
+                    WclAvaloniaRuntimeLifetime.RegisterTemplateInstance(runtimeOwner, runtimeRoot);
+                else
+                    WclAvaloniaRuntimeLifetime.Track(runtimeOwner,
+                        () => WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRoot));
                 if (WclAvaloniaRuntimeLifetime.IsDisposed(runtimeOwner))
                     return runtimeRoot;
                 DeferDynamicResourceBindingsUntilParented(runtimeRoot, bindingStart);
