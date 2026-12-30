@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Wcl.Avalonia;
 using Wcl.IR;
 using Wcl.Parser;
@@ -212,6 +213,64 @@ public sealed class WclInputAccessibilityTests
 
         runtimeButton.RenderTransform = null;
         Assert.Null(nativeButton.RenderTransform);
+    }
+
+    [Fact]
+    public void RuntimeTransformMutationRejectsWorkerThreadBeforeNativeSynchronization()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Transform" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var stateNotifications = 0;
+        runtimeButton.StateChanged += (_, _) => stateNotifications++;
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var initialNotifications = stateNotifications;
+            Exception? transformError = null;
+            Exception? originError = null;
+            var worker = new Thread(() =>
+            {
+                try { runtimeButton.RenderTransform = new Wcl.Runtime.WclTranslateTransform(41, 23); }
+                catch (Exception exception) { transformError = exception; }
+                try { runtimeButton.RenderTransformOrigin = new Wcl.Runtime.WclPoint(0.1, 0.9); }
+                catch (Exception exception) { originError = exception; }
+            });
+
+            worker.Start();
+            Assert.True(worker.Join(TimeSpan.FromSeconds(5)), "The transform mutation worker did not finish.");
+
+            Assert.IsType<InvalidOperationException>(transformError);
+            Assert.Contains("owning thread", transformError!.Message, StringComparison.Ordinal);
+            Assert.IsType<InvalidOperationException>(originError);
+            Assert.Contains("owning thread", originError!.Message, StringComparison.Ordinal);
+            Assert.Null(runtimeButton.RenderTransform);
+            Assert.Equal(new Wcl.Runtime.WclPoint(0.5, 0.5), runtimeButton.RenderTransformOrigin);
+            Assert.Equal(initialNotifications, stateNotifications);
+            Assert.Null(nativeButton.RenderTransform);
+            Assert.Equal(0.5, nativeButton.RenderTransformOrigin.Point.X);
+            Assert.Equal(0.5, nativeButton.RenderTransformOrigin.Point.Y);
+
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(nativeButton.RenderTransform);
+            Assert.Equal(initialNotifications, stateNotifications);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
     }
 
     [Fact]
