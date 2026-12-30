@@ -186,6 +186,35 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeRenderTransformChangesSynchronizeToNativeControl()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Transform" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+
+        runtimeButton.RenderTransform = new Wcl.Runtime.WclTranslateTransform(17, -9);
+        var translated = Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeButton.RenderTransform);
+        Assert.Equal(17, translated.X);
+        Assert.Equal(-9, translated.Y);
+
+        runtimeButton.RenderTransformOrigin = new Wcl.Runtime.WclPoint(0.1, 0.9);
+        Assert.Equal(0.1, nativeButton.RenderTransformOrigin.Point.X);
+        Assert.Equal(0.9, nativeButton.RenderTransformOrigin.Point.Y);
+
+        runtimeButton.RenderTransform = null;
+        Assert.Null(nativeButton.RenderTransform);
+    }
+
+    [Fact]
     public void ItemControlsExposeFocusableAndAutomationMetadataOnNativeControls()
     {
         const string xaml = """
