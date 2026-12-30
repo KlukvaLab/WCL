@@ -8,7 +8,7 @@ Runtime dispatcher contract is used by ItemsSource snapshots, live bindings, and
 
 `Wcl.Runtime.WclItemsSourceView` owns mutable snapshots and subscriptions. Collection and item notifications now refresh immediately when already on the dispatcher owner thread, or post one coalesced refresh when raised elsewhere. Avalonia injects an adapter over `Dispatcher.UIThread` into the three Runtime item controls.
 
-The dispatcher is injected into the Runtime model itself so snapshot replacement, observer subscription changes, and `Changed` callbacks happen on the same owner thread as the native backend. The proxy-level native synchronization remains a separate layer.
+The dispatcher is injected into the Runtime model itself so snapshot replacement, observer subscription changes, and `Changed` callbacks happen on the same owner thread as the native backend. The proxy-level native synchronization remains a separate layer. Every Avalonia proxy now gates its `SyncToNative` path through a shared UI-thread scheduler, which coalesces pending work per proxy and reads the latest Runtime state when it runs. Presenter and proxy layout invalidations are also marshalled before calling Avalonia invalidation APIs. This is a backend safety boundary, not permission to mutate Runtime objects concurrently.
 
 ## Implemented contract
 
@@ -54,6 +54,7 @@ If stronger support is needed later, add an explicit synchronization callback / 
 5. [x] Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
 6. [x] Route live binding source notifications through the Runtime dispatcher; add a worker-thread regression test.
 7. [x] Route dynamic-resource dictionary/theme notifications through the Runtime dispatcher; add a worker-thread regression test.
+8. [x] Gate all Avalonia proxy state-to-native synchronization through a shared UI-thread scheduler; verify a worker-thread Runtime property change is applied after the UI queue drains.
 
 ## Non-goals
 

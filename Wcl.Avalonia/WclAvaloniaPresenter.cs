@@ -26,7 +26,7 @@ public sealed class WclAvaloniaPresenter : Panel
         // but pixels must not escape the window's client area.
         ClipToBounds = true;
         _runtimeRoot.LayoutInvalidated += OnRuntimeLayoutInvalidated;
-        _runtimeRoot.StateChanged += (_, _) => WclAvaloniaControlSync.Sync(_runtimeRoot, this);
+        _runtimeRoot.StateChanged += (_, _) => WclAvaloniaControlSync.RunOnUiThread(this, () => WclAvaloniaControlSync.Sync(_runtimeRoot, this));
         WclAvaloniaControlSync.Sync(_runtimeRoot, this);
         foreach (var nativeControl in nativeControls)
             Children.Add(nativeControl);
@@ -37,6 +37,11 @@ public sealed class WclAvaloniaPresenter : Panel
 
     private void OnRuntimeLayoutInvalidated(object? sender, WclLayoutInvalidatedEventArgs args)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnRuntimeLayoutInvalidated(sender, args));
+            return;
+        }
         if (args.Kind == WclLayoutInvalidationKind.Measure)
             InvalidateMeasure();
         else
@@ -192,6 +197,7 @@ internal sealed class WclAvaloniaButtonProxy : WclButton, IWclAvaloniaRuntimeCon
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         WclAvaloniaControlSync.Sync(this, NativeControl);
@@ -310,6 +316,7 @@ internal sealed class WclAvaloniaCheckBoxProxy : WclCheckBox, IWclAvaloniaRuntim
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.IsThreeState = IsThreeState;
         NativeControl.IsChecked = IsChecked;
         NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
@@ -323,7 +330,6 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
     private bool _syncing;
-    private int _syncPending;
     private bool _isDetached;
 
     public WclAvaloniaComboBoxProxy(global::Wcl.Controls.WclComboBox nativeControl, IWclDispatcher? dispatcher = null)
@@ -362,22 +368,8 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         if (_isDetached) return;
-
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            // Coalesce bursts of worker-thread notifications. The callback reads the
-            // latest Runtime state on the UI thread rather than capturing stale values.
-            if (System.Threading.Interlocked.Exchange(ref _syncPending, 1) == 0)
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    System.Threading.Interlocked.Exchange(ref _syncPending, 0);
-                    if (!_isDetached) SyncToNative();
-                });
-            }
-            return;
-        }
         _syncing = true;
         try
         {
@@ -420,7 +412,6 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
     private IReadOnlyList<WclItemsControlItem>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
-    private int _syncPending;
     private bool _isDetached;
 
     public WclAvaloniaItemsControlProxy(global::Wcl.Controls.WclItemsControl nativeControl, IWclDispatcher? dispatcher = null)
@@ -455,22 +446,8 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         if (_isDetached) return;
-
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            // Coalesce bursts of worker-thread notifications. The callback reads the
-            // latest Runtime state on the UI thread rather than capturing stale values.
-            if (System.Threading.Interlocked.Exchange(ref _syncPending, 1) == 0)
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    System.Threading.Interlocked.Exchange(ref _syncPending, 0);
-                    if (!_isDetached) SyncToNative();
-                });
-            }
-            return;
-        }
         if (!ReferenceEquals(_nativeItemsSnapshot, Items))
         {
             NativeControl.Items.Clear();
@@ -514,7 +491,6 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private string? _nativeDisplayMemberPathSnapshot;
     private IReadOnlyList<WclListViewColumn>? _nativeGridViewSnapshot;
     private bool _syncing;
-    private int _syncPending;
     private bool _isDetached;
 
     public WclAvaloniaListViewProxy(global::Wcl.Controls.WclListView nativeControl, IWclDispatcher? dispatcher = null)
@@ -578,22 +554,8 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         if (_isDetached) return;
-
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            // Coalesce bursts of worker-thread notifications. The callback reads the
-            // latest Runtime state on the UI thread rather than capturing stale values.
-            if (System.Threading.Interlocked.Exchange(ref _syncPending, 1) == 0)
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    System.Threading.Interlocked.Exchange(ref _syncPending, 0);
-                    if (!_isDetached) SyncToNative();
-                });
-            }
-            return;
-        }
         _syncing = true;
         try
         {
@@ -680,6 +642,7 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.HorizontalScrollBarVisibility = ToAvaloniaVisibility(HorizontalScrollBarVisibility);
         NativeControl.VerticalScrollBarVisibility = ToAvaloniaVisibility(VerticalScrollBarVisibility);
         NativeControl.BringIntoViewOnFocusChange = BringIntoViewOnFocusChange;
@@ -716,6 +679,7 @@ internal sealed class WclAvaloniaTextBoxProxy : WclTextBox, IWclAvaloniaRuntimeC
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         if (NativeControl.Text != Text) NativeControl.Text = Text;
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         NativeControl.TextWrapping = TextWrapping == WclTextWrapping.Wrap
@@ -749,6 +713,7 @@ internal sealed class WclAvaloniaTextBlockProxy : WclTextBlock, IWclAvaloniaRunt
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.Text = Text;
         NativeControl.TextWrapping = TextWrapping == WclTextWrapping.Wrap
             ? global::Avalonia.Media.TextWrapping.Wrap
@@ -765,6 +730,15 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
         StateChanged += (_, _) => SyncToNative();
         LayoutInvalidated += (_, args) =>
         {
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (args.Kind == WclLayoutInvalidationKind.Measure) NativeControl.InvalidateMeasure();
+                    else NativeControl.InvalidateArrange();
+                });
+                return;
+            }
             if (args.Kind == WclLayoutInvalidationKind.Measure)
                 NativeControl.InvalidateMeasure();
             else
@@ -791,6 +765,7 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         NativeControl.Child = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
         WclAvaloniaControlSync.Sync(this, NativeControl);
@@ -805,6 +780,15 @@ internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IW
         StateChanged += (_, _) => SyncToNative();
         LayoutInvalidated += (_, args) =>
         {
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (args.Kind == WclLayoutInvalidationKind.Measure) NativeControl.InvalidateMeasure();
+                    else NativeControl.InvalidateArrange();
+                });
+                return;
+            }
             if (args.Kind == WclLayoutInvalidationKind.Measure)
                 NativeControl.InvalidateMeasure();
             else
@@ -831,6 +815,7 @@ internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IW
 
     private void SyncToNative()
     {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.Child = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
@@ -839,6 +824,45 @@ internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IW
 internal static class WclAvaloniaControlSync
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, NativeControlHolder> NativeControls = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, PendingUiSync> PendingUiSyncs = new();
+
+    /// <summary>
+    /// Runs immediately on Avalonia's UI thread or coalesces a pending callback per
+    /// owner. The callback must read current Runtime state when it executes.
+    /// </summary>
+    public static bool EnsureUiThread(object owner, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(action);
+        if (Dispatcher.UIThread.CheckAccess()) return true;
+
+        PostCoalesced(owner, action);
+        return false;
+    }
+
+    public static void RunOnUiThread(object owner, Action action)
+    {
+        if (Dispatcher.UIThread.CheckAccess()) action();
+        else PostCoalesced(owner, action);
+    }
+
+    private static void PostCoalesced(object owner, Action action)
+    {
+        var pending = PendingUiSyncs.GetValue(owner, static _ => new PendingUiSync());
+        if (System.Threading.Interlocked.Exchange(ref pending.IsPending, 1) == 0)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                System.Threading.Interlocked.Exchange(ref pending.IsPending, 0);
+                action();
+            });
+        }
+    }
+
+    private sealed class PendingUiSync
+    {
+        public int IsPending;
+    }
 
     public static void RegisterNativeControl(UIElement source, Control target)
     {
@@ -862,11 +886,11 @@ internal static class WclAvaloniaControlSync
         {
             var nativeText = new TextBlock { Text = textBlock.Text };
             Sync(textBlock, nativeText);
-            textBlock.StateChanged += (_, _) =>
+            textBlock.StateChanged += (_, _) => RunOnUiThread(textBlock, () =>
             {
                 nativeText.Text = textBlock.Text;
                 Sync(textBlock, nativeText);
-            };
+            });
             RegisterNativeControl(textBlock, nativeText);
             return nativeText;
         }

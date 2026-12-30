@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Wcl.Avalonia;
 using Wcl.Controls;
 using Wcl.Parser;
+using Wcl.Runtime;
 using Xunit;
 
 namespace Wcl.Tests;
@@ -98,6 +99,34 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
         Assert.Equal(0, queuedItem!.ActiveSubscriptions);
         Assert.Equal(0, detachedItem!.ActiveSubscriptions);
         Assert.Equal(0, attachedWorkerItem!.ActiveSubscriptions);
+    }
+
+    [Fact]
+    public void RuntimeProxyStateChangesFromWorkerThreadAreAppliedOnAvaloniaUiThread()
+    {
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(
+            WclXamlParser.Parse("<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><StackPanel><TextBlock Text=\"before\" /></StackPanel></Window>"));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeText = Assert.Single(presenter.RuntimeRoot.VisualChildren.OfType<WclTextBlock>());
+        var nativeText = Assert.Single(presenter.Children.OfType<TextBlock>());
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var worker = new Thread(() => runtimeText.Text = "after");
+            worker.Start();
+            Assert.True(worker.Join(TimeSpan.FromSeconds(5)), "The Runtime mutation worker did not finish.");
+
+            Assert.Equal("before", nativeText.Text);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("after", nativeText.Text);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
     }
 
     private sealed class ItemsModel
