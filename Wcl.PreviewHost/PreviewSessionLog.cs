@@ -26,13 +26,23 @@ internal sealed class PreviewSessionLog : IWclRuntimeDiagnosticSink, IDisposable
 
     public static PreviewSessionLog Create()
     {
-        var fileName = $"wcl-preview-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}.log";
         var candidates = new[]
         {
             System.IO.Path.Combine(AppContext.BaseDirectory, "Logs"),
             GetUserLogDirectory(),
             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "WCL", "PreviewHost", "Logs")
-        }.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.Ordinal).ToArray();
+        };
+        return CreateForDirectories(candidates);
+    }
+
+    internal static PreviewSessionLog CreateForDirectories(IEnumerable<string> directories)
+    {
+        ArgumentNullException.ThrowIfNull(directories);
+        var fileName = $"wcl-preview-{DateTimeOffset.Now:yyyyMMdd-HHmmss-fffffff}-{Environment.ProcessId}-{Guid.NewGuid():N}.log";
+        var candidates = directories
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
         Exception? lastError = null;
         foreach (var directory in candidates)

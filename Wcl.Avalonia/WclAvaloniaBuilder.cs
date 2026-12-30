@@ -82,28 +82,52 @@ public sealed class WclAvaloniaBuilder
         RejectGridAttachedPropertiesOutsideGrid(root, "Window root");
 
         var window = new Window();
-        if (!string.IsNullOrWhiteSpace(root.Name))
-            window.Name = root.Name;
-
-        ApplyProperties(window, root);
-
-        var contentProperty = root.FindProperty("Content");
-        if (root.Children.Count > 1)
+        var lifetime = new LegacyBuildLifetime();
+        try
         {
-            throw new WclException("Window can contain only one root visual element.", root.Source);
-        }
+            if (!string.IsNullOrWhiteSpace(root.Name))
+                window.Name = root.Name;
 
-        if (root.Children.Count == 1 && contentProperty is not null)
+            ApplyProperties(window, root);
+
+            var contentProperty = root.FindProperty("Content");
+            if (root.Children.Count > 1)
+                throw new WclException("Window can contain only one root visual element.", root.Source);
+
+            if (root.Children.Count == 1 && contentProperty is not null)
+            {
+                throw new WclException(
+                    "Window Content cannot be set both as an attribute and as a child element.",
+                    contentProperty.Source);
+            }
+
+            if (root.Children.Count == 1)
+                window.Content = BuildControl(root.Children[0], child => BuildControl(child, lifetime), lifetime);
+
+            EventHandler closed = null!;
+            closed = (_, _) =>
+            {
+                window.Closed -= closed;
+                lifetime.Dispose();
+            };
+            window.Closed += closed;
+            return window;
+        }
+        catch (Exception buildException)
         {
-            throw new WclException(
-                "Window Content cannot be set both as an attribute and as a child element.",
-                contentProperty.Source);
+            try
+            {
+                lifetime.Dispose();
+            }
+            catch (Exception cleanupException)
+            {
+                throw new AggregateException(
+                    "Legacy Avalonia Window construction failed and its event handlers could not all be detached.",
+                    buildException,
+                    cleanupException);
+            }
+            throw;
         }
-
-        if (root.Children.Count == 1)
-            window.Content = BuildControl(root.Children[0]);
-
-        return window;
     }
 
     /// <summary>Builds a Window whose Grid and StackPanel layout is calculated by WCL Runtime.</summary>
@@ -1974,9 +1998,18 @@ public sealed class WclAvaloniaBuilder
             throw new WclException($"Property '{unsupported.Name}' is not supported on '{definition.TypeName}'.", unsupported.Source);
     }
 
-    private Control BuildControl(WclElement element) => BuildControl(element, BuildControl);
+    private Control BuildControl(WclElement element) => BuildControl(element, BuildControl, lifetime: null);
 
-    private Control BuildControl(WclElement element, Func<WclElement, Control> buildChild)
+    private Control BuildControl(WclElement element, Func<WclElement, Control> buildChild) =>
+        BuildControl(element, buildChild, lifetime: null);
+
+    private Control BuildControl(WclElement element, LegacyBuildLifetime lifetime) =>
+        BuildControl(element, child => BuildControl(child, lifetime), lifetime);
+
+    private Control BuildControl(
+        WclElement element,
+        Func<WclElement, Control> buildChild,
+        LegacyBuildLifetime? lifetime)
     {
         var descriptor = WclCompatibilityRegistry.Resolve(element);
         var templateBinding = element.Properties.FirstOrDefault(property => property.TemplateBindingReference is not null);
@@ -2023,7 +2056,7 @@ public sealed class WclAvaloniaBuilder
             ApplyProperties(control, element);
             ApplyChildren(control, element, descriptor.Kind, buildChild);
         }
-        WireEvents(control, element, descriptor.Kind);
+        WireEvents(control, element, descriptor.Kind, lifetime);
         return control;
     }
 
@@ -2374,7 +2407,11 @@ public sealed class WclAvaloniaBuilder
                 attached.Source);
     }
 
-    private void WireEvents(Control control, WclElement element, WclControlKind kind)
+    private void WireEvents(
+        Control control,
+        WclElement element,
+        WclControlKind kind,
+        LegacyBuildLifetime? lifetime = null)
     {
         foreach (var xamlEvent in element.Events)
         {
@@ -2389,8 +2426,10 @@ public sealed class WclAvaloniaBuilder
                         xamlEvent.Source);
                 }
 
-                ((Button)control).Click +=
-                    eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, element);
+                var button = (Button)control;
+                var handler = eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, element);
+                button.Click += handler;
+                lifetime?.Add(() => button.Click -= handler);
                 continue;
             }
 
@@ -2400,7 +2439,9 @@ public sealed class WclAvaloniaBuilder
                     throw new WclException($"The Avalonia backend does not implement ListView event '{xamlEvent.Name}'.", xamlEvent.Source);
                 if (eventHandlerResolver is null)
                     throw new WclException($"SelectionChanged handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.", xamlEvent.Source);
-                listView.SelectionChanged += eventHandlerResolver.ResolveSelectionChanged(xamlEvent.HandlerName, element);
+                var handler = eventHandlerResolver.ResolveSelectionChanged(xamlEvent.HandlerName, element);
+                listView.SelectionChanged += handler;
+                lifetime?.Add(() => listView.SelectionChanged -= handler);
                 continue;
             }
 
@@ -2410,7 +2451,9 @@ public sealed class WclAvaloniaBuilder
                     throw new WclException($"The Avalonia backend does not implement ComboBox event '{xamlEvent.Name}'.", xamlEvent.Source);
                 if (eventHandlerResolver is null)
                     throw new WclException($"SelectionChanged handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.", xamlEvent.Source);
-                comboBox.SelectionChanged += eventHandlerResolver.ResolveSelectionChanged(xamlEvent.HandlerName, element);
+                var handler = eventHandlerResolver.ResolveSelectionChanged(xamlEvent.HandlerName, element);
+                comboBox.SelectionChanged += handler;
+                lifetime?.Add(() => comboBox.SelectionChanged -= handler);
                 continue;
             }
 
@@ -2421,21 +2464,27 @@ public sealed class WclAvaloniaBuilder
                 switch (xamlEvent.Name)
                 {
                     case "Click":
-                        checkBox.Click += eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, element);
+                        var clickHandler = eventHandlerResolver.ResolveClick(xamlEvent.HandlerName, element);
+                        checkBox.Click += clickHandler;
+                        lifetime?.Add(() => checkBox.Click -= clickHandler);
                         break;
                     case "Checked":
                         var checkedHandler = eventHandlerResolver.ResolveChecked(xamlEvent.HandlerName, element);
-                        checkBox.AddHandler(ToggleButton.IsCheckedChangedEvent, (sender, args) =>
+                        EventHandler<RoutedEventArgs> checkedCallback = (sender, args) =>
                         {
                             if (checkBox.IsChecked == true) checkedHandler(sender, args);
-                        });
+                        };
+                        checkBox.AddHandler(ToggleButton.IsCheckedChangedEvent, checkedCallback);
+                        lifetime?.Add(() => checkBox.RemoveHandler(ToggleButton.IsCheckedChangedEvent, checkedCallback));
                         break;
                     case "Unchecked":
                         var uncheckedHandler = eventHandlerResolver.ResolveUnchecked(xamlEvent.HandlerName, element);
-                        checkBox.AddHandler(ToggleButton.IsCheckedChangedEvent, (sender, args) =>
+                        EventHandler<RoutedEventArgs> uncheckedCallback = (sender, args) =>
                         {
                             if (checkBox.IsChecked != true) uncheckedHandler(sender, args);
-                        });
+                        };
+                        checkBox.AddHandler(ToggleButton.IsCheckedChangedEvent, uncheckedCallback);
+                        lifetime?.Add(() => checkBox.RemoveHandler(ToggleButton.IsCheckedChangedEvent, uncheckedCallback));
                         break;
                     default:
                         throw new WclException($"The Avalonia backend does not implement CheckBox event '{xamlEvent.Name}'.", xamlEvent.Source);
@@ -2446,6 +2495,39 @@ public sealed class WclAvaloniaBuilder
             throw new WclException(
                 $"The Avalonia backend does not implement event '{xamlEvent.Name}'.",
                 xamlEvent.Source);
+        }
+    }
+
+    private sealed class LegacyBuildLifetime
+    {
+        private readonly List<Action> detachActions = new();
+        private bool disposed;
+
+        public void Add(Action detach)
+        {
+            ArgumentNullException.ThrowIfNull(detach);
+            if (disposed)
+            {
+                detach();
+                return;
+            }
+            detachActions.Add(detach);
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            var actions = detachActions.ToArray();
+            detachActions.Clear();
+            List<Exception>? failures = null;
+            for (var index = actions.Length - 1; index >= 0; index--)
+            {
+                try { actions[index](); }
+                catch (Exception exception) { (failures ??= new()).Add(exception); }
+            }
+            if (failures is not null)
+                throw new AggregateException("One or more legacy Avalonia event handlers could not be detached.", failures);
         }
     }
 

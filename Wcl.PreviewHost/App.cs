@@ -91,14 +91,14 @@ internal sealed class App : Application
         Console.Error.WriteLine(exception);
     }
 
-    private static Window CreateFatalErrorWindow()
+    internal static Window CreateFatalErrorWindow()
     {
         return CreateErrorWindow(
             "Preview stopped after a runtime error",
             "The preview was stopped because an unhandled UI callback failed. The current UI state may be inconsistent. Close this window and restart the preview.");
     }
 
-    private static Window CreateStartupErrorWindow(Exception exception)
+    internal static Window CreateStartupErrorWindow(Exception exception)
     {
         var message = exception is FileNotFoundException
             ? $"The XAML file could not be found:\n{XamlPath}"

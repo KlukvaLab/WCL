@@ -259,3 +259,33 @@ Headless regression coverage verifies that close prevents late worker-originated
 The current adapter clears and repopulates the complete native `Items` collection when a Runtime snapshot changes. The cleanup policy intentionally matches that replacement granularity: all old generated visuals are retired, even when some source objects remain in the collection; Avalonia may then request fresh visuals for the surviving items. The registry clears its instance list before disposal, continues through cleanup failures, and remains reusable for the next materialization cycle. Window teardown invokes the same registry cleanup through the owning control's lifetime registration. This is not a permanent cache of item visuals.
 
 Headless regression tests cover `ItemsControl`, `ListView`, and `ComboBox`: item removal releases the removed item's generated binding; old generated visuals for surviving items are released during the full rebuild while their independent ItemsSource observer remains; replacing/clearing `ItemTemplate` releases current generated visuals; and closing the Window releases both template bindings and source-item observers. If native synchronization later becomes incremental rather than clear-and-repopulate, the registry should evolve to dispose only instances associated with removed/replaced containers and retain surviving instances.
+
+
+## Legacy native `BuildWindow` callback ownership
+
+`BuildWindow` is the older native-control path: it constructs Avalonia controls
+without the WCL Runtime visual tree and does not participate in
+`WclAvaloniaRuntimeLifetime`. It therefore uses a separate per-window
+`LegacyBuildLifetime` while recursively building the native control tree.
+
+When `WireEvents` resolves and attaches a supported XAML event handler, the
+lifetime records the matching detach operation. The current legacy event subset
+is Button `Click`, CheckBox `Click` / `Checked` / `Unchecked`, and ListView /
+ComboBox `SelectionChanged`. Closing the Window disposes the owner; a failure
+during partial construction disposes it in the catch path before the original
+build exception is rethrown. Cleanup is idempotent, executes in reverse
+registration order, attempts every detach even if one fails, and aggregates
+cleanup errors.
+
+The legacy path explicitly rejects WCL ControlTemplate/DataTemplate materialization;
+template generation is available only through `BuildRuntimeWindow`. Avalonia's
+own native control themes continue to own their internal template lifecycle.
+This audit covers event delegates installed by WCL's legacy XAML event resolver;
+it does not claim that retaining a closed native control reference makes that
+control unusable, or that custom third-party event sources can be forced to
+release delegates when their remove accessor refuses to detach them.
+
+Regression coverage exercises all four event families and verifies that none
+forward after Window close. A separate failing-build case verifies that the
+partial-construction cleanup path is reached after an earlier child has already
+resolved an event handler.

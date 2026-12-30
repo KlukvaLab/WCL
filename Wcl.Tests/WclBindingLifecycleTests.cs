@@ -807,6 +807,34 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void ThrowingTwoWayGetterEmitsDiagnosticAndLaterWriteBackCanRecover()
+    {
+        var source = new ToggleThrowingTwoWayGetterModel();
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+
+        Assert.Equal("initial", target.Text);
+        source.ThrowOnGet = true;
+        var exception = Record.Exception(() => target.UpdateTextFromPlatform("rejected"));
+
+        Assert.Null(exception);
+        Assert.Equal("initial", source.StoredValue);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingWriteBackFailed, diagnostic.Code);
+        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+        Assert.Equal("Value", diagnostic.Path);
+        Assert.IsType<System.Reflection.TargetInvocationException>(diagnostic.Exception);
+
+        source.ThrowOnGet = false;
+        target.UpdateTextFromPlatform("recovered");
+        Assert.Equal("recovered", source.StoredValue);
+        Assert.Single(sink.Diagnostics);
+    }
+
+    [Fact]
     public void ThrowingTwoWaySetterDoesNotEscapeTargetInputEvent()
     {
         var source = new ThrowingSetterModel();
@@ -999,6 +1027,23 @@ public sealed class WclBindingLifecycleTests
     private sealed class NumericWriteBackModel
     {
         public int Count { get; set; } = 7;
+    }
+
+    private sealed class ToggleThrowingTwoWayGetterModel
+    {
+        public bool ThrowOnGet { get; set; }
+        public int SetterCalls { get; private set; }
+        public string StoredValue { get; private set; } = "initial";
+
+        public string Value
+        {
+            get => ThrowOnGet ? throw new InvalidOperationException("TwoWay getter failed") : StoredValue;
+            set
+            {
+                SetterCalls++;
+                StoredValue = value;
+            }
+        }
     }
 
     private sealed class ThrowingSetterModel
