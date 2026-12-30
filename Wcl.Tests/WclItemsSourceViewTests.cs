@@ -83,6 +83,27 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ReentrantItemNotificationDuringSubscriptionAddDoesNotDuplicateHandler()
+    {
+        var item = new ReentrantItemSubscriptionModel("Ada");
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name", ItemsSource = new object?[] { item } };
+
+        Assert.Equal("Ada", Assert.Single(view.DisplayValues));
+        Assert.Equal(1, item.AddCalls);
+        Assert.Equal(1, item.ActiveSubscriptions);
+        Assert.Equal(1, item.HandlerCount);
+
+        view.ItemsSource = new object?[] { item };
+
+        Assert.Equal(2, item.AddCalls);
+        Assert.Equal(1, item.ActiveSubscriptions);
+        Assert.Equal(1, item.HandlerCount);
+        view.Dispose();
+        Assert.Equal(0, item.ActiveSubscriptions);
+        Assert.Equal(0, item.HandlerCount);
+    }
+
+    [Fact]
     public void ThrowingCollectionSubscriptionAccessorKeepsEnumerableSnapshotUsable()
     {
         var source = new ThrowingCollectionSubscription("first", "second");
@@ -355,6 +376,31 @@ public sealed class WclItemsSourceViewTests
             remove { _propertyChanged -= value; ActiveSubscriptions--; }
         }
         public string Name { get; } = name;
+    }
+
+    private sealed class ReentrantItemSubscriptionModel(string name) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private System.ComponentModel.PropertyChangedEventHandler? _propertyChanged;
+        public int AddCalls { get; private set; }
+        public int ActiveSubscriptions { get; private set; }
+        public int HandlerCount => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public string Name { get; } = name;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                AddCalls++;
+                if (AddCalls == 1)
+                    value?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Name)));
+                _propertyChanged += value;
+                ActiveSubscriptions++;
+            }
+            remove
+            {
+                _propertyChanged -= value;
+                ActiveSubscriptions--;
+            }
+        }
     }
 
     private sealed class ThrowingCollectionSubscription(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged

@@ -33,6 +33,7 @@ public sealed class WclItemsSourceView : IDisposable
     private readonly object _dispatchGate = new();
     private int _generation;
     private bool _refreshPending;
+    private bool _attachingItemSubscriptions;
     private const int MaximumSnapshotItems = 100_000;
 
     public WclItemsSourceView(IWclDispatcher? dispatcher = null)
@@ -220,19 +221,27 @@ public sealed class WclItemsSourceView : IDisposable
         }
 
         DetachObservedItems();
-        foreach (var item in source.OfType<INotifyPropertyChanged>())
+        _attachingItemSubscriptions = true;
+        try
         {
-            if (!_observedItems.Add(item)) continue;
-            try
+            foreach (var item in source.OfType<INotifyPropertyChanged>())
             {
-                item.PropertyChanged += OnItemPropertyChanged;
+                if (!_observedItems.Add(item)) continue;
+                try
+                {
+                    item.PropertyChanged += OnItemPropertyChanged;
+                }
+                catch (Exception)
+                {
+                    _observedItems.Remove(item);
+                    try { item.PropertyChanged -= OnItemPropertyChanged; }
+                    catch (Exception) { /* A failing custom event accessor must not abort the item snapshot. */ }
+                }
             }
-            catch (Exception)
-            {
-                _observedItems.Remove(item);
-                try { item.PropertyChanged -= OnItemPropertyChanged; }
-                catch (Exception) { /* A failing custom event accessor must not abort the item snapshot. */ }
-            }
+        }
+        finally
+        {
+            _attachingItemSubscriptions = false;
         }
 
         var previous = _sourceItems;
@@ -244,6 +253,10 @@ public sealed class WclItemsSourceView : IDisposable
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (_disposed || sender is not INotifyPropertyChanged) return;
+        // A custom add accessor may synchronously raise the event before it has
+        // finished attaching the handler. Display values are read after all adds,
+        // so an owner-thread notification in this narrow window needs no refresh.
+        if (_attachingItemSubscriptions && _dispatcher.CheckAccess()) return;
         // A notification already in flight may arrive after an item was detached.
         // Refreshing the current source is harmless and avoids reading the mutable
         // observer set from a worker thread.
