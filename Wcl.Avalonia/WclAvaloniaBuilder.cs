@@ -414,6 +414,10 @@ public sealed class WclAvaloniaBuilder
             if (element.Children.Count > 1)
                 throw new WclException("Border can contain only one child element.", element.Source);
 
+            // Border has a dedicated Runtime construction path, so apply the shared
+            // FrameworkElement transform parser explicitly before its property loop.
+            ApplyRuntimeRenderTransform(runtimeBorder, element);
+
             foreach (var property in element.Properties)
             {
                 if (property.Name == "Style") continue;
@@ -452,6 +456,7 @@ public sealed class WclAvaloniaBuilder
                         case "IsEnabled": runtimeBorder.IsEnabled = bool.Parse(value); break;
                         case "Opacity": runtimeBorder.Opacity = double.Parse(value, CultureInfo.InvariantCulture); break;
                         case "Visibility": runtimeBorder.Visibility = Enum.Parse<WclVisibility>(value, true); break;
+                        case "RenderTransformOrigin": break; // Parsed once by ApplyRuntimeRenderTransform.
                         case "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan":
                             // Grid owns attached-property placement; the parent Grid applies it
                             // after the child has been constructed.
@@ -2193,6 +2198,10 @@ public sealed class WclAvaloniaBuilder
                         break;
                     case "ColumnSpacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
                         runtimeGrid.ColumnSpacing = ParseSize(value);
+                        break;
+                    // RuntimeRoot synchronization already applies this normalized origin
+                    // to the presenter. Do not try to interpret it as a native Grid property.
+                    case "RenderTransformOrigin" when control is WclAvaloniaPresenter:
                         break;
                     default:
                         throw new WclException(
