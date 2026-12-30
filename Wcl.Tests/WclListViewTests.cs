@@ -98,6 +98,7 @@ public sealed class WclListViewTests
         Assert.Equal(2, row.Children.Count);
         Assert.Equal(new GridLength(180, GridUnitType.Pixel), row.ColumnDefinitions[0].Width);
         Assert.Equal(GridLength.Auto, row.ColumnDefinitions[1].Width);
+        Assert.Equal("WclListViewColumn1", row.ColumnDefinitions[1].SharedSizeGroup);
     }
 
     [Fact]

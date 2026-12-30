@@ -518,6 +518,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     public WclAvaloniaListViewProxy(global::Wcl.Controls.WclListView nativeControl)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
+        Grid.SetIsSharedSizeScope(NativeControl, true);
         NativeControl.DetachedFromVisualTree += (_, _) => _isDetached = true;
         NativeControl.AttachedToVisualTree += (_, _) =>
         {
@@ -555,9 +556,12 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             var grid = new Grid { ColumnSpacing = 12 };
             foreach (var column in definition)
             {
-                grid.ColumnDefinitions.Add(column.Width is { } width
+                var definition = column.Width is { } width
                     ? new ColumnDefinition(new GridLength(width, GridUnitType.Pixel))
-                    : new ColumnDefinition(GridLength.Auto));
+                    : new ColumnDefinition(GridLength.Auto);
+                if (column.Width is null)
+                    definition.SharedSizeGroup = $"WclListViewColumn{grid.ColumnDefinitions.Count}";
+                grid.ColumnDefinitions.Add(definition);
                 var text = new TextBlock
                 {
                     [!TextBlock.TextProperty] = new Binding(column.DisplayMemberPath),
