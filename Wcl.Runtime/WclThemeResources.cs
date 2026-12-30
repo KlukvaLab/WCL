@@ -58,7 +58,7 @@ public partial class FrameworkElement
         private readonly object _dispatchGate = new();
         private bool _hasValue;
         private T? _lastValue;
-        private bool _disposed;
+        private volatile bool _disposed;
         private bool _refreshPending;
         private int _dispatchGeneration;
 
@@ -130,15 +130,26 @@ public partial class FrameworkElement
                 generation = _dispatchGeneration;
             }
 
-            _dispatcher.Post(() =>
+            try
+            {
+                _dispatcher.Post(() =>
+                {
+                    lock (_dispatchGate)
+                    {
+                        if (_disposed || generation != _dispatchGeneration) return;
+                        _refreshPending = false;
+                    }
+                    Refresh(false);
+                });
+            }
+            catch
             {
                 lock (_dispatchGate)
                 {
-                    if (_disposed || generation != _dispatchGeneration) return;
-                    _refreshPending = false;
+                    if (generation == _dispatchGeneration) _refreshPending = false;
                 }
-                Refresh(false);
-            });
+                throw;
+            }
         }
 
         public void Dispose()

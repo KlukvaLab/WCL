@@ -29,7 +29,7 @@ public sealed class WclBindingExpression : IDisposable
     private readonly Func<PropertyInfo, bool>? _propertyAccessPolicy;
     private readonly List<SourceSubscription?> _subscriptions = new();
     private readonly object _dispatchGate = new();
-    private bool _disposed;
+    private volatile bool _disposed;
     private bool _refreshPending;
     private int _pendingRefreshSegment = int.MaxValue;
     private int _dispatchGeneration;
@@ -316,18 +316,33 @@ public sealed class WclBindingExpression : IDisposable
 
         // PropertyChanged may be raised by arbitrary model threads. Coalesce pending
         // refreshes and always rebuild from the earliest changed path segment.
-        _dispatcher.Post(() =>
+        try
         {
-            int segment;
+            _dispatcher.Post(() =>
+            {
+                int segment;
+                lock (_dispatchGate)
+                {
+                    if (_disposed || generation != _dispatchGeneration) return;
+                    segment = _pendingRefreshSegment;
+                    _pendingRefreshSegment = int.MaxValue;
+                    _refreshPending = false;
+                }
+                RefreshPath(segment);
+            });
+        }
+        catch
+        {
             lock (_dispatchGate)
             {
-                if (_disposed || generation != _dispatchGeneration) return;
-                segment = _pendingRefreshSegment;
-                _pendingRefreshSegment = int.MaxValue;
-                _refreshPending = false;
+                if (generation == _dispatchGeneration)
+                {
+                    _refreshPending = false;
+                    _pendingRefreshSegment = int.MaxValue;
+                }
             }
-            RefreshPath(segment);
-        });
+            throw;
+        }
     }
 
     private void RefreshPath(int changedSegment = 0)

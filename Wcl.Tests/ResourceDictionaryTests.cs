@@ -318,6 +318,49 @@ public sealed class ThemeResourceTests
         Assert.Equal(new[] { "initial", "next" }, observed);
     }
 
+    [Fact]
+    public void FailedDynamicResourceDispatcherPostCanBeRetried()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "before");
+        var dispatcher = new ThrowOnceResourceDispatcher();
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add, dispatcher);
+
+        var firstWorker = new Thread(() => Assert.Throws<InvalidOperationException>(() => root.Resources.Set("Accent", "failed")));
+        firstWorker.Start();
+        Assert.True(firstWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, dispatcher.PendingCount);
+
+        var secondWorker = new Thread(() => root.Resources.Set("Accent", "recovered"));
+        secondWorker.Start();
+        Assert.True(secondWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "before", "recovered" }, observed);
+    }
+
+    private sealed class ThrowOnceResourceDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        private int _postCount;
+        public int PendingCount => _pending.Count;
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            if (Interlocked.Increment(ref _postCount) == 1)
+                throw new InvalidOperationException("Dispatcher unavailable.");
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending) { actions = _pending.ToArray(); _pending.Clear(); }
+            foreach (var action in actions) action();
+        }
+    }
+
     private sealed class QueuedResourceDispatcher : IWclDispatcher
     {
         private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;

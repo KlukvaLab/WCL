@@ -110,6 +110,50 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void FailedDispatcherPostCanBeRetriedByLaterSourceNotification()
+    {
+        var dispatcher = new ThrowOnceBindingDispatcher();
+        var source = new ObservableValue("before");
+        var target = new WclTextBlock { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            dispatcher: dispatcher);
+
+        var firstWorker = new Thread(() => Assert.Throws<InvalidOperationException>(() => source.Value = "failed"));
+        firstWorker.Start();
+        Assert.True(firstWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, dispatcher.PendingCount);
+
+        var secondWorker = new Thread(() => source.Value = "recovered");
+        secondWorker.Start();
+        Assert.True(secondWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+
+        Assert.Equal("recovered", target.Text);
+    }
+
+    private sealed class ThrowOnceBindingDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        private int _postCount;
+        public int PendingCount => _pending.Count;
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            if (Interlocked.Increment(ref _postCount) == 1)
+                throw new InvalidOperationException("Dispatcher unavailable.");
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending) { actions = _pending.ToArray(); _pending.Clear(); }
+            foreach (var action in actions) action();
+        }
+    }
+
+    [Fact]
     public void ThrowingSubscriptionRemovalDoesNotPreventLaterPathCleanup()
     {
         var nested = new ObservableValue("value");
