@@ -35,6 +35,8 @@ public sealed class WclBindingExpression : IDisposable
     private bool _refreshPending;
     private int _pendingRefreshSegment = int.MaxValue;
     private int _dispatchGeneration;
+    private bool _writingBack;
+    private readonly Queue<WclBindingTargetValueChangedEventArgs> _pendingWriteBacks = new();
 
     private WclBindingExpression(FrameworkElement target, string path, Action<object?> apply,
         Func<object?> sourceResolver, WclNameScope? nameScope = null, bool trackVisualTree = false,
@@ -141,6 +143,7 @@ public sealed class WclBindingExpression : IDisposable
             _dispatchGeneration++;
             _refreshPending = false;
             _pendingRefreshSegment = int.MaxValue;
+            _pendingWriteBacks.Clear();
         }
         _target.DataContextChanged -= OnDataContextChanged;
         if (_twoWay) _target.BindingTargetValueChanged -= OnTargetValueChanged;
@@ -232,22 +235,50 @@ public sealed class WclBindingExpression : IDisposable
         if (_disposed || !string.Equals(args.PropertyName, _twoWayTargetPropertyName, StringComparison.Ordinal))
             return;
 
+        _pendingWriteBacks.Enqueue(args);
+        if (_writingBack) return;
+
+        _writingBack = true;
+        try
+        {
+            while (!_disposed && _pendingWriteBacks.TryDequeue(out var pending))
+                WriteTargetValueToSource(pending);
+        }
+        finally
+        {
+            _writingBack = false;
+            if (_disposed) _pendingWriteBacks.Clear();
+        }
+    }
+
+    private void WriteTargetValueToSource(WclBindingTargetValueChangedEventArgs args)
+    {
+        int writeGeneration;
+        lock (_dispatchGate)
+        {
+            if (_disposed) return;
+            writeGeneration = _dispatchGeneration;
+        }
+
         try
         {
             object? current = _sourceResolver();
-            if (current is null) return;
+            if (!IsRefreshCurrent(writeGeneration) || current is null) return;
             for (var index = 0; index < _segments.Length - 1; index++)
             {
                 var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
-                if (property is null) return;
+                if (!IsRefreshCurrent(writeGeneration) || property is null) return;
                 current = property.GetValue(current);
-                if (current is null) return;
+                if (!IsRefreshCurrent(writeGeneration) || current is null) return;
             }
 
             var finalProperty = current.GetType().GetProperty(_segments[^1], BindingFlags.Instance | BindingFlags.Public);
-            if (finalProperty?.SetMethod is not { IsPublic: true } || finalProperty.GetIndexParameters().Length != 0 || !IsPropertyAllowed(finalProperty)) return;
+            if (!IsRefreshCurrent(writeGeneration) || finalProperty?.SetMethod is not { IsPublic: true } ||
+                finalProperty.GetIndexParameters().Length != 0 || !IsPropertyAllowed(finalProperty) ||
+                !IsRefreshCurrent(writeGeneration)) return;
             if (!TryConvertSourceValue(args.Value, finalProperty.PropertyType, out var value))
             {
+                if (!IsRefreshCurrent(writeGeneration)) return;
                 ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingConversionFailed,
                     WclDiagnosticSeverity.Warning,
                     $"TwoWay binding '{Path}' could not convert the target value to '{finalProperty.PropertyType.Name}'.",
@@ -255,12 +286,14 @@ public sealed class WclBindingExpression : IDisposable
                 return;
             }
             var existingValue = finalProperty.GetValue(current);
+            if (!IsRefreshCurrent(writeGeneration)) return;
             if (!Equals(existingValue, value)) finalProperty.SetValue(current, value);
         }
         catch (Exception exception)
         {
             // Application model getters/setters are executable code. A failing model
             // must not escape through a UI input event or destabilize the dispatcher.
+            if (!IsRefreshCurrent(writeGeneration)) return;
             ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingWriteBackFailed,
                 WclDiagnosticSeverity.Warning,
                 $"TwoWay binding '{Path}' failed while writing a value back to its source.",

@@ -645,6 +645,45 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWayGetterChangingDataContextPreventsWriteToStaleSource()
+    {
+        var oldSource = new ReentrantTwoWayModel("old");
+        var newSource = new ReentrantTwoWayModel("new");
+        var target = new WclTextBox { DataContext = oldSource };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty, twoWay: true);
+        oldSource.OnRead = () => target.DataContext = newSource;
+
+        target.UpdateTextFromPlatform("user input");
+
+        Assert.Equal("old", oldSource.StoredValue);
+        Assert.Equal("new", newSource.StoredValue);
+        Assert.Equal("new", target.Text);
+    }
+
+    [Fact]
+    public void ReentrantTargetValueChangesAreSerializedDuringTwoWayWriteBack()
+    {
+        var source = new ReentrantTwoWayModel("initial");
+        var target = new WclTextBox { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty, twoWay: true);
+        var nestedRaised = false;
+        source.OnSet = () =>
+        {
+            if (nestedRaised) return;
+            nestedRaised = true;
+            target.UpdateTextFromPlatform("second");
+        };
+
+        target.UpdateTextFromPlatform("first");
+
+        Assert.Equal("second", source.StoredValue);
+        Assert.Equal("second", target.Text);
+        Assert.Equal(1, source.MaximumSetterDepth);
+    }
+
+    [Fact]
     public void ThrowingTwoWaySetterDoesNotEscapeTargetInputEvent()
     {
         var source = new ThrowingSetterModel();
@@ -919,6 +958,49 @@ public sealed class WclBindingLifecycleTests
         }
         public void NotifyValueChanged() =>
             _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class ReentrantTwoWayModel(string value) : INotifyPropertyChanged
+    {
+        private string _value = value;
+        private PropertyChangedEventHandler? _propertyChanged;
+        public Action? OnRead { get; set; }
+        public Action? OnSet { get; set; }
+        public int MaximumSetterDepth { get; private set; }
+        private int _setterDepth;
+        public string StoredValue => _value;
+        public string Value
+        {
+            get
+            {
+                var callback = OnRead;
+                OnRead = null;
+                callback?.Invoke();
+                return _value;
+            }
+            set
+            {
+                _setterDepth++;
+                MaximumSetterDepth = Math.Max(MaximumSetterDepth, _setterDepth);
+                try
+                {
+                    _value = value;
+                    _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+                    var callback = OnSet;
+                    OnSet = null;
+                    callback?.Invoke();
+                }
+                finally
+                {
+                    _setterDepth--;
+                }
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => _propertyChanged -= value;
+        }
     }
 
     private sealed class ReentrantRemovalPath(ObservableValue nested) : INotifyPropertyChanged
