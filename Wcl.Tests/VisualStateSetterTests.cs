@@ -86,6 +86,26 @@ public sealed class VisualStateSetterTests
     }
 
     [Fact]
+    public void VisualStateRejectsDuplicateSettersForTheSameTargetAndProperty()
+    {
+        var state = new WclVisualState("Duplicate");
+        state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "First", WclTextBlock.TextProperty, "one"));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+                "First", WclTextBlock.TextProperty, "two")));
+
+        // The same property on a different target and a different property on the same
+        // target remain independent setters within one state.
+        state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "Second", WclTextBlock.TextProperty, "three"));
+        state.AddSetter(WclVisualStateManager.Setter<WclTextBlock, double>(
+            "First", FrameworkElement.OpacityProperty, 0.5));
+        Assert.Equal(3, state.Setters.Count);
+    }
+
+    [Fact]
     public void PublicCreateFactoryProducesAUsableSetter()
     {
         var control = new WclButton();

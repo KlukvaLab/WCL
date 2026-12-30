@@ -102,6 +102,50 @@ public sealed class DependencyPropertyTests
     }
 
     [Fact]
+    public void MostRecentlyAppliedStyleSourceWinsAndReapplicationPromotesIt()
+    {
+        var owner = new SampleOwner();
+        var firstStyle = new object();
+        var secondStyle = new object();
+
+        owner.SetValueFromStyle(SampleOwner.CountProperty, firstStyle, 10);
+        owner.SetValueFromStyle(SampleOwner.CountProperty, secondStyle, 20);
+        Assert.Equal(20, owner.GetValue(SampleOwner.CountProperty));
+
+        owner.SetValueFromStyle(SampleOwner.CountProperty, firstStyle, 30);
+        Assert.Equal(30, owner.GetValue(SampleOwner.CountProperty));
+
+        Assert.True(owner.ClearValueFromStyle(SampleOwner.CountProperty, firstStyle));
+        Assert.Equal(20, owner.GetValue(SampleOwner.CountProperty));
+    }
+
+    [Fact]
+    public void FailedStyleSourceUpdateRestoresItsPreviousPrecedence()
+    {
+        var owner = new ThrowingOwner();
+        var firstStyle = new object();
+        var secondStyle = new object();
+
+        owner.SetValueFromStyle(ThrowingOwner.ValueProperty, firstStyle, 4);
+        owner.SetValueFromStyle(ThrowingOwner.ValueProperty, secondStyle, 6);
+        Assert.Equal(6, owner.GetValue(ThrowingOwner.ValueProperty));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            owner.SetValueFromStyle(ThrowingOwner.ValueProperty, firstStyle, 9));
+        Assert.Equal(6, owner.GetValue(ThrowingOwner.ValueProperty));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            owner.ClearValueFromStyle(ThrowingOwner.ValueProperty, secondStyle));
+        Assert.Equal(6, owner.GetValue(ThrowingOwner.ValueProperty));
+        Assert.True(owner.HasStyleValue(ThrowingOwner.ValueProperty, secondStyle));
+
+        owner.SetValueFromStyle(ThrowingOwner.ValueProperty, firstStyle, 5);
+        Assert.Equal(5, owner.GetValue(ThrowingOwner.ValueProperty));
+        Assert.True(owner.ClearValueFromStyle(ThrowingOwner.ValueProperty, firstStyle));
+        Assert.Equal(6, owner.GetValue(ThrowingOwner.ValueProperty));
+    }
+
+    [Fact]
     public void ClearingLocalValueWhileVisualStateIsActiveRevealsMetadataDefaultAfterOverlayEnds()
     {
         var owner = new SampleOwner();

@@ -100,7 +100,7 @@ public static class DependencyPropertyRegistry
 public class DependencyObject
 {
     private readonly Dictionary<object, object?> _localValues = new();
-    private readonly Dictionary<object, Dictionary<object, object?>> _styleValues = new();
+    private readonly Dictionary<object, Dictionary<object, ValueEntry>> _styleValues = new();
     private readonly Dictionary<object, Dictionary<object, ValueEntry>> _visualStateValues = new();
     private readonly HashSet<object> _propertiesInCallbacks = new(ReferenceEqualityComparer.Instance);
     private long _valueSequence;
@@ -124,8 +124,18 @@ public class DependencyObject
 
         if (_localValues.TryGetValue(property, out var value))
             return (T)value!;
-        if (_styleValues.TryGetValue(property, out var styles) && styles.Count > 0)
-            return (T)styles.Values.Last()!;
+        if (_styleValues.TryGetValue(property, out var styles))
+        {
+            ValueEntry? winningStyle = null;
+            foreach (var entry in styles.Values)
+            {
+                if (winningStyle is null || entry.Sequence > winningStyle.Sequence)
+                    winningStyle = entry;
+            }
+
+            if (winningStyle is not null)
+                return (T)winningStyle.Value!;
+        }
         return property.Metadata.DefaultValue;
     }
 
@@ -177,13 +187,13 @@ public class DependencyObject
         EnsurePropertyCanBeMutated(property);
         var oldValue = GetValue(property);
         if (!_styleValues.TryGetValue(property, out var styles))
-            _styleValues.Add(property, styles = new Dictionary<object, object?>(ReferenceEqualityComparer.Instance));
+            _styleValues.Add(property, styles = new Dictionary<object, ValueEntry>(ReferenceEqualityComparer.Instance));
         var hadPrevious = styles.TryGetValue(source, out var previous);
-        styles[source] = value;
+        styles[source] = new ValueEntry(value, ++_valueSequence);
         try { NotifyIfEffectiveValueChanged(property, oldValue, GetValue(property)); }
         catch
         {
-            if (hadPrevious) styles[source] = previous;
+            if (hadPrevious) styles[source] = previous!;
             else styles.Remove(source);
             if (styles.Count == 0) _styleValues.Remove(property);
             throw;
@@ -205,7 +215,7 @@ public class DependencyObject
         catch
         {
             if (!_styleValues.TryGetValue(property, out styles))
-                _styleValues.Add(property, styles = new Dictionary<object, object?>(ReferenceEqualityComparer.Instance));
+                _styleValues.Add(property, styles = new Dictionary<object, ValueEntry>(ReferenceEqualityComparer.Instance));
             styles[source] = previous;
             throw;
         }

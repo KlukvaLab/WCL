@@ -37,6 +37,13 @@ rather than inferred from the presence of a corresponding native Avalonia object
   on its owner thread.
 - Effective-value change callbacks run only when the effective value changes.
   They may read the current property and may mutate a different property.
+- Within the Style layer, the most recently applied source wins. Reapplying an
+  existing source promotes it; a failed callback restores the exact previous
+  entry and precedence. VisualState overlays use the same explicit sequence
+  model, but remain a higher-priority layer than Local and Style values.
+- One VisualState cannot contain duplicate setters for the same target-name and
+  dependency-property identity. This removes order-dependent overwrites and
+  keeps the transition snapshot model one-entry-per-target/property.
 - A validation or property-changed callback cannot mutate the same
   object/property pair while it is active. WCL rejects this with
   `InvalidOperationException` before the nested mutation changes a value source.

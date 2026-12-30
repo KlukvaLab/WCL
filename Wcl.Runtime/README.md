@@ -9,11 +9,12 @@
 - Attached properties can be stored on any `DependencyObject`.
 - Effective values currently resolve in this order: visual-state overlays, local values, style values, then the metadata default.
 - `SetValue` updates the local value without replacing an active style or visual-state value. Change callbacks run only when the effective value changes.
-- `SetValueFromStyle` / `ClearValueFromStyle` manage values keyed by a style-setter source token. Style values are below local values and visual-state overlays; clearing a local value reveals the active style value.
+- `SetValueFromStyle` / `ClearValueFromStyle` manage values keyed by a style-setter source token. Style values are below local values and visual-state overlays; clearing a local value reveals the active style value. When multiple style sources are registered, the most recently applied source wins; updating an existing source promotes it. Failed callback notifications restore both its previous value and its previous precedence.
 - `ClearValue` removes the local value and reveals the active visual-state value, style value, or metadata default.
 - If a property-changed callback throws during `SetValue`, `ClearValue`, `SetValueFromStyle`, `ClearValueFromStyle`, `SetValueFromVisualState` or `ClearValueFromVisualState`, the individual storage mutation is rolled back before the exception propagates. A multi-property visual-state transition snapshots all affected value-source entries and restores them in reverse order if applying or clearing a setter fails. Rollback callback failures are aggregated with the original transition failure. Side effects performed by callbacks outside the dependency-property value store cannot be rolled back.
 - A validation or property-changed callback may read its property and may mutate other properties, but cannot mutate the same object/property pair while that callback is executing. The attempted mutation throws before changing any value source; this prevents recursive notifications and rollback from overwriting nested writes.
 - `SetValueFromVisualState` / `ClearValueFromVisualState` manage temporary values keyed by a stable source token. Visual-state values override local values; multiple sources use most-recently-applied order as the current deterministic WCL policy.
+- Each `WclVisualState` rejects duplicate setters for the same target name and dependency-property descriptor; separate properties or separate targets remain independent.
 - Clearing a visual-state source reveals the latest local value, including local changes made while the overlay was active.
 - All sources use the registered property's validation predicate before mutating state. A descriptor instance is the identity key for the value stored on an object.
 

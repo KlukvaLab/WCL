@@ -19,6 +19,11 @@ public sealed class WclVisualState
     public void AddSetter(WclVisualStateSetter setter)
     {
         ArgumentNullException.ThrowIfNull(setter);
+        if (_setters.Any(existing =>
+            string.Equals(existing.TargetName, setter.TargetName, StringComparison.Ordinal) &&
+            ReferenceEquals(existing.PropertyIdentity, setter.PropertyIdentity)))
+            throw new InvalidOperationException(
+                $"Visual state '{Name}' already sets the same dependency property on target '{setter.TargetName}'.");
         _setters.Add(setter);
     }
 }
