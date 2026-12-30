@@ -153,10 +153,16 @@ public sealed class WclListViewTests
         var header = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Name");
         var cityHeader = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
         var headerScroll = Assert.Single(header.GetVisualAncestors().OfType<ScrollViewer>());
+        var headerViewport = Assert.Single(headerScroll.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Presenters.ScrollContentPresenter>());
+        Assert.True(headerViewport.ClipToBounds, "The header viewport must clip content outside its visible bounds.");
         var itemsPresenter = Assert.Single(listView.GetVisualDescendants().OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
         var itemsScroll = Assert.Single(itemsPresenter.GetVisualAncestors().OfType<ScrollViewer>());
         Assert.True(itemsScroll.Extent.Width > itemsScroll.Viewport.Width,
             $"Expected horizontal overflow; extent={itemsScroll.Extent}, viewport={itemsScroll.Viewport}");
+        var itemsViewport = Assert.Single(itemsScroll.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Presenters.ScrollContentPresenter>());
+        Assert.True(itemsViewport.ClipToBounds, "The item viewport must clip content outside its visible bounds.");
         var firstCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Ada");
         var secondCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "A city name wider than the viewport");
         var headerOrigin = header.TranslatePoint(new Point(0, 0), listView);
@@ -172,6 +178,56 @@ public sealed class WclListViewTests
 
         itemsScroll.Offset = new Vector(80, 0);
         Assert.Equal(80, headerScroll.Offset.X, precision: 3);
+
+        window.Close();
+        Application.Current.Styles.Remove(fluentTheme);
+    }
+
+    [Fact]
+    public void GridViewAutoColumnsShareMeasuredWidthsBetweenHeaderAndRows()
+    {
+        var listView = new Wcl.Controls.WclListView { Width = 420, Height = 180 };
+        listView.SetGridViewColumns(new[] { ("A substantially longer name header", (double?)null), ("City", (double?)null) });
+        listView.ItemTemplate = new global::Avalonia.Controls.Templates.FuncDataTemplate<object?>(
+            (_, _) =>
+            {
+                var grid = new Grid { ColumnSpacing = 12 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)
+                    { SharedSizeGroup = "WclListViewColumn0" });
+                grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)
+                    { SharedSizeGroup = "WclListViewColumn1" });
+                grid.Children.Add(new TextBlock { Text = "Ada" });
+                var city = new TextBlock { Text = "A city name considerably wider than its header" };
+                Grid.SetColumn(city, 1);
+                grid.Children.Add(city);
+                return grid;
+            });
+        listView.Items.Add("item");
+
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        Application.Current!.Styles.Add(fluentTheme);
+        var window = new Window { Width = 460, Height = 220, Content = listView };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var headerName = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "A substantially longer name header");
+        var headerCity = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
+        var rowName = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Ada");
+        var rowCity = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "A city name considerably wider than its header");
+        var headerNameGrid = headerName.GetVisualAncestors().OfType<Grid>().First();
+        var headerCityGrid = headerCity.GetVisualAncestors().OfType<Grid>().First();
+        var rowGrid = rowName.GetVisualAncestors().OfType<Grid>().First();
+        Assert.Same(headerNameGrid, headerCityGrid);
+        Assert.Equal(headerNameGrid.ColumnDefinitions[0].ActualWidth, rowGrid.ColumnDefinitions[0].ActualWidth, precision: 3);
+        Assert.Equal(headerNameGrid.ColumnDefinitions[1].ActualWidth, rowGrid.ColumnDefinitions[1].ActualWidth, precision: 3);
+
+        var headerCityOrigin = headerCity.TranslatePoint(new Point(0, 0), listView);
+        var rowCityOrigin = rowCity.TranslatePoint(new Point(0, 0), listView);
+        Assert.NotNull(headerCityOrigin);
+        Assert.NotNull(rowCityOrigin);
+        Assert.Equal(headerCityOrigin!.Value.X, rowCityOrigin!.Value.X, precision: 3);
 
         window.Close();
         Application.Current.Styles.Remove(fluentTheme);
