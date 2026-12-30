@@ -55,9 +55,12 @@ public partial class FrameworkElement
         private readonly Action<T> _apply;
         private readonly IWclDispatcher _dispatcher;
         private readonly List<WclResourceDictionary> _observed = new();
+        private readonly object _dispatchGate = new();
         private bool _hasValue;
         private T? _lastValue;
         private bool _disposed;
+        private bool _refreshPending;
+        private int _dispatchGeneration;
 
         public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply, IWclDispatcher dispatcher)
         {
@@ -70,7 +73,14 @@ public partial class FrameworkElement
 
         public void RefreshScope()
         {
-            if (_disposed) return;
+            lock (_dispatchGate)
+            {
+                if (_disposed) return;
+                // Scope changes are processed synchronously by the Runtime owner and
+                // supersede any queued notification from the previous scope.
+                _dispatchGeneration++;
+                _refreshPending = false;
+            }
             foreach (var dictionary in _observed) dictionary.Changed -= OnDictionaryChanged;
             _observed.Clear();
             for (UIElement? current = _owner; current is not null; current = current.Parent)
@@ -106,23 +116,40 @@ public partial class FrameworkElement
 
         private void ScheduleRefresh()
         {
-            if (_disposed) return;
             if (_dispatcher.CheckAccess())
             {
                 Refresh(false);
                 return;
             }
 
+            int generation;
+            lock (_dispatchGate)
+            {
+                if (_disposed || _refreshPending) return;
+                _refreshPending = true;
+                generation = _dispatchGeneration;
+            }
+
             _dispatcher.Post(() =>
             {
-                if (!_disposed) Refresh(false);
+                lock (_dispatchGate)
+                {
+                    if (_disposed || generation != _dispatchGeneration) return;
+                    _refreshPending = false;
+                }
+                Refresh(false);
             });
         }
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
+            lock (_dispatchGate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _dispatchGeneration++;
+                _refreshPending = false;
+            }
             _owner.ActualThemeChanged -= OnThemeChanged;
             foreach (var dictionary in _observed) dictionary.Changed -= OnDictionaryChanged;
             _observed.Clear();

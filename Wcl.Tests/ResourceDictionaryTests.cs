@@ -190,6 +190,68 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceWorkerNotificationsAreCoalesced()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "before");
+        var dispatcher = new QueuedResourceDispatcher();
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add, dispatcher);
+
+        var firstWorker = new Thread(() => root.Resources.Set("Accent", "middle"));
+        firstWorker.Start();
+        firstWorker.Join();
+        var secondWorker = new Thread(() => root.Resources.Set("Accent", "after"));
+        secondWorker.Start();
+        secondWorker.Join();
+
+        Assert.Equal(1, dispatcher.PendingCount);
+        Assert.Equal(new[] { "before" }, observed);
+
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "before", "after" }, observed);
+    }
+
+    [Fact]
+    public void DynamicResourceOwnerThreadRefreshInvalidatesQueuedWorkerNotification()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "initial");
+        var dispatcher = new QueuedResourceDispatcher();
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add, dispatcher);
+
+        var worker = new Thread(() => root.Resources.Set("Accent", "stale"));
+        worker.Start();
+        worker.Join();
+        root.Resources.Set("Accent", "current");
+
+        Assert.Equal(new[] { "initial", "current" }, observed);
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+        Assert.Equal(new[] { "initial", "current" }, observed);
+    }
+
+    [Fact]
+    public void DisposingDynamicResourceInvalidatesQueuedWorkerNotification()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "before");
+        var dispatcher = new QueuedResourceDispatcher();
+        var observed = new List<string>();
+        var binding = root.BindDynamicResource<string>("Accent", observed.Add, dispatcher);
+
+        var worker = new Thread(() => root.Resources.Set("Accent", "after"));
+        worker.Start();
+        worker.Join();
+        binding.Dispose();
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "before" }, observed);
+    }
+
+    [Fact]
     public void DynamicResourceRebindsWhenElementIsReparented()
     {
         var firstRoot = new WclStackPanel(); var secondRoot = new WclStackPanel(); var child = new WclTextBlock();
@@ -258,9 +320,10 @@ public sealed class ThemeResourceTests
 
     private sealed class QueuedResourceDispatcher : IWclDispatcher
     {
+        private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
         private readonly Queue<Action> _pending = new();
         public int PendingCount => _pending.Count;
-        public bool CheckAccess() => false;
+        public bool CheckAccess() => Environment.CurrentManagedThreadId == _ownerThreadId;
         public void Post(Action action)
         {
             lock (_pending) _pending.Enqueue(action);
