@@ -1,6 +1,4 @@
 using Avalonia;
-using Wcl.IR;
-using Wcl.Parser;
 
 namespace Wcl.PreviewHost;
 
@@ -12,21 +10,18 @@ internal static class Program
         try
         {
             var options = PreviewOptions.Parse(args);
-            var document = WclXamlParser.ParseFile(options.XamlPath);
-
-            App.Document = document;
+            App.XamlPath = options.XamlPath;
             App.Theme = options.Theme;
-
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(Array.Empty<string>());
         }
-        catch (WclException exception)
+        catch (ArgumentException exception)
         {
-            Console.Error.WriteLine($"WCL: {exception.Message}");
+            Console.Error.WriteLine(exception.Message);
             return 2;
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"Preview Host failed: {exception}");
+            Console.Error.WriteLine($"Preview Host failed before the UI could start: {exception}");
             return 1;
         }
     }

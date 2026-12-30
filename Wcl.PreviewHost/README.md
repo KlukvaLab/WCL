@@ -12,6 +12,16 @@ Or, from this project directory:
 dotnet run -- --xaml Samples/VisualStates.xaml
 ```
 
+## Startup errors
+
+XAML file loading, parsing, and Runtime window construction happen inside the
+Avalonia application startup boundary. If any of these steps fails, PreviewHost
+writes the full exception (including stack trace and inner exception details) to
+stderr and opens a small fallback window with the main error message. This keeps
+an invalid or unsupported document from terminating the preview before the user
+can see why it failed. Command-line argument errors still print usage/error text
+to stderr and exit with code 2 because Avalonia has not started yet.
+
 ## Visual states sample
 
 `Samples/VisualStates.xaml` demonstrates automatic input-state integration for a templated Button and CheckBox:
