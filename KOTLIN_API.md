@@ -2,10 +2,7 @@
 
 ## Goal
 
-Kotlin/Native is the primary consumer. Kotlin supplies XAML and data/context to
-WCL; WCL parses and builds the runtime tree, owns the Avalonia controls, and
-renders the result. Kotlin must not recreate the visual tree in Compose and
-must not need to understand WCL's internal .NET object model.
+Kotlin/Native is the primary application implementation language, but WCL is the host. A compiled Kotlin shared library exports `startApp`; WCL loads it, initializes the Kotlin application through a versioned C ABI, and owns the Avalonia window, runtime tree and rendering. Kotlin supplies UI descriptions, state and callbacks; it does not load WCL into a Kotlin-owned window.
 
 This is analogous to the *developer-facing workflow* of
 [`compose-fluent/kotlin-winrt`](https://github.com/compose-fluent/kotlin-winrt):
@@ -19,27 +16,32 @@ into WCL.
 
 ## Required programming model
 
-The eventual Kotlin API should feel like a UI toolkit, not like a remote preview
-service. A Kotlin caller should be able to:
+The Kotlin application exports `startApp` and optional lifecycle callbacks. WCL
+loads the shared library, negotiates ABI compatibility, starts the Kotlin
+application and provides a host function table. Kotlin submits an initial XAML
+document, then sends bounded state updates and receives UI events through
+registered callbacks. WCL owns the native window and all rendering.
 
-1. initialize WCL once for the process/application;
-2. create a WCL view from an XAML string (or a document handle);
-3. provide a constrained data context and event callback bridge;
-4. attach the view to a native host/container and set its available size;
-5. update data/context and receive UI events;
-6. dispose the view and release all native/.NET resources.
-
-The XAML document remains data. Event handlers and bindings cross the boundary
-as registered callback IDs / typed values, never as executable XAML text,
-reflection paths, arbitrary CLR type names, or serialized delegates. Unsupported
-XAML remains a structured diagnostic.
+The XAML document remains data. Event handlers cross the boundary as callback
+IDs / typed values, never as executable XAML text, reflection paths, arbitrary
+CLR type names, or serialized delegates. Unsupported XAML remains a structured
+diagnostic.
 
 ## Architecture boundary
 
+The current target is the WCL-hosted application model documented in [`docs/architecture/kotlin-application-host.md`](docs/architecture/kotlin-application-host.md). The earlier foreign-host surface-embedding discussion below is retained only as a fallback if a future requirement explicitly demands embedding inside a Kotlin-owned window; it is not a prerequisite for the initial architecture.
+
 ```text
-Kotlin/Native application
-  ├─ XAML source + typed data/event callbacks
-  └─ WCL Kotlin bindings (cinterop over a stable C ABI)
+WCL Runtime Host (.NET + Avalonia)
+  ├─ loads Kotlin shared library (.so / .dll)
+  ├─ resolves and calls startApp(WclApplicationApi*)
+  └─ owns window, UI thread and render loop
+          │
+          ▼
+  Kotlin/Native application (C ABI exports + host callbacks)
+          │
+          ▼
+  WCL UI ABI / application API
           │
           ▼
   WCL native facade / hostfxr or NativeAOT adapter
@@ -51,7 +53,7 @@ Kotlin/Native application
   Parser → IR → Compat → Runtime → Avalonia backend
           │
           ▼
-  Native render surface hosted by the Kotlin application
+  Avalonia native window owned by WCL
 ```
 
 Keep the public ABI language-neutral and C-compatible: opaque handles, fixed
@@ -69,44 +71,29 @@ callbacks, and shutdown.
 
 ## Rendering and host integration
 
-A C ABI only solves calls into WCL; it does not automatically make Avalonia's
-rendered UI embeddable in a Kotlin-owned window. This is a first-class part of
-the API and must be prototyped before the ABI is frozen.
+The initial model is a WCL-owned top-level Avalonia window. The host contract
+covers window creation, resize, DPI, visibility, focus, keyboard/pointer input,
+clipboard, accessibility, popup ownership and teardown. Kotlin does not need to
+embed an Avalonia surface into a Compose-owned window.
 
-The host contract needs to cover:
-
-- creating/attaching a render surface to a platform-native parent or supplying
-  a host-owned surface;
-- resize, scale factor, DPI, visibility, focus and activation;
-- pointer, keyboard, text input, clipboard and accessibility forwarding;
-- rendering/presentation synchronization and UI-thread ownership;
-- native child windows/popups (ComboBox/Flyout), z-order and teardown.
-
-On Windows, validate HWND hosting and input/focus handoff. On Linux, do not
-assume X11 and Wayland have the same embedding mechanism; validate the intended
-backend/session separately. If Avalonia cannot render into a foreign host with
-the required behavior, the fallback is a WCL-owned top-level window or a
-platform-specific host adapter—not silently reverting to a JSON preview
-process while claiming in-process embedding.
+Foreign HWND/X11/Wayland embedding is deferred unless a concrete product
+requirement emerges. Windows and Linux still need real desktop smoke tests for
+WCL-owned windows and input behavior.
 
 ## Initial API surface (proposal)
 
-- `wcl_initialize(config) -> status`
 - `wcl_get_abi_version() -> version`
-- `wcl_view_create(xaml_utf8, length, options, out_view, out_diagnostics)`
-- `wcl_view_set_data(view, value_handle)`
-- `wcl_view_set_size(view, width, height, scale_factor)`
-- `wcl_view_attach(view, host_descriptor)` / `wcl_view_detach(view)`
-- `wcl_view_set_event_callback(view, callback_id, callback, user_data)`
-- `wcl_view_dispatch_input(view, input_event)` (only if host forwarding is
-  required by the chosen Avalonia embedding path)
-- `wcl_view_destroy(view)`
-- explicit release functions for returned buffers/diagnostics.
+- `startApp(const WclApplicationApi* host)` exported by the Kotlin shared library
+- `host.submit_xaml(bytes, length, options, out_view, out_diagnostics)`
+- `host.update_data(view, value_record)`
+- `host.register_event_handler(view, event_id, callback_id)`
+- `host.log(level, bytes, length)` and `host.report_diagnostic(...)`
+- optional Kotlin `stopApp(reason)` lifecycle export
+- explicit release functions for returned buffers/handles.
 
-This list is illustrative, not a frozen ABI. Prefer a small opaque-handle API
-and typed value/event records over a large mirrored WinUI object API. Kotlin
-should not be required to manipulate individual WCL controls unless a concrete
-use case proves that necessary; the XAML is the UI description.
+The exact C signatures are not frozen. Prefer opaque handles, fixed-width
+integers, UTF-8 buffers with explicit lengths and versioned function tables.
+Do not mirror the entire WinUI object model across the ABI.
 
 ## Safety and lifecycle requirements
 
@@ -125,15 +112,11 @@ use case proves that necessary; the XAML is the UI description.
 
 ## Implementation order
 
-1. **Host feasibility spike:** one static XAML view, one real Avalonia control,
-   attach to a foreign native host on Windows and Linux, resize/input/close.
-2. **ABI spike:** create/destroy view and retrieve diagnostics using opaque
-   handles from a tiny Kotlin/Native `cinterop` consumer.
-3. **Lifecycle and event spike:** one Button click callback, one data update,
-   background-thread rejection/marshalling and deterministic disposal.
+1. **Application loading spike:** load a Kotlin/Native `.so` / `.dll`, resolve `startApp`, negotiate ABI version and shut down safely.
+2. **UI spike:** Kotlin submits XAML to a WCL-owned Avalonia window and receives structured diagnostics.
+3. **Lifecycle and event spike:** one Button click callback, one data update, UI-thread dispatch and deterministic library/view disposal.
 4. **Public `Wcl.Api` facade and generated Kotlin cinterop declarations.**
 5. **Packaging:** native library/runtime distribution per OS/architecture,
    version compatibility, signing where relevant, and clean-machine smoke tests.
 
-Keep a separate-process preview host for editor development if useful, but it
-is not the primary runtime contract for the Kotlin application.
+Keep the existing separate-process Preview Host for editor development. It is not the application-host contract. The initial application runtime is WCL-owned and loads Kotlin as a shared library.

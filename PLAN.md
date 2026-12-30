@@ -1,6 +1,6 @@
 # WCL implementation plan
 
-- **Status:** active roadmap; Phase 3 framework/runtime semantics in progress, with template and visual-state foundations implemented
+- **Status:** active roadmap; existing XAML/runtime milestones remain in progress. Kotlin/Native application hosting is a new architecture track, documented separately and not yet implemented.
 - **Last reviewed:** 2026-12-30
 - **Scope:** standalone WCL repository; Kotlin Designer remains a separate consumer through a versioned, language-neutral API.
 
@@ -109,7 +109,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Extend Binding validation and target coverage further. Explicit/default OneWay, OneTime, scalar FallbackValue/TargetNullValue, and the current constrained TwoWay targets are materialized. OneWay targets include common FrameworkElement properties (Width, Height, Margin, alignments, IsEnabled, Opacity, Visibility), including panel and Border paths with native alignment synchronization. Added live OneWay bindings for TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding, and ScrollViewer scrollbar visibility / BringIntoViewOnFocusChange; remaining control-specific properties and conversion/error-policy parity are open.
 - [x] Add one-way `ElementName` bindings through active namescopes and `RelativeSource FindAncestor` with `AncestorType` / `AncestorLevel`; re-resolve on name registration and visual-tree reparenting. The current Avalonia builder materializes these sources for `TextBlock.Text`, `TextBox.Text`, and `Content` on Button, Border, and ContentPresenter.
 - [ ] Research `x:Bind` separately; it requires compile-time code generation and is not part of the initial runtime subset.
-- [ ] Implement the separate Designer ↔ WCL preview/update contract as needed; it is not a substitute for the in-process Kotlin application API.
+- [ ] Keep the Designer ↔ WCL preview/update contract separate from the Kotlin application ABI; define it only as needed for editor integration.
 - [ ] Keep Kotlin `xaml-core` authoritative for editing and round-trip preservation.
 
 ### Phase 7 — Composition, animation, and compatibility hardening
@@ -117,7 +117,10 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities.
 - [ ] Evaluate effects and advanced composition features individually; do not promise full Microsoft.UI.Composition compatibility.
 - [ ] Maintain a compatibility matrix for supported, partial, unsupported, and intentionally unsafe features.
-- [ ] Implement the Kotlin/Native-facing in-process C ABI and Avalonia host integration described in `KOTLIN_API.md`; prove native surface embedding on Windows and Linux before freezing the ABI.
+- [ ] Implement WCL Runtime Host loading of Kotlin/Native shared libraries (`.so` / `.dll`) and the `startApp` Application ABI described in `docs/architecture/kotlin-application-host.md`.
+- [ ] Implement the UI ABI for Kotlin-supplied XAML, state updates and callbacks.
+- [ ] Implement the Host ABI for diagnostics, lifecycle, logging and negotiated capabilities.
+- [ ] Prove WCL-owned Avalonia windows, event round-trips and deterministic shutdown on Linux and Windows. Foreign-window embedding is deferred.
 - [ ] Add cross-platform CI and real desktop smoke tests where runners permit.
 
 **Exit criteria:** documented feature matrix, reproducible CI, and clear compatibility claims.
@@ -130,6 +133,18 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - **Required investigation:** capture deterministic Skia frames at the original and narrow sizes; inspect lower `Border`, child `TextBlock`, WCL `LayoutSlot` / `ArrangedRect`, native `Bounds`, coordinate transforms and effective clip regions. Determine whether the lost content comes from measure, arrange, child ownership, clipping, or render invalidation.
 - **Acceptance criteria:** a regression test must demonstrate visible lower-content pixels in the rendered frame at the reproducing size and verify that clipping occurs only where the intended viewport / element clip requires it. Also retain geometry assertions and manually recheck the Preview Host on desktop.
 - **Product impact:** severity is not yet established. The current sample proves a visible defect, but it does not yet show whether common application layouts will encounter it. Keep this item separate from general Grid support and do not infer broad usability from headless geometry tests alone.
+
+
+## New product direction: WCL-hosted Kotlin applications
+
+- **Status:** architecture proposal recorded; implementation has not started.
+- WCL is the host process and owns Avalonia, the native window, UI thread and rendering.
+- Kotlin/Native is compiled as a shared library and exports `startApp` through a stable C ABI.
+- Kotlin provides UI descriptions (initially XAML), application state and event callbacks. WCL parses and renders the UI and forwards input events to Kotlin.
+- The contract is split into Application ABI (startup/lifecycle), UI ABI (XAML/state/events) and Host ABI (capabilities/diagnostics/services).
+- The initial design uses a WCL-owned top-level window. Embedding an Avalonia surface into a Kotlin-owned HWND/X11/Wayland window is explicitly deferred.
+- Native libraries are trusted executable code; XAML remains untrusted data and cannot request arbitrary library loading.
+- See [`docs/architecture/kotlin-application-host.md`](docs/architecture/kotlin-application-host.md) for ownership, shutdown order, security constraints and the minimal proof of concept.
 
 ## Engineering rules
 
@@ -147,6 +162,9 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 2. Extend WCL-owned templates beyond Button. CheckBox now accepts the same bounded one-root ControlTemplate path and TemplateBinding subset, and its CommonStates / FocusStates / three-value CheckStates update from native input and runtime state. TemplateBinding now also carries focus order and UI Automation metadata to template visuals. Template resources, selectors, and full WinUI lifecycle semantics remain deferred. TextBox now has WCL base, pointer-over, focus and disabled visual styling over Avalonia's native editing template; a fully independent template remains deferred until the complete editing interaction contract can be preserved and tested.
 3. Validate assistive-technology exposure in real desktop sessions. Basic Focusable, TabIndex and AutomationProperties mapping exists, and native Tab / Shift+Tab traversal order is covered by a shown-window integration test; full WinUI focus and accessibility parity remains open.
 4. Extend Binding validation and target coverage beyond the current OneWay/OneTime/TwoWay subset. The untrusted-document path now requires `[WclBindingAccessible]` on each source property, including intermediate path segments; trusted builder behavior remains unchanged. Live OneWay bindings now also cover TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding and ScrollViewer settings. OneTime snapshots, transactional initialization and subscription/disposal cleanup are already regression-tested.
+
+
+5. Prototype WCL-hosted Kotlin/Native applications: shared-library `startApp`, versioned Application/UI/Host ABI, one TextBlock + Button, event round-trip and deterministic shutdown. Do not start with foreign-window embedding.
 
 ## Verification commands
 
