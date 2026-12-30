@@ -198,3 +198,25 @@ Audit conclusion: existing dispatcher paths cover the asynchronous notification
 sources they were designed for. Direct Runtime object mutation and event delivery
 remain caller-serialized owner-thread operations; no general thread-safety claim
 is made.
+
+## Runtime ownership lifecycle: current Avalonia host
+
+An Avalonia-backed Runtime tree is created together with native Avalonia controls.
+The host must therefore call `BuildRuntimeWindow` on the Avalonia UI thread; the
+resulting Runtime object graph is treated as owned by that thread from creation.
+This is a usage contract, not currently a Runtime-wide runtime check. The
+`IWclDispatcher` used for selected notifications does not establish or enforce
+ownership for every object in the graph.
+
+Ownership does not depend on the later `AttachedToVisualTree` event. A root may
+be built before its Window is shown, and a Window may be hidden or detached and
+shown again; neither operation changes the Runtime tree's owner. Removing or
+reparenting a Runtime child also does not transfer ownership: the whole object
+graph remains UI-thread-affine. There is no supported transfer of an existing
+Runtime tree to another dispatcher or UI thread.
+
+A general fail-fast ownership mechanism remains deferred. It would need to cover
+root and descendant adoption, detach/reparent semantics, templates, and
+binding/resource lifetimes together. A dispatcher field on each `DependencyObject`
+would not by itself define those transitions, and silently dispatching synchronous
+mutation APIs would change their semantics.
