@@ -251,3 +251,7 @@ dotnet run --project Wcl.PreviewHost
 ### RenderTransform initial support (2026-12-30)
 
 Added backend-neutral `FrameworkElement.RenderTransform` and immutable Runtime values for `TranslateTransform`, `ScaleTransform`, and `RotateTransform`. The compatibility registry accepts the `RenderTransform` property element; the Runtime builder validates one transform object and finite literal numeric values, then the Avalonia adapter maps the value to native media transforms. `TransformGroup`, `RenderTransformOrigin`, resources, and bindings remain unsupported. Added XAML/native-value regression coverage; `dotnet test Wcl.Tests/Wcl.Tests.csproj --no-restore -m:1` passes 468/468. Pixel-level rendering and hit-test parity still require separate Skia/desktop verification.
+
+### Transform composition and origin (2026-12-30)
+
+Extended `RenderTransform` with nested `TransformGroup` support (up to 32 levels) and `RenderTransformOrigin` as a normalized pair of finite literal coordinates, defaulting to `0.5,0.5`. Transform child order is preserved and mapped to Avalonia's native `TransformGroup`; the origin maps to Avalonia's relative origin. Added a regression test for group composition and origin. `dotnet test Wcl.Tests/Wcl.Tests.csproj --no-restore -m:1` passes 469/469. Bindings, resources, style setters, animation and pixel-level/hit-test verification remain open.

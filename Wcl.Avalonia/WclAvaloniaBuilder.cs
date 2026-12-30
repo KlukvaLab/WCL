@@ -1406,14 +1406,6 @@ public sealed class WclAvaloniaBuilder
         var declarations = element.PropertyElements.Where(property => property.Name == "RenderTransform").ToArray();
         if (declarations.Length > 1)
             throw new WclException("RenderTransform can be declared only once.", declarations[1].Source);
-        if (declarations.Length == 0) return;
-
-        var declaration = declarations[0];
-        if (declaration.Items.Count != 1)
-            throw new WclException("RenderTransform must contain exactly one transform element.", declaration.Source);
-        var transform = declaration.Items[0];
-        if (transform.Children.Count != 0 || transform.PropertyElements.Count != 0 || transform.Events.Count != 0)
-            throw new WclException("Transform declarations cannot contain child elements, property elements, or events.", transform.Source);
 
         static double Read(WclElement item, string propertyName, double fallback)
         {
@@ -1427,18 +1419,57 @@ public sealed class WclAvaloniaBuilder
             return value;
         }
 
-        runtimeElement.RenderTransform = transform.TypeName switch
+        static WclTransform ParseTransform(WclElement transform, int depth)
         {
-            "TranslateTransform" when transform.Properties.All(property => property.Name is "X" or "Y") =>
-                new WclTranslateTransform(Read(transform, "X", 0), Read(transform, "Y", 0)),
-            "ScaleTransform" when transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY") =>
-                new WclScaleTransform(Read(transform, "ScaleX", 1), Read(transform, "ScaleY", 1)),
-            "RotateTransform" when transform.Properties.All(property => property.Name == "Angle") =>
-                new WclRotateTransform(Read(transform, "Angle", 0)),
-            "TranslateTransform" or "ScaleTransform" or "RotateTransform" =>
-                throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties.", transform.Source),
-            _ => throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform.", transform.Source)
-        };
+            if (depth > 32)
+                throw new WclException("TransformGroup nesting exceeds the maximum depth of 32.", transform.Source);
+            if (transform.Events.Count != 0 || transform.PropertyElements.Count != 0)
+                throw new WclException("Transform declarations cannot contain events or property elements.", transform.Source);
+
+            switch (transform.TypeName)
+            {
+                case "TranslateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "X" or "Y"):
+                    return new WclTranslateTransform(Read(transform, "X", 0), Read(transform, "Y", 0));
+                case "ScaleTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY"):
+                    return new WclScaleTransform(Read(transform, "ScaleX", 1), Read(transform, "ScaleY", 1));
+                case "RotateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name == "Angle"):
+                    return new WclRotateTransform(Read(transform, "Angle", 0));
+                case "TransformGroup" when transform.Properties.Count == 0:
+                    if (transform.Children.Count == 0)
+                        throw new WclException("TransformGroup must contain at least one transform.", transform.Source);
+                    return new WclTransformGroup(transform.Children.Select(child => ParseTransform(child, depth + 1)).ToArray());
+                case "TranslateTransform" or "ScaleTransform" or "RotateTransform" or "TransformGroup":
+                    throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties or children.", transform.Source);
+                default:
+                    throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform, TransformGroup.", transform.Source);
+            }
+        }
+
+        if (declarations.Length == 1)
+        {
+            var declaration = declarations[0];
+            if (declaration.Items.Count != 1)
+                throw new WclException("RenderTransform must contain exactly one transform element.", declaration.Source);
+            runtimeElement.RenderTransform = ParseTransform(declaration.Items[0], 0);
+        }
+
+        var origins = element.Properties.Where(property => property.Name == "RenderTransformOrigin").ToArray();
+        if (origins.Length > 1)
+            throw new WclException("RenderTransformOrigin can be declared only once.", origins[1].Source);
+        if (origins.Length == 1)
+        {
+            var property = origins[0];
+            if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
+                throw new WclException("RenderTransformOrigin supports only literal values.", property.Source);
+            var parts = property.Value.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 ||
+                !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ||
+                !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
+                !double.IsFinite(x) || !double.IsFinite(y))
+                throw new WclException("RenderTransformOrigin must be two finite normalized numbers, for example '0.5,0.5'.", property.Source);
+            runtimeElement.RenderTransformOrigin = new WclPoint(x, y);
+        }
     }
 
     private void ApplyRuntimeFrameworkProperties(FrameworkElement runtimeElement, WclElement element)
@@ -1699,6 +1730,7 @@ public sealed class WclAvaloniaBuilder
                     case "ClipToBounds": runtimeElement.ClipToBounds = bool.Parse(value); break;
                     case "Opacity": runtimeElement.Opacity = ParseDoubleProperty(property); break;
                     case "Visibility": runtimeElement.Visibility = Enum.Parse<WclVisibility>(value, true); break;
+                    case "RenderTransformOrigin": break; // Parsed once by ApplyRuntimeRenderTransform.
                     case "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan": break;
                     default: throw new WclException($"The WCL Runtime control does not support property '{property.Name}' on '{element.TypeName}'.", property.Source);
                 }

@@ -158,6 +158,34 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RenderTransformSupportsGroupsAndNormalizedOrigin()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button Content="Grouped" RenderTransformOrigin="0.25,0.75">
+                    <Button.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform ScaleX="2" ScaleY="0.5" />
+                            <RotateTransform Angle="45" />
+                            <TranslateTransform X="8" Y="-3" />
+                        </TransformGroup>
+                    </Button.RenderTransform>
+                </Button>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
+        var group = Assert.IsType<global::Avalonia.Media.TransformGroup>(button.RenderTransform);
+        Assert.Collection(group.Children,
+            transform => Assert.IsType<global::Avalonia.Media.ScaleTransform>(transform),
+            transform => Assert.IsType<global::Avalonia.Media.RotateTransform>(transform),
+            transform => Assert.IsType<global::Avalonia.Media.TranslateTransform>(transform));
+        Assert.Equal(0.25, button.RenderTransformOrigin.Point.X);
+        Assert.Equal(0.75, button.RenderTransformOrigin.Point.Y);
+    }
+
+    [Fact]
     public void ItemControlsExposeFocusableAndAutomationMetadataOnNativeControls()
     {
         const string xaml = """

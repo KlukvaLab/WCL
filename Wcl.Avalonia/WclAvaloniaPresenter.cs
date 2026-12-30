@@ -899,6 +899,25 @@ internal static class WclAvaloniaControlSync
         return null;
     }
 
+    private static Transform ToAvaloniaTransform(WclTransform transform)
+    {
+        if (transform is WclTransformGroup group)
+        {
+            var nativeGroup = new TransformGroup();
+            foreach (var child in group.Children)
+                nativeGroup.Children.Add(ToAvaloniaTransform(child));
+            return nativeGroup;
+        }
+
+        return transform switch
+        {
+            WclTranslateTransform translate => new TranslateTransform(translate.X, translate.Y),
+            WclScaleTransform scale => new ScaleTransform(scale.ScaleX, scale.ScaleY),
+            WclRotateTransform rotate => new RotateTransform(rotate.Angle),
+            _ => throw new InvalidOperationException($"Unsupported WCL render transform '{transform.GetType().Name}'.")
+        };
+    }
+
     public static void Sync(FrameworkElement source, Control target)
     {
         target.IsEnabled = source.IsEnabled;
@@ -907,14 +926,8 @@ internal static class WclAvaloniaControlSync
         // overflow, independently of the root Runtime element's own clip setting.
         target.ClipToBounds = target is WclAvaloniaPresenter || source.ClipToBounds;
         target.Opacity = source.Opacity;
-        target.RenderTransform = source.RenderTransform switch
-        {
-            null => null,
-            WclTranslateTransform translate => new TranslateTransform(translate.X, translate.Y),
-            WclScaleTransform scale => new ScaleTransform(scale.ScaleX, scale.ScaleY),
-            WclRotateTransform rotate => new RotateTransform(rotate.Angle),
-            _ => throw new InvalidOperationException($"Unsupported WCL render transform '{source.RenderTransform.GetType().Name}'.")
-        };
+        target.RenderTransform = source.RenderTransform is null ? null : ToAvaloniaTransform(source.RenderTransform);
+        target.RenderTransformOrigin = new RelativePoint(source.RenderTransformOrigin.X, source.RenderTransformOrigin.Y, RelativeUnit.Relative);
         if (source.Focusable is { } focusable) target.Focusable = focusable;
         else target.ClearValue(InputElement.FocusableProperty);
         if (source.TabIndex is { } tabIndex) target.TabIndex = tabIndex;

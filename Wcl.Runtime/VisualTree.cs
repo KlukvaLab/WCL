@@ -396,6 +396,11 @@ public partial class FrameworkElement : UIElement
         DependencyProperty<bool>.Register<FrameworkElement>(
             nameof(IsHitTestVisible), new PropertyMetadata<bool>(true, propertyChanged: OnPresentationPropertyChanged));
 
+    /// <summary>Identifies the normalized origin used by RenderTransform.</summary>
+    public static readonly DependencyProperty<WclPoint> RenderTransformOriginProperty =
+        DependencyProperty<WclPoint>.Register<FrameworkElement>(nameof(RenderTransformOrigin),
+            new PropertyMetadata<WclPoint>(new WclPoint(0.5, 0.5), propertyChanged: OnPresentationPropertyChanged));
+
     /// <summary>Identifies the optional render transform applied after layout.</summary>
     public static readonly DependencyProperty<WclTransform?> RenderTransformProperty =
         DependencyProperty<WclTransform?>.Register<FrameworkElement>(nameof(RenderTransform),
@@ -448,6 +453,8 @@ public partial class FrameworkElement : UIElement
     public bool ClipToBounds { get => GetValue(ClipToBoundsProperty); set => SetValue(ClipToBoundsProperty, value); }
     /// <summary>Gets or sets the render-only transform; it does not affect layout measurement.</summary>
     public WclTransform? RenderTransform { get => GetValue(RenderTransformProperty); set => SetValue(RenderTransformProperty, value); }
+    /// <summary>Gets or sets the normalized origin about which the render transform is applied.</summary>
+    public WclPoint RenderTransformOrigin { get => GetValue(RenderTransformOriginProperty); set => SetValue(RenderTransformOriginProperty, value); }
 
     /// <summary>Gets or sets an optional native focusability override.</summary>
     public bool? Focusable { get => GetValue(FocusableProperty); set => SetValue(FocusableProperty, value); }
