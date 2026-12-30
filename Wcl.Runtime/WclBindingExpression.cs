@@ -568,6 +568,11 @@ public sealed class WclBindingExpression : IDisposable
                     lock (_lifecycleGate) detachAfterAttach = _subscriptionDisposed;
                     if (detachAfterAttach)
                     {
+                        // Dispose may have attempted removal while the custom add
+                        // accessor was still running. This is the post-add removal;
+                        // clear the attempt first so a later Dispose cannot remove
+                        // the same handler a second time.
+                        _propertyAttachAttempted = false;
                         try { _notifying.PropertyChanged -= _propertyHandler; } catch { }
                         return;
                     }

@@ -319,6 +319,9 @@ public sealed class WclBindingLifecycleTests
         Assert.Equal("initial", target.Text);
         Assert.Equal(0, initial.ActiveSubscriptions);
         Assert.Equal(0, replacement.ActiveSubscriptions);
+        Assert.Equal(2, replacement.RemoveCalls);
+        binding!.Dispose();
+        Assert.Equal(2, replacement.RemoveCalls);
         replacement.NotifyValueChanged();
         Assert.Equal(new[] { "initial" }, appliedValues);
     }
@@ -875,6 +878,7 @@ public sealed class WclBindingLifecycleTests
     {
         private PropertyChangedEventHandler? _propertyChanged;
         public int ActiveSubscriptions => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public int RemoveCalls { get; private set; }
         public string Value => "replacement";
         public event PropertyChangedEventHandler? PropertyChanged
         {
@@ -883,7 +887,11 @@ public sealed class WclBindingLifecycleTests
                 onAdd();
                 _propertyChanged += value;
             }
-            remove => _propertyChanged -= value;
+            remove
+            {
+                RemoveCalls++;
+                _propertyChanged -= value;
+            }
         }
         public void NotifyValueChanged() =>
             _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
