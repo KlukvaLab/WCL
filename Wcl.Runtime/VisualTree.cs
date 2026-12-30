@@ -27,6 +27,31 @@ public class UIElement : DependencyObject
         _readOnlyVisualChildren = new VisualChildrenCollection(this);
     }
 
+    /// <summary>Raised when a key is pressed; bubbles from the focused element to the root.</summary>
+    public static readonly WclRoutedEvent KeyDownEvent = WclRoutedEvent.Register<UIElement>("KeyDown", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when a key is released; bubbles from the focused element to the root.</summary>
+    public static readonly WclRoutedEvent KeyUpEvent = WclRoutedEvent.Register<UIElement>("KeyUp", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when the input system commits text; bubbles from the focused element.</summary>
+    public static readonly WclRoutedEvent TextInputEvent = WclRoutedEvent.Register<UIElement>("TextInput", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when a pointer presses a button; bubbles from the hit element to the root.</summary>
+    public static readonly WclRoutedEvent PointerPressedEvent = WclRoutedEvent.Register<UIElement>("PointerPressed", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when a pointer releases a button; bubbles from the hit element to the root.</summary>
+    public static readonly WclRoutedEvent PointerReleasedEvent = WclRoutedEvent.Register<UIElement>("PointerReleased", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when a pointer moves; bubbles from the hit element to the root.</summary>
+    public static readonly WclRoutedEvent PointerMovedEvent = WclRoutedEvent.Register<UIElement>("PointerMoved", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when a pointer enters an element; this event is direct.</summary>
+    public static readonly WclRoutedEvent PointerEnteredEvent = WclRoutedEvent.Register<UIElement>("PointerEntered", WclRoutingStrategy.Direct);
+    /// <summary>Raised when a pointer leaves an element; this event is direct.</summary>
+    public static readonly WclRoutedEvent PointerExitedEvent = WclRoutedEvent.Register<UIElement>("PointerExited", WclRoutingStrategy.Direct);
+    /// <summary>Raised when a pointer capture is lost; this event is direct.</summary>
+    public static readonly WclRoutedEvent PointerCaptureLostEvent = WclRoutedEvent.Register<UIElement>("PointerCaptureLost", WclRoutingStrategy.Direct);
+    /// <summary>Raised when the pointer wheel changes; bubbles to the root.</summary>
+    public static readonly WclRoutedEvent PointerWheelChangedEvent = WclRoutedEvent.Register<UIElement>("PointerWheelChanged", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when an element receives focus; bubbles to the root.</summary>
+    public static readonly WclRoutedEvent GotFocusEvent = WclRoutedEvent.Register<UIElement>("GotFocus", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when an element loses focus; bubbles to the root.</summary>
+    public static readonly WclRoutedEvent LostFocusEvent = WclRoutedEvent.Register<UIElement>("LostFocus", WclRoutingStrategy.Bubble);
+
     /// <summary>Gets the visual parent, or null when this element is detached.</summary>
     public UIElement? Parent
     {
@@ -620,6 +645,10 @@ public partial class FrameworkElement : UIElement
         if (_isFocused == isFocused) return;
         _isFocused = isFocused;
         NotifyStateChanged();
+        RaiseEvent(new WclFocusRoutedEventArgs(
+            isFocused ? UIElement.GotFocusEvent : UIElement.LostFocusEvent,
+            isFocused ? null : this,
+            isFocused ? this : null));
     }
     /// <summary>Gets or sets the UI Automation name.</summary>
     public string? AutomationName { get => GetValue(AutomationNameProperty); set => SetValue(AutomationNameProperty, value); }

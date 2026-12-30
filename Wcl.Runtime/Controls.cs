@@ -660,6 +660,10 @@ public class WclScrollViewer : WclContentControl
 /// <summary>Backend-neutral editable text state.</summary>
 public class WclTextBox : FrameworkElement
 {
+    /// <summary>Raised when the Text property changes, whether from code or user editing.</summary>
+    public static readonly WclRoutedEvent TextChangedEvent =
+        WclRoutedEvent.Register<WclTextBox>("TextChanged", WclRoutingStrategy.Bubble);
+
     /// <summary>Dependency property backing <see cref="Text"/>.</summary>
     public static readonly DependencyProperty<string> TextProperty =
         DependencyProperty<string>.Register<WclTextBox>(
@@ -706,6 +710,7 @@ public class WclTextBox : FrameworkElement
         var textBox = (WclTextBox)target;
         textBox.InvalidateMeasure();
         textBox.NotifyStateChanged();
+        textBox.RaiseEvent(new WclTextChangedEventArgs(TextChangedEvent, oldValue, newValue));
     }
 
     private static void OnTextWrappingChanged(DependencyObject target, WclTextWrapping oldValue, WclTextWrapping newValue)

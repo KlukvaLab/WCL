@@ -29,6 +29,12 @@ public interface IWclEventHandlerResolver
 
     EventHandler<RoutedEventArgs> ResolveSelectionChanged(string handlerName, WclElement source) =>
         ResolveClick(handlerName, source);
+
+    /// <summary>Resolves a handler for a backend-neutral routed input event.</summary>
+    EventHandler<WclRoutedEventArgs> ResolveRoutedInputEvent(
+        string eventName, string handlerName, WclElement source) =>
+        throw new NotSupportedException(
+            $"The event resolver does not implement routed input event '{eventName}' ('{handlerName}').");
 }
 
 /// <summary>
@@ -301,6 +307,8 @@ public sealed class WclAvaloniaBuilder
             var built = BuildRuntimeControlCore(element);
             if (GetRuntimeElement(built) is { } runtimeElement)
             {
+                WireRuntimeInputEvents(runtimeElement, element);
+                WclAvaloniaControlSync.RegisterNativeControl(runtimeElement, GetNativeControl(built));
                 runtimeElement.Name = element.Name;
                 if (!string.IsNullOrWhiteSpace(element.Name) && bindingNameScopes.TryPeek(out var bindingScope))
                     bindingScope.Register(element.Name, runtimeElement);
@@ -555,7 +563,6 @@ public sealed class WclAvaloniaBuilder
         if (!string.IsNullOrWhiteSpace(element.Name)) presenter.Name = element.Name;
         ApplyRuntimeFrameworkProperties(presenter.RuntimeRoot, element);
         ApplyProperties(presenter, element);
-        WireEvents(presenter, element, descriptor.Kind);
         return presenter;
     }
 
@@ -1833,11 +1840,50 @@ public sealed class WclAvaloniaBuilder
         return new WclThickness(thickness.Left, thickness.Top, thickness.Right, thickness.Bottom);
     }
 
+    private static bool IsRuntimeInputEvent(string eventName) => eventName is
+        "KeyDown" or "KeyUp" or "TextInput" or "PointerPressed" or "PointerReleased" or
+        "PointerMoved" or "PointerEntered" or "PointerExited" or "PointerCaptureLost" or
+        "PointerWheelChanged" or "GotFocus" or "LostFocus" or "TextChanged";
+
+    private void WireRuntimeInputEvents(FrameworkElement owner, WclElement element)
+    {
+        foreach (var xamlEvent in element.Events)
+        {
+            if (!allowDocumentEvents || !IsRuntimeInputEvent(xamlEvent.Name))
+                continue;
+            if (eventHandlerResolver is null)
+                throw new WclException(
+                    $"{xamlEvent.Name} handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.",
+                    xamlEvent.Source);
+
+            var routedEvent = xamlEvent.Name switch
+            {
+                "KeyDown" => UIElement.KeyDownEvent,
+                "KeyUp" => UIElement.KeyUpEvent,
+                "TextInput" => UIElement.TextInputEvent,
+                "PointerPressed" => UIElement.PointerPressedEvent,
+                "PointerReleased" => UIElement.PointerReleasedEvent,
+                "PointerMoved" => UIElement.PointerMovedEvent,
+                "PointerEntered" => UIElement.PointerEnteredEvent,
+                "PointerExited" => UIElement.PointerExitedEvent,
+                "PointerCaptureLost" => UIElement.PointerCaptureLostEvent,
+                "PointerWheelChanged" => UIElement.PointerWheelChangedEvent,
+                "GotFocus" => UIElement.GotFocusEvent,
+                "LostFocus" => UIElement.LostFocusEvent,
+                "TextChanged" when owner is Wcl.Runtime.WclTextBox => Wcl.Runtime.WclTextBox.TextChangedEvent,
+                "TextChanged" => throw new WclException("TextChanged is supported only on TextBox.", xamlEvent.Source),
+                _ => throw new WclException($"Routed input event '{xamlEvent.Name}' is not supported.", xamlEvent.Source)
+            };
+            var handler = eventHandlerResolver.ResolveRoutedInputEvent(xamlEvent.Name, xamlEvent.HandlerName, element);
+            AddRuntimeEventHandler(owner, routedEvent, handler);
+        }
+    }
+
     private void WireRuntimeEvents(WclAvaloniaCheckBoxProxy checkBox, WclElement element)
     {
         foreach (var xamlEvent in element.Events)
         {
-            if (!allowDocumentEvents) continue;
+            if (!allowDocumentEvents || IsRuntimeInputEvent(xamlEvent.Name)) continue;
             if (eventHandlerResolver is null)
                 throw new WclException($"{xamlEvent.Name} handler '{xamlEvent.HandlerName}' is retained in the IR, but no code-behind event resolver was supplied.", xamlEvent.Source);
 
@@ -1868,7 +1914,7 @@ public sealed class WclAvaloniaBuilder
     {
         foreach (var xamlEvent in element.Events)
         {
-            if (!allowDocumentEvents) continue;
+            if (!allowDocumentEvents || IsRuntimeInputEvent(xamlEvent.Name)) continue;
             if (xamlEvent.Name != "SelectionChanged")
                 throw new WclException($"The WCL Runtime ListView does not implement event '{xamlEvent.Name}'.", xamlEvent.Source);
             if (eventHandlerResolver is null)
@@ -1883,7 +1929,7 @@ public sealed class WclAvaloniaBuilder
     {
         foreach (var xamlEvent in element.Events)
         {
-            if (!allowDocumentEvents) continue;
+            if (!allowDocumentEvents || IsRuntimeInputEvent(xamlEvent.Name)) continue;
             if (xamlEvent.Name != "SelectionChanged")
                 throw new WclException($"The WCL Runtime ComboBox does not implement event '{xamlEvent.Name}'.", xamlEvent.Source);
             if (eventHandlerResolver is null)
@@ -1898,7 +1944,7 @@ public sealed class WclAvaloniaBuilder
     {
         foreach (var xamlEvent in element.Events)
         {
-            if (!allowDocumentEvents) continue;
+            if (!allowDocumentEvents || IsRuntimeInputEvent(xamlEvent.Name)) continue;
             if (xamlEvent.Name != "Click")
                 throw new WclException($"The WCL Runtime control does not implement event '{xamlEvent.Name}'.", xamlEvent.Source);
             if (eventHandlerResolver is null)

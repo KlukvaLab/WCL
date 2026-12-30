@@ -22,7 +22,13 @@ public static class WclXamlParser
     private const int MaximumXmlDepth = 128;
     private const int MaximumXmlNodes = 100_000;
     private static readonly HashSet<string> EventAttributes =
-        new(StringComparer.Ordinal) { "Click", "TextChanged", "Checked", "Unchecked", "SelectionChanged" };
+        new(StringComparer.Ordinal)
+        {
+            "Click", "TextChanged", "Checked", "Unchecked", "SelectionChanged",
+            "KeyDown", "KeyUp", "TextInput",
+            "PointerPressed", "PointerReleased", "PointerMoved", "PointerEntered", "PointerExited",
+            "PointerCaptureLost", "PointerWheelChanged", "GotFocus", "LostFocus"
+        };
 
     public static WclDocument ParseFile(string path)
     {

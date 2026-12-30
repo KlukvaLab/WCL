@@ -137,10 +137,12 @@ public sealed class WclAvaloniaPresenter : Panel
     private readonly WclPanel _runtimeRoot;
     private WclFocusManager? _runtimeFocusManager;
     private TopLevel? _focusEventRoot;
+    private readonly Dictionary<long, HashSet<FrameworkElement>> _runtimePointerOverElementsById = new();
 
     internal WclAvaloniaPresenter(WclPanel runtimeRoot, IReadOnlyList<Control> nativeControls)
     {
         _runtimeRoot = runtimeRoot ?? throw new ArgumentNullException(nameof(runtimeRoot));
+        WclAvaloniaControlSync.RegisterNativeControl(_runtimeRoot, this);
         // The root presenter represents the Window content viewport. Child layout may
         // legitimately overflow (for example, a MinWidth track in a narrow window),
         // but pixels must not escape the window's client area.
@@ -176,30 +178,61 @@ public sealed class WclAvaloniaPresenter : Panel
 
         _focusEventRoot = TopLevel.GetTopLevel(this);
         _runtimeFocusManager = new WclFocusManager(_runtimeRoot, new WclAvaloniaFocusHost(_focusEventRoot));
-        _focusEventRoot?.AddHandler(InputElement.KeyDownEvent, OnFocusNavigationKeyDown, RoutingStrategies.Tunnel);
+        if (_focusEventRoot is { } inputRoot)
+        {
+            inputRoot.AddHandler(InputElement.KeyDownEvent, OnNativeKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
+            inputRoot.AddHandler(InputElement.KeyUpEvent, OnNativeKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
+            inputRoot.AddHandler(InputElement.TextInputEvent, OnNativeTextInput, RoutingStrategies.Tunnel, handledEventsToo: true);
+            inputRoot.AddHandler(InputElement.PointerPressedEvent, OnNativePointerPressed, RoutingStrategies.Bubble, handledEventsToo: true);
+            inputRoot.AddHandler(InputElement.PointerReleasedEvent, OnNativePointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+            inputRoot.AddHandler(InputElement.PointerMovedEvent, OnNativePointerMoved, RoutingStrategies.Bubble, handledEventsToo: true);
+            inputRoot.AddHandler(InputElement.PointerWheelChangedEvent, OnNativePointerWheelChanged, RoutingStrategies.Bubble, handledEventsToo: true);
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         if (_runtimeFocusManager is not null)
         {
-            _focusEventRoot?.RemoveHandler(InputElement.KeyDownEvent, OnFocusNavigationKeyDown);
+            if (_focusEventRoot is { } inputRoot)
+            {
+                inputRoot.RemoveHandler(InputElement.KeyDownEvent, OnNativeKeyDown);
+                inputRoot.RemoveHandler(InputElement.KeyUpEvent, OnNativeKeyUp);
+                inputRoot.RemoveHandler(InputElement.TextInputEvent, OnNativeTextInput);
+                inputRoot.RemoveHandler(InputElement.PointerPressedEvent, OnNativePointerPressed);
+                inputRoot.RemoveHandler(InputElement.PointerReleasedEvent, OnNativePointerReleased);
+                inputRoot.RemoveHandler(InputElement.PointerMovedEvent, OnNativePointerMoved);
+                inputRoot.RemoveHandler(InputElement.PointerWheelChangedEvent, OnNativePointerWheelChanged);
+            }
             _focusEventRoot = null;
+            _runtimePointerOverElementsById.Clear();
             _runtimeFocusManager.Dispose();
             _runtimeFocusManager = null;
         }
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnFocusNavigationKeyDown(object? sender, KeyEventArgs args)
+    private void OnNativeKeyDown(object? sender, KeyEventArgs args)
     {
+        if (args.Handled) return;
+        var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
+            ?? _runtimeFocusManager?.FocusedElement;
+        if (target is not null)
+        {
+            var routedArgs = new WclKeyEventArgs(
+                UIElement.KeyDownEvent,
+                args.Key.ToString(),
+                WclAvaloniaControlSync.ToWclModifiers(args.KeyModifiers));
+            target.RaiseEvent(routedArgs);
+            if (routedArgs.Handled) args.Handled = true;
+        }
+
         if (args.Handled || args.Key != Key.Tab || _runtimeFocusManager is null)
             return;
         if (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift)
             return;
 
-        // Do not steal Tab from native popup/template descendants that do not
-        // correspond to the Runtime element currently reported as focused.
+        // Native popup/template descendants retain their own keyboard traversal.
         var nativeFocusedElement = _focusEventRoot?.FocusManager?.GetFocusedElement();
         if (nativeFocusedElement is not null)
         {
@@ -207,15 +240,158 @@ public sealed class WclAvaloniaPresenter : Panel
             var expectedNativeElement = runtimeFocusedElement is null
                 ? null
                 : WclAvaloniaControlSync.GetNativeFocusTarget(runtimeFocusedElement);
-            if (!ReferenceEquals(nativeFocusedElement, expectedNativeElement))
-                return;
+            if (!ReferenceEquals(nativeFocusedElement, expectedNativeElement)) return;
         }
 
         var direction = (args.KeyModifiers & KeyModifiers.Shift) != 0
             ? WclFocusNavigationDirection.Previous
             : WclFocusNavigationDirection.Next;
-        if (_runtimeFocusManager.MoveFocus(direction))
-            args.Handled = true;
+        if (_runtimeFocusManager.MoveFocus(direction)) args.Handled = true;
+    }
+
+    private void OnNativeKeyUp(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled) return;
+        var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
+            ?? _runtimeFocusManager?.FocusedElement;
+        if (target is null) return;
+        var routedArgs = new WclKeyEventArgs(UIElement.KeyUpEvent, args.Key.ToString(),
+            WclAvaloniaControlSync.ToWclModifiers(args.KeyModifiers));
+        target.RaiseEvent(routedArgs);
+        if (routedArgs.Handled) args.Handled = true;
+    }
+
+    private void OnNativeTextInput(object? sender, TextInputEventArgs args)
+    {
+        if (args.Handled) return;
+        var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
+            ?? _runtimeFocusManager?.FocusedElement;
+        if (target is null) return;
+        var routedArgs = new WclTextInputEventArgs(UIElement.TextInputEvent, args.Text ?? string.Empty);
+        target.RaiseEvent(routedArgs);
+        if (routedArgs.Handled) args.Handled = true;
+    }
+
+    private void OnNativePointerPressed(object? sender, PointerPressedEventArgs args) =>
+        RouteNativePointerEvent(UIElement.PointerPressedEvent, args);
+
+    private void OnNativePointerReleased(object? sender, PointerReleasedEventArgs args) =>
+        RouteNativePointerEvent(UIElement.PointerReleasedEvent, args);
+
+    private void OnNativePointerMoved(object? sender, PointerEventArgs args) =>
+        RouteNativePointerEvent(UIElement.PointerMovedEvent, args);
+
+    private void OnNativePointerWheelChanged(object? sender, PointerWheelEventArgs args) =>
+        RouteNativePointerEvent(UIElement.PointerWheelChangedEvent, args);
+
+    private FrameworkElement? FindRuntimeElementAtPointer(PointerEventArgs args)
+    {
+        FrameworkElement? best = null;
+        var bestDepth = -1;
+        var bestArea = double.PositiveInfinity;
+
+        void Visit(UIElement element, int depth)
+        {
+            if (element is FrameworkElement frameworkElement &&
+                WclAvaloniaControlSync.GetNativeControl(frameworkElement) is { } native &&
+                native.IsVisible && native.Bounds.Width > 0 && native.Bounds.Height > 0 &&
+                native.GetVisualParent() is { } nativeParent)
+            {
+                var localPoint = args.GetPosition(nativeParent);
+                if (native.Bounds.Contains(localPoint))
+                {
+                    var area = native.Bounds.Width * native.Bounds.Height;
+                    if (depth > bestDepth || depth == bestDepth && area <= bestArea)
+                    {
+                        best = frameworkElement;
+                        bestDepth = depth;
+                        bestArea = area;
+                    }
+                }
+            }
+
+            foreach (var child in element.VisualChildren)
+                Visit(child, depth + 1);
+        }
+
+        Visit(_runtimeRoot, 0);
+        return best;
+    }
+
+    private void UpdateRuntimePointerOver(FrameworkElement? target, PointerEventArgs args)
+    {
+        var pointerId = args.Pointer.Id;
+        _runtimePointerOverElementsById.TryGetValue(pointerId, out var previousSet);
+        previousSet ??= new HashSet<FrameworkElement>();
+        var current = new List<FrameworkElement>();
+        for (UIElement? element = target; element is not null; element = element.Parent)
+        {
+            if (element is FrameworkElement frameworkElement)
+                current.Add(frameworkElement);
+        }
+        var currentSet = current.ToHashSet();
+
+        // PointerEntered / PointerExited are direct events. Each element whose
+        // bounds changes hover state gets its own notification, including parents
+        // such as a Button when the hit target is its content TextBlock. Track each
+        // active pointer independently so simultaneous touch/mouse pointers do not
+        // overwrite one another's hover/capture state.
+        foreach (var previous in previousSet.Where(element => !currentSet.Contains(element)).ToArray())
+            RaiseRuntimeDirectPointerEvent(previous, UIElement.PointerExitedEvent, args);
+        foreach (var element in current.AsEnumerable().Reverse())
+        {
+            if (!previousSet.Contains(element))
+                RaiseRuntimeDirectPointerEvent(element, UIElement.PointerEnteredEvent, args);
+        }
+
+        if (currentSet.Count == 0)
+            _runtimePointerOverElementsById.Remove(pointerId);
+        else
+            _runtimePointerOverElementsById[pointerId] = currentSet;
+    }
+
+    private void RaiseRuntimeDirectPointerEvent(FrameworkElement target, WclRoutedEvent routedEvent, PointerEventArgs args)
+    {
+        if (_focusEventRoot is null) return;
+        var nativeTarget = WclAvaloniaControlSync.GetNativeControl(target) ?? _focusEventRoot;
+        var position = args.GetPosition(nativeTarget);
+        var routedArgs = new WclPointerEventArgs(
+            routedEvent,
+            new WclPoint(position.X, position.Y),
+            args.Pointer.Id,
+            WclAvaloniaControlSync.ToWclPointerButton(args),
+            WclAvaloniaControlSync.ToWclModifiers(args.KeyModifiers),
+            isPrimary: args.Pointer.IsPrimary);
+        target.RaiseEvent(routedArgs);
+        if (routedArgs.Handled) args.Handled = true;
+    }
+
+    private void RouteNativePointerEvent(WclRoutedEvent routedEvent, PointerEventArgs args)
+    {
+        // Pointer events bubble after native controls have processed them. Runtime
+        // handlers still need their own route even when Avalonia already marked the
+        // native event handled; handledEventsToo is intentional on the TopLevel hook.
+        if (_focusEventRoot is null) return;
+        var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
+            ?? FindRuntimeElementAtPointer(args);
+        if (routedEvent == UIElement.PointerMovedEvent)
+            UpdateRuntimePointerOver(target, args);
+        if (target is null) return;
+        var nativeTarget = WclAvaloniaControlSync.GetNativeControl(target) ?? _focusEventRoot;
+        var position = args.GetPosition(nativeTarget);
+        var wheelDelta = args is PointerWheelEventArgs wheel
+            ? new WclPoint(wheel.Delta.X, wheel.Delta.Y)
+            : default;
+        var routedArgs = new WclPointerEventArgs(
+            routedEvent,
+            new WclPoint(position.X, position.Y),
+            args.Pointer.Id,
+            WclAvaloniaControlSync.ToWclPointerButton(args),
+            WclAvaloniaControlSync.ToWclModifiers(args.KeyModifiers),
+            wheelDelta,
+            args.Pointer.IsPrimary);
+        target.RaiseEvent(routedArgs);
+        if (routedArgs.Handled) args.Handled = true;
     }
 
     private void OnRuntimeLayoutInvalidated(object? sender, WclLayoutInvalidatedEventArgs args)
@@ -1080,6 +1256,7 @@ internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IW
 internal static class WclAvaloniaControlSync
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, NativeControlHolder> NativeControls = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, RuntimeElementHolder> RuntimeElements = new();
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, PendingUiSync> PendingUiSyncs = new();
 
     /// <summary>
@@ -1160,7 +1337,12 @@ internal static class WclAvaloniaControlSync
         {
             var element = ordered[index];
             CancelPendingSync(element);
-            NativeControls.Remove(element);
+            if (NativeControls.TryGetValue(element, out var nativeHolder))
+            {
+                if (RuntimeElements.TryGetValue(nativeHolder.Control, out var runtimeHolder) && ReferenceEquals(runtimeHolder.Element, element))
+                    RuntimeElements.Remove(nativeHolder.Control);
+                NativeControls.Remove(element);
+            }
             try { WclAvaloniaRuntimeLifetime.Dispose(element); }
             catch (Exception exception) { (errors ??= new List<Exception>()).Add(exception); }
         }
@@ -1198,12 +1380,87 @@ internal static class WclAvaloniaControlSync
 
     public static void RegisterNativeControl(UIElement source, Control target)
     {
-        NativeControls.Remove(source);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        if (NativeControls.TryGetValue(source, out var existing) && ReferenceEquals(existing.Control, target))
+            return;
+
+        if (NativeControls.TryGetValue(source, out existing))
+        {
+            if (RuntimeElements.TryGetValue(existing.Control, out var oldRuntime) && ReferenceEquals(oldRuntime.Element, source))
+                RuntimeElements.Remove(existing.Control);
+            NativeControls.Remove(source);
+        }
+        if (RuntimeElements.TryGetValue(target, out var replaced))
+        {
+            if (NativeControls.TryGetValue(replaced.Element, out var oldNative) && ReferenceEquals(oldNative.Control, target))
+                NativeControls.Remove(replaced.Element);
+            RuntimeElements.Remove(target);
+        }
+
         NativeControls.Add(source, new NativeControlHolder(target));
+        RuntimeElements.Add(target, new RuntimeElementHolder(source));
+        if (source is FrameworkElement owner)
+            TrackDirectPointerEvents(owner, target);
+    }
+
+    private static void TrackDirectPointerEvents(FrameworkElement owner, Control target)
+    {
+        WclAvaloniaRuntimeLifetime.Subscribe(owner,
+            (EventHandler<PointerCaptureLostEventArgs>)((_, _) =>
+                owner.RaiseEvent(new WclPointerEventArgs(UIElement.PointerCaptureLostEvent, default, 0,
+                    WclPointerButton.None, WclKeyModifiers.None))),
+            handler => target.PointerCaptureLost += handler,
+            handler => target.PointerCaptureLost -= handler);
     }
 
     public static Control? TryGetRegisteredNativeControl(UIElement source) =>
         NativeControls.TryGetValue(source, out var holder) ? holder.Control : null;
+
+    public static Control? GetNativeControl(UIElement source) => TryGetRegisteredNativeControl(source);
+
+    public static FrameworkElement? FindRuntimeElementFromNativeSource(object? source)
+    {
+        if (source is not Visual visual) return null;
+        for (Visual? current = visual; current is not null; current = current.GetVisualParent())
+        {
+            if (current is Control control && RuntimeElements.TryGetValue(control, out var holder) &&
+                holder.Element is FrameworkElement frameworkElement)
+                return frameworkElement;
+        }
+        return null;
+    }
+
+    public static WclKeyModifiers ToWclModifiers(KeyModifiers modifiers)
+    {
+        var result = WclKeyModifiers.None;
+        if ((modifiers & KeyModifiers.Shift) != 0) result |= WclKeyModifiers.Shift;
+        if ((modifiers & KeyModifiers.Control) != 0) result |= WclKeyModifiers.Control;
+        if ((modifiers & KeyModifiers.Alt) != 0) result |= WclKeyModifiers.Alt;
+        if ((modifiers & KeyModifiers.Meta) != 0) result |= WclKeyModifiers.Meta;
+        return result;
+    }
+
+    public static WclPointerButton ToWclPointerButton(PointerEventArgs args)
+    {
+        if (args is PointerReleasedEventArgs released)
+            return released.InitialPressMouseButton switch
+            {
+                MouseButton.Left => WclPointerButton.Left,
+                MouseButton.Right => WclPointerButton.Right,
+                MouseButton.Middle => WclPointerButton.Middle,
+                MouseButton.XButton1 => WclPointerButton.XButton1,
+                MouseButton.XButton2 => WclPointerButton.XButton2,
+                _ => WclPointerButton.None
+            };
+        var properties = args.Properties;
+        if (properties.IsLeftButtonPressed) return WclPointerButton.Left;
+        if (properties.IsRightButtonPressed) return WclPointerButton.Right;
+        if (properties.IsMiddleButtonPressed) return WclPointerButton.Middle;
+        if (properties.IsXButton1Pressed) return WclPointerButton.XButton1;
+        if (properties.IsXButton2Pressed) return WclPointerButton.XButton2;
+        return WclPointerButton.None;
+    }
 
     public static Control? GetNativeFocusTarget(FrameworkElement source) =>
         source is IWclAvaloniaRuntimeControl runtimeControl
@@ -1301,4 +1558,5 @@ internal static class WclAvaloniaControlSync
     }
 
     private sealed record NativeControlHolder(Control Control);
+    private sealed record RuntimeElementHolder(UIElement Element);
 }

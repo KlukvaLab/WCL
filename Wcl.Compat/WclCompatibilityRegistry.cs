@@ -36,6 +36,13 @@ public sealed record WclTypeDescriptor(
 /// <summary>Explicit, intentionally incomplete mapping between XAML names and WCL types.</summary>
 public static class WclCompatibilityRegistry
 {
+    private static readonly string[] RoutedInputEvents =
+    {
+        "KeyDown", "KeyUp", "TextInput",
+        "PointerPressed", "PointerReleased", "PointerMoved", "PointerEntered", "PointerExited",
+        "PointerCaptureLost", "PointerWheelChanged", "GotFocus", "LostFocus"
+    };
+
     private const string PresentationNamespace =
         "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 
@@ -99,7 +106,8 @@ public static class WclCompatibilityRegistry
                 Array.Empty<string>()),
             ["TextBox"] = Create("TextBox", "WCL.TextBox", WclControlKind.TextBox,
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "Background", "Foreground", "Text", "TextWrapping", "AcceptsReturn",
-                    "HorizontalAlignment", "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransformOrigin" })
+                    "HorizontalAlignment", "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransformOrigin" },
+                new[] { "TextChanged" })
         };
 
     public static IReadOnlyCollection<WclTypeDescriptor> SupportedTypes => Types.Values.ToArray();
@@ -207,5 +215,11 @@ public static class WclCompatibilityRegistry
                 "AutomationProperties.HelpText",
                 "AutomationProperties.AutomationId"
             }).ToHashSet(StringComparer.Ordinal),
-            (supportedEvents ?? Array.Empty<string>()).ToHashSet(StringComparer.Ordinal));
+            (supportedEvents ?? Array.Empty<string>())
+                .Concat(kind is WclControlKind.Window or WclControlKind.ComboBoxItem or WclControlKind.ListViewItem or
+                    WclControlKind.MenuFlyoutItem or WclControlKind.ToggleMenuFlyoutItem or WclControlKind.RadioMenuFlyoutItem or
+                    WclControlKind.MenuFlyoutSubItem or WclControlKind.MenuFlyoutSeparator
+                    ? Array.Empty<string>()
+                    : RoutedInputEvents)
+                .ToHashSet(StringComparer.Ordinal));
 }

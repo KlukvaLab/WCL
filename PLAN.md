@@ -283,3 +283,5 @@ Dependency-property validation and property-changed callbacks now have a per-obj
 - [x] Verify pointer targeting after translation, scale, and rotation, including negative, zero and near-singular scale cases.
 - [x] Verify transformed hit testing together with `ClipToBounds` and `IsHitTestVisible`, including nested clipping ancestors.
 - [x] Document the current boundary: Avalonia owns native pointer hit testing; WCL has no independent hit-test geometry engine. A zero-scale axis produces no visible pixels and no native click target in the tested backend.
+
+Input compatibility foundation: WCL Runtime now exposes routed KeyDown/KeyUp/TextInput, pointer press/release/move/wheel/enter/exit/capture-lost, GotFocus/LostFocus and TextBox.TextChanged. The Avalonia presenter bridges TopLevel input, maps template sources back to Runtime owners, tracks hover ancestry per pointer and propagates WCL Handled. Remaining input gaps include exact native pointer cancellation ordering, transformed/clipped/z-ordered hit testing, root-leaf input hosting and full WinUI gesture/manipulation parity. Nested focus scopes, spatial navigation and access keys remain deferred.

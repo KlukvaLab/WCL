@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Wcl.Avalonia;
 using Wcl.IR;
@@ -804,4 +805,211 @@ public sealed class WclInputAccessibilityTests
         Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidFocusable)));
         Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidTabIndex)));
     }
+
+
+    [Fact]
+    public void RuntimeInputEventsBridgeKeyboardTextFocusAndTextChangedWithBubbling()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <StackPanel x:Name="Root" KeyDown="ParentKeyDown" KeyUp="ParentKeyUp"
+                            TextInput="ParentTextInput" GotFocus="ParentGotFocus">
+                    <Button x:Name="InputButton" Content="Input" Focusable="True"
+                            KeyDown="ChildKeyDown" KeyUp="ChildKeyUp" TextInput="ChildTextInput"
+                            GotFocus="ChildGotFocus" LostFocus="ChildLostFocus" />
+                    <TextBox x:Name="Editor" Text="before" TextChanged="EditorTextChanged"
+                             GotFocus="EditorGotFocus" />
+                </StackPanel>
+            </Window>
+            """;
+        var resolver = new RoutedInputRecordingResolver();
+        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsAssignableFrom<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[0]);
+        var editor = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
+
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(focusManager.TryFocus(button));
+            Assert.Contains(resolver.Events, item => item.HandlerName == "ChildGotFocus");
+            Assert.Contains(resolver.Events, item => item.HandlerName == "ParentGotFocus");
+
+            resolver.Events.Clear();
+            window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+            window.KeyRelease(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+            window.KeyTextInput("λ");
+
+            var keyDown = Assert.Single(resolver.Events, item => item.HandlerName == "ChildKeyDown");
+            var keyDownArgs = Assert.IsType<Wcl.Runtime.WclKeyEventArgs>(keyDown.Args);
+            Assert.Equal("A", keyDownArgs.Key);
+            Assert.Equal(Wcl.Runtime.WclKeyModifiers.Control, keyDownArgs.Modifiers);
+            Assert.Equal(button, keyDownArgs.OriginalSource);
+            Assert.Contains(resolver.Events, item => item.HandlerName == "ParentKeyDown" && item.Args.OriginalSource == button);
+
+            var keyUp = Assert.Single(resolver.Events, item => item.HandlerName == "ChildKeyUp");
+            var keyUpArgs = Assert.IsType<Wcl.Runtime.WclKeyEventArgs>(keyUp.Args);
+            Assert.Equal("A", keyUpArgs.Key);
+            Assert.Contains(resolver.Events, item => item.HandlerName == "ParentKeyUp");
+
+            var childText = Assert.Single(resolver.Events, item => item.HandlerName == "ChildTextInput");
+            Assert.Equal("λ", Assert.IsType<Wcl.Runtime.WclTextInputEventArgs>(childText.Args).Text);
+            Assert.Contains(resolver.Events, item => item.HandlerName == "ParentTextInput");
+
+            resolver.Events.Clear();
+            editor.Text = "after";
+            var changed = Assert.Single(resolver.Events, item => item.HandlerName == "EditorTextChanged");
+            var changedArgs = Assert.IsType<Wcl.Runtime.WclTextChangedEventArgs>(changed.Args);
+            Assert.Equal("before", changedArgs.OldText);
+            Assert.Equal("after", changedArgs.NewText);
+
+            resolver.Events.Clear();
+            editor.Text = "updated";
+            Assert.Contains(resolver.Events, item => item.HandlerName == "EditorTextChanged");
+            Assert.True(focusManager.TryFocus(editor));
+            Assert.Contains(resolver.Events, item => item.HandlerName == "ChildLostFocus");
+            Assert.Contains(resolver.Events, item => item.HandlerName == "EditorGotFocus");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void RuntimeInputHandledStateStopsBubblingAndMarksNativeKeyEventHandled()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel KeyDown="ParentKeyDown">
+                    <Button Content="Consume Escape" Focusable="True" KeyDown="HandleEscape" />
+                </StackPanel>
+            </Window>
+            """;
+        var resolver = new RoutedInputRecordingResolver();
+        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(focusManager.TryFocus(button));
+            resolver.Events.Clear();
+
+            var args = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                KeyModifiers = KeyModifiers.None
+            };
+            window.RaiseEvent(args);
+
+            Assert.True(args.Handled);
+            Assert.Single(resolver.Events);
+            Assert.Equal("HandleEscape", resolver.Events[0].HandlerName);
+            Assert.True(resolver.Events[0].Args.Handled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void RuntimeInputEventsBridgePointerPositionButtonsWheelAndDirectEnterExit()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="320" Height="180">
+                <Grid>
+                    <Button Content="Pointer" Width="200" Height="80"
+                            PointerPressed="Pressed" PointerReleased="Released" PointerMoved="Moved"
+                            PointerEntered="Entered" PointerExited="Exited" PointerWheelChanged="Wheel" />
+                </Grid>
+            </Window>
+            """;
+        var resolver = new RoutedInputRecordingResolver();
+        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.MouseMove(new Point(30, 30));
+            window.MouseDown(new Point(30, 30), MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(new Point(44, 38), RawInputModifiers.Shift);
+            window.MouseUp(new Point(44, 38), MouseButton.Left, RawInputModifiers.Shift);
+            window.MouseWheel(new Point(44, 38), new Vector(0, 1), RawInputModifiers.Control);
+            window.MouseMove(new Point(300, 160));
+
+            var entered = Assert.Single(resolver.Events, item => item.HandlerName == "Entered");
+            Assert.IsType<Wcl.Runtime.WclPointerEventArgs>(entered.Args);
+
+            var pressed = Assert.Single(resolver.Events, item => item.HandlerName == "Pressed");
+            var pressedArgs = Assert.IsType<Wcl.Runtime.WclPointerEventArgs>(pressed.Args);
+            Assert.Equal(Wcl.Runtime.WclPointerButton.Left, pressedArgs.Button);
+            Assert.True(pressedArgs.IsPrimary);
+            Assert.Equal(new Wcl.Runtime.WclPoint(30, 30), pressedArgs.Position);
+
+            var moved = resolver.Events.Where(item => item.HandlerName == "Moved").ToArray();
+            Assert.Equal(2, moved.Length);
+            Assert.Equal(Wcl.Runtime.WclKeyModifiers.None,
+                Assert.IsType<Wcl.Runtime.WclPointerEventArgs>(moved[0].Args).Modifiers);
+            Assert.Equal(Wcl.Runtime.WclKeyModifiers.Shift,
+                Assert.IsType<Wcl.Runtime.WclPointerEventArgs>(moved[1].Args).Modifiers);
+
+            var released = Assert.Single(resolver.Events, item => item.HandlerName == "Released");
+            Assert.Equal(Wcl.Runtime.WclPointerButton.Left,
+                Assert.IsType<Wcl.Runtime.WclPointerEventArgs>(released.Args).Button);
+            var wheel = Assert.Single(resolver.Events, item => item.HandlerName == "Wheel");
+            var wheelArgs = Assert.IsType<Wcl.Runtime.WclPointerEventArgs>(wheel.Args);
+            Assert.Equal(Wcl.Runtime.WclKeyModifiers.Control, wheelArgs.Modifiers);
+            Assert.NotEqual(default, wheelArgs.WheelDelta);
+            Assert.Single(resolver.Events, item => item.HandlerName == "Exited");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void UntrustedRuntimeDocumentDoesNotResolveOrWireInputHandlers()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Content="Input" KeyDown="HandleKey" PointerPressed="HandlePointer" />
+                </Grid>
+            </Window>
+            """;
+        var resolver = new RoutedInputRecordingResolver();
+        var window = new WclAvaloniaBuilder(resolver, allowDocumentEvents: false)
+            .BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        runtimeButton.RaiseEvent(new Wcl.Runtime.WclKeyEventArgs(
+            Wcl.Runtime.UIElement.KeyDownEvent, "A", Wcl.Runtime.WclKeyModifiers.None));
+        Assert.Empty(resolver.Events);
+    }
+
+    private sealed class RoutedInputRecordingResolver : IWclEventHandlerResolver
+    {
+        public List<(string EventName, string HandlerName, Wcl.Runtime.WclRoutedEventArgs Args)> Events { get; } = [];
+
+        public EventHandler<RoutedEventArgs> ResolveClick(string handlerName, WclElement source) =>
+            (_, _) => { };
+
+        public EventHandler<Wcl.Runtime.WclRoutedEventArgs> ResolveRoutedInputEvent(
+            string eventName, string handlerName, WclElement source) =>
+            (_, args) =>
+            {
+                Events.Add((eventName, handlerName, args));
+                if (handlerName == "HandleEscape" && args is Wcl.Runtime.WclKeyEventArgs { Key: "Escape" })
+                    args.Handled = true;
+            };
+    }
+
 }
