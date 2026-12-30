@@ -255,6 +255,47 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void ConcurrentWorkerNotificationsAreCoalescedIntoOneOwnerRefresh()
+    {
+        var dispatcher = new QueuedBindingDispatcher();
+        var source = new ConcurrentNotificationModel();
+        var target = new WclTextBlock { DataContext = source };
+        var applyCount = 0;
+        using var binding = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            Interlocked.Increment(ref applyCount);
+            target.Text = value?.ToString() ?? string.Empty;
+        }, dispatcher: dispatcher);
+
+        Parallel.For(0, 64, _ => source.NotifyValueChanged());
+
+        Assert.Equal(1, dispatcher.PendingCount);
+        Assert.Equal(1, applyCount);
+        dispatcher.Drain();
+        Assert.Equal(2, applyCount);
+        Assert.Equal("stable", target.Text);
+    }
+
+    [Fact]
+    public void ReentrantNotificationDuringEventAddDoesNotLeakSubscription()
+    {
+        var source = new ReentrantAddModel();
+        var target = new WclTextBlock { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value", value =>
+            target.Text = value?.ToString() ?? "fallback");
+
+        Assert.Equal("value", target.Text);
+        Assert.Equal(2, source.AddCalls);
+        Assert.Equal(1, source.ActiveSubscriptions);
+
+        source.NotifyValueChanged();
+        Assert.Equal("value", target.Text);
+
+        binding.Dispose();
+        Assert.Equal(0, source.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void EventAddThatAttachesThenThrowsIsRolledBack()
     {
         var source = new AttachThenThrowModel();
@@ -635,6 +676,40 @@ public sealed class WclBindingLifecycleTests
                 ActiveSubscriptions--;
             }
         }
+    }
+
+    private sealed class ConcurrentNotificationModel : INotifyPropertyChanged
+    {
+        public string Value => "stable";
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void NotifyValueChanged() =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class ReentrantAddModel : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public int AddCalls { get; private set; }
+        public int ActiveSubscriptions { get; private set; }
+        public string Value => "value";
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                AddCalls++;
+                if (AddCalls == 1)
+                    value?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+                _propertyChanged += value;
+                ActiveSubscriptions++;
+            }
+            remove
+            {
+                _propertyChanged -= value;
+                ActiveSubscriptions--;
+            }
+        }
+        public void NotifyValueChanged() =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
     }
 
     private sealed class AttachThenThrowModel : INotifyPropertyChanged

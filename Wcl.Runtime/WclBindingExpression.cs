@@ -374,8 +374,8 @@ public sealed class WclBindingExpression : IDisposable
                 if (current is INotifyPropertyChanged notifying)
                 {
                     var segmentIndex = index;
-                    PropertyChangedEventHandler handler = (_, args) => OnSourcePropertyChanged(segmentIndex, args);
-                    var subscription = SourceSubscription.ForNotify(notifying, handler);
+                    var subscription = SourceSubscription.ForNotify(notifying,
+                        args => OnSourcePropertyChanged(segmentIndex, args));
                     _subscriptions[index] = subscription;
                     subscription.Attach();
                 }
@@ -478,6 +478,10 @@ public sealed class WclBindingExpression : IDisposable
     {
         private readonly INotifyPropertyChanged? _notifying;
         private readonly PropertyChangedEventHandler? _propertyHandler;
+        private readonly Action<PropertyChangedEventArgs>? _propertyCallback;
+        private readonly object _propertyGate = new();
+        private bool _propertyAttaching;
+        private bool _notificationDuringAttach;
         private readonly FrameworkElement? _framework;
         private readonly EventHandler? _stateHandler;
         private readonly EventHandler<WclDataContextChangedEventArgs>? _dataContextHandler;
@@ -485,12 +489,16 @@ public sealed class WclBindingExpression : IDisposable
         private bool _stateAttachAttempted;
         private bool _dataContextAttachAttempted;
 
-        private SourceSubscription(INotifyPropertyChanged source, PropertyChangedEventHandler handler)
-        { _notifying = source; _propertyHandler = handler; }
+        private SourceSubscription(INotifyPropertyChanged source, Action<PropertyChangedEventArgs> callback)
+        {
+            _notifying = source;
+            _propertyCallback = callback;
+            _propertyHandler = OnPropertyChanged;
+        }
         private SourceSubscription(FrameworkElement source, EventHandler handler,
             EventHandler<WclDataContextChangedEventArgs> dataContextHandler)
         { _framework = source; _stateHandler = handler; _dataContextHandler = dataContextHandler; }
-        public static SourceSubscription ForNotify(INotifyPropertyChanged source, PropertyChangedEventHandler handler) => new(source, handler);
+        public static SourceSubscription ForNotify(INotifyPropertyChanged source, Action<PropertyChangedEventArgs> callback) => new(source, callback);
         public static SourceSubscription ForFramework(FrameworkElement source, EventHandler handler,
             EventHandler<WclDataContextChangedEventArgs> dataContextHandler) => new(source, handler, dataContextHandler);
 
@@ -500,8 +508,18 @@ public sealed class WclBindingExpression : IDisposable
             {
                 if (_notifying is not null && _propertyHandler is not null)
                 {
+                    lock (_propertyGate) _propertyAttaching = true;
                     _propertyAttachAttempted = true;
                     _notifying.PropertyChanged += _propertyHandler;
+                    bool refreshAfterAttach;
+                    lock (_propertyGate)
+                    {
+                        _propertyAttaching = false;
+                        refreshAfterAttach = _notificationDuringAttach;
+                        _notificationDuringAttach = false;
+                    }
+                    if (refreshAfterAttach)
+                        _propertyCallback?.Invoke(new PropertyChangedEventArgs(string.Empty));
                 }
                 if (_framework is not null && _stateHandler is not null)
                 {
@@ -516,11 +534,29 @@ public sealed class WclBindingExpression : IDisposable
             }
             catch
             {
+                lock (_propertyGate)
+                {
+                    _propertyAttaching = false;
+                    _notificationDuringAttach = false;
+                }
                 // An event accessor may attach and then throw. Best-effort removal
                 // of every attempted add handles both ordinary and partial failures.
                 Dispose();
                 throw;
             }
+        }
+
+        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            lock (_propertyGate)
+            {
+                if (_propertyAttaching)
+                {
+                    _notificationDuringAttach = true;
+                    return;
+                }
+            }
+            _propertyCallback?.Invoke(args);
         }
 
         public void Dispose()
