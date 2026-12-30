@@ -396,6 +396,11 @@ public partial class FrameworkElement : UIElement
         DependencyProperty<bool>.Register<FrameworkElement>(
             nameof(IsHitTestVisible), new PropertyMetadata<bool>(true, propertyChanged: OnPresentationPropertyChanged));
 
+    /// <summary>Identifies the optional render transform applied after layout.</summary>
+    public static readonly DependencyProperty<WclTransform?> RenderTransformProperty =
+        DependencyProperty<WclTransform?>.Register<FrameworkElement>(nameof(RenderTransform),
+            new PropertyMetadata<WclTransform?>(null, propertyChanged: OnPresentationPropertyChanged));
+
     /// <summary>Identifies whether the element clips its visual content to its bounds.</summary>
     public static readonly DependencyProperty<bool> ClipToBoundsProperty =
         DependencyProperty<bool>.Register<FrameworkElement>(
@@ -441,6 +446,8 @@ public partial class FrameworkElement : UIElement
     public bool IsHitTestVisible { get => GetValue(IsHitTestVisibleProperty); set => SetValue(IsHitTestVisibleProperty, value); }
     /// <summary>Gets or sets whether visual content is clipped to the element's bounds.</summary>
     public bool ClipToBounds { get => GetValue(ClipToBoundsProperty); set => SetValue(ClipToBoundsProperty, value); }
+    /// <summary>Gets or sets the render-only transform; it does not affect layout measurement.</summary>
+    public WclTransform? RenderTransform { get => GetValue(RenderTransformProperty); set => SetValue(RenderTransformProperty, value); }
 
     /// <summary>Gets or sets an optional native focusability override.</summary>
     public bool? Focusable { get => GetValue(FocusableProperty); set => SetValue(FocusableProperty, value); }

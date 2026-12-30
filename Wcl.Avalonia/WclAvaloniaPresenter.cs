@@ -5,6 +5,7 @@ using Avalonia.Data;
 using Avalonia.Automation;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Wcl.Runtime;
 
@@ -906,6 +907,14 @@ internal static class WclAvaloniaControlSync
         // overflow, independently of the root Runtime element's own clip setting.
         target.ClipToBounds = target is WclAvaloniaPresenter || source.ClipToBounds;
         target.Opacity = source.Opacity;
+        target.RenderTransform = source.RenderTransform switch
+        {
+            null => null,
+            WclTranslateTransform translate => new TranslateTransform(translate.X, translate.Y),
+            WclScaleTransform scale => new ScaleTransform(scale.ScaleX, scale.ScaleY),
+            WclRotateTransform rotate => new RotateTransform(rotate.Angle),
+            _ => throw new InvalidOperationException($"Unsupported WCL render transform '{source.RenderTransform.GetType().Name}'.")
+        };
         if (source.Focusable is { } focusable) target.Focusable = focusable;
         else target.ClearValue(InputElement.FocusableProperty);
         if (source.TabIndex is { } tabIndex) target.TabIndex = tabIndex;

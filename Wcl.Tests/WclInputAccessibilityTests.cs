@@ -117,6 +117,47 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RenderTransformSupportsTranslateScaleAndRotate()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Move">
+                        <Button.RenderTransform>
+                            <TranslateTransform X="12.5" Y="-4" />
+                        </Button.RenderTransform>
+                    </Button>
+                    <Button Content="Scale">
+                        <Button.RenderTransform>
+                            <ScaleTransform ScaleX="1.5" ScaleY="0.75" />
+                        </Button.RenderTransform>
+                    </Button>
+                    <Button Content="Rotate">
+                        <Button.RenderTransform>
+                            <RotateTransform Angle="30" />
+                        </Button.RenderTransform>
+                    </Button>
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var move = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var scale = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
+        var rotate = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
+
+        var translateTransform = Assert.IsType<global::Avalonia.Media.TranslateTransform>(move.RenderTransform);
+        Assert.Equal(12.5, translateTransform.X);
+        Assert.Equal(-4, translateTransform.Y);
+        var scaleTransform = Assert.IsType<global::Avalonia.Media.ScaleTransform>(scale.RenderTransform);
+        Assert.Equal(1.5, scaleTransform.ScaleX);
+        Assert.Equal(0.75, scaleTransform.ScaleY);
+        var rotateTransform = Assert.IsType<global::Avalonia.Media.RotateTransform>(rotate.RenderTransform);
+        Assert.Equal(30, rotateTransform.Angle);
+    }
+
+    [Fact]
     public void ItemControlsExposeFocusableAndAutomationMetadataOnNativeControls()
     {
         const string xaml = """

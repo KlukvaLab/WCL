@@ -136,6 +136,8 @@ public static class WclCompatibilityRegistry
                 propertyElement.Name is "RowDefinitions" or "ColumnDefinitions";
             var isResources = propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "Resources";
+            var isRenderTransform = propertyElement.OwnerType == element.TypeName &&
+                propertyElement.Name == "RenderTransform" && propertyElement.Items.Count == 1;
             var isButtonFlyout = descriptor.Kind == WclControlKind.Button &&
                 propertyElement.OwnerType == "Button" && propertyElement.Name == "Flyout" &&
                 propertyElement.Items.Count > 0;
@@ -162,7 +164,7 @@ public static class WclCompatibilityRegistry
                     WclControlKind.RadioMenuFlyoutItem or WclControlKind.MenuFlyoutSubItem) &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "KeyboardAccelerators";
-            if (!isGridDefinitions && !isResources && !isContentTemplate && !isItemTemplate && !isGridView && !isControlTemplate &&
+            if (!isGridDefinitions && !isResources && !isRenderTransform && !isContentTemplate && !isItemTemplate && !isGridView && !isControlTemplate &&
                 !isVisualStateGroups && !isButtonFlyout && !isMenuKeyboardAccelerators)
             {
                 throw new WclException(

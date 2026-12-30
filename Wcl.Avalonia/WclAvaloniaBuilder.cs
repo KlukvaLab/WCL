@@ -1401,8 +1401,49 @@ public sealed class WclAvaloniaBuilder
         BindRuntimeValue(runtimeElement, property, binding, apply);
     }
 
+    private static void ApplyRuntimeRenderTransform(FrameworkElement runtimeElement, WclElement element)
+    {
+        var declarations = element.PropertyElements.Where(property => property.Name == "RenderTransform").ToArray();
+        if (declarations.Length > 1)
+            throw new WclException("RenderTransform can be declared only once.", declarations[1].Source);
+        if (declarations.Length == 0) return;
+
+        var declaration = declarations[0];
+        if (declaration.Items.Count != 1)
+            throw new WclException("RenderTransform must contain exactly one transform element.", declaration.Source);
+        var transform = declaration.Items[0];
+        if (transform.Children.Count != 0 || transform.PropertyElements.Count != 0 || transform.Events.Count != 0)
+            throw new WclException("Transform declarations cannot contain child elements, property elements, or events.", transform.Source);
+
+        static double Read(WclElement item, string propertyName, double fallback)
+        {
+            var property = item.FindProperty(propertyName);
+            if (property is null) return fallback;
+            if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
+                throw new WclException($"Transform property '{propertyName}' supports only literal values.", property.Source);
+            if (!double.TryParse(property.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
+                throw new WclException($"Transform property '{propertyName}' must be a finite number.", property.Source);
+            return value;
+        }
+
+        runtimeElement.RenderTransform = transform.TypeName switch
+        {
+            "TranslateTransform" when transform.Properties.All(property => property.Name is "X" or "Y") =>
+                new WclTranslateTransform(Read(transform, "X", 0), Read(transform, "Y", 0)),
+            "ScaleTransform" when transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY") =>
+                new WclScaleTransform(Read(transform, "ScaleX", 1), Read(transform, "ScaleY", 1)),
+            "RotateTransform" when transform.Properties.All(property => property.Name == "Angle") =>
+                new WclRotateTransform(Read(transform, "Angle", 0)),
+            "TranslateTransform" or "ScaleTransform" or "RotateTransform" =>
+                throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties.", transform.Source),
+            _ => throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform.", transform.Source)
+        };
+    }
+
     private void ApplyRuntimeFrameworkProperties(FrameworkElement runtimeElement, WclElement element)
     {
+        ApplyRuntimeRenderTransform(runtimeElement, element);
         foreach (var property in element.Properties)
         {
             var value = property.Value.Trim();
@@ -1518,6 +1559,7 @@ public sealed class WclAvaloniaBuilder
 
     private void ApplyRuntimeLeafProperties(FrameworkElement runtimeElement, WclElement element)
     {
+        ApplyRuntimeRenderTransform(runtimeElement, element);
         foreach (var property in element.Properties)
         {
             var value = property.Value.Trim();
