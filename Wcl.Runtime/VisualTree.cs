@@ -391,6 +391,11 @@ public partial class FrameworkElement : UIElement
         DependencyProperty<double>.Register<FrameworkElement>(
             "Opacity", new PropertyMetadata<double>(1d, value => double.IsFinite(value) && value is >= 0 and <= 1, OnPresentationPropertyChanged));
 
+    /// <summary>Identifies whether the element participates in pointer hit testing.</summary>
+    public static readonly DependencyProperty<bool> IsHitTestVisibleProperty =
+        DependencyProperty<bool>.Register<FrameworkElement>(
+            nameof(IsHitTestVisible), new PropertyMetadata<bool>(true, propertyChanged: OnPresentationPropertyChanged));
+
     /// <summary>Identifies the optional focusability override.</summary>
     public static readonly DependencyProperty<bool?> FocusableProperty =
         DependencyProperty<bool?>.Register<FrameworkElement>(nameof(Focusable), new PropertyMetadata<bool?>(null, propertyChanged: OnPresentationPropertyChanged));
@@ -427,6 +432,8 @@ public partial class FrameworkElement : UIElement
     public bool IsEnabled { get => GetValue(IsEnabledProperty); set => SetValue(IsEnabledProperty, value); }
     /// <summary>Gets or sets opacity in the inclusive range from zero to one.</summary>
     public double Opacity { get => GetValue(OpacityProperty); set => SetValue(OpacityProperty, value); }
+    /// <summary>Gets or sets whether the element can be a pointer hit-test target.</summary>
+    public bool IsHitTestVisible { get => GetValue(IsHitTestVisibleProperty); set => SetValue(IsHitTestVisibleProperty, value); }
 
     /// <summary>Gets or sets an optional native focusability override.</summary>
     public bool? Focusable { get => GetValue(FocusableProperty); set => SetValue(FocusableProperty, value); }

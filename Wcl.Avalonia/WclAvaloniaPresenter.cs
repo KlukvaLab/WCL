@@ -901,6 +901,7 @@ internal static class WclAvaloniaControlSync
     public static void Sync(FrameworkElement source, Control target)
     {
         target.IsEnabled = source.IsEnabled;
+        target.IsHitTestVisible = source.IsHitTestVisible;
         target.Opacity = source.Opacity;
         if (source.Focusable is { } focusable) target.Focusable = focusable;
         else target.ClearValue(InputElement.FocusableProperty);

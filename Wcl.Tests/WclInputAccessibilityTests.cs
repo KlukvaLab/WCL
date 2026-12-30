@@ -69,6 +69,30 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void IsHitTestVisibleIsAppliedAndUpdatedOnNativeControls()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Ignored" IsHitTestVisible="False" />
+                    <TextBlock Text="Visible" IsHitTestVisible="True" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var textBlock = Assert.IsType<TextBlock>(presenter.Children[1]);
+
+        Assert.False(button.IsHitTestVisible);
+        Assert.True(textBlock.IsHitTestVisible);
+
+        button.IsHitTestVisible = true;
+        Assert.True(button.IsHitTestVisible);
+    }
+
+    [Fact]
     public void ItemControlsExposeFocusableAndAutomationMetadataOnNativeControls()
     {
         const string xaml = """
