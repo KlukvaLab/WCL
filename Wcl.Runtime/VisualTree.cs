@@ -595,6 +595,25 @@ public partial class FrameworkElement : UIElement
     public bool? Focusable { get => GetValue(FocusableProperty); set => SetValue(FocusableProperty, value); }
     /// <summary>Gets or sets an optional native tab-order override.</summary>
     public int? TabIndex { get => GetValue(TabIndexProperty); set => SetValue(TabIndexProperty, value); }
+    /// <summary>Gets whether the presentation host currently reports this element as focused.</summary>
+    public bool IsFocused
+    {
+        get { VerifyAccess(); return _isFocused; }
+    }
+
+    private bool _isFocused;
+
+    /// <summary>
+    /// Updates the focus snapshot from the presentation host. Focus traversal remains
+    /// owned by the host; this method only mirrors its actual focus notifications.
+    /// </summary>
+    public void SetFocusStateFromPlatform(bool isFocused)
+    {
+        VerifyAccess();
+        if (_isFocused == isFocused) return;
+        _isFocused = isFocused;
+        NotifyStateChanged();
+    }
     /// <summary>Gets or sets the UI Automation name.</summary>
     public string? AutomationName { get => GetValue(AutomationNameProperty); set => SetValue(AutomationNameProperty, value); }
     /// <summary>Gets or sets the UI Automation help text.</summary>

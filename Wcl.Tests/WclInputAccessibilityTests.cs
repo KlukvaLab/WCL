@@ -402,18 +402,39 @@ public sealed class WclInputAccessibilityTests
         var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[0]);
         var listView = Assert.IsType<Wcl.Controls.WclListView>(presenter.Children[1]);
         var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[2]);
+        var runtimeComboBox = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var runtimeListView = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+        var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[2]);
+
+        Assert.False(runtimeComboBox.IsFocused);
+        Assert.False(runtimeListView.IsFocused);
+        Assert.False(runtimeTextBox.IsFocused);
+        Assert.False(presenter.RuntimeRoot.IsFocused);
 
         window.Show();
         try
         {
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(listView.IsFocused);
+            Assert.True(runtimeListView.IsFocused);
+            Assert.False(presenter.RuntimeRoot.IsFocused);
+            Assert.False(runtimeComboBox.IsFocused);
+            Assert.False(runtimeTextBox.IsFocused);
+
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(textBox.IsFocused);
+            Assert.True(runtimeTextBox.IsFocused);
+            Assert.False(runtimeListView.IsFocused);
+
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(comboBox.IsFocused);
+            Assert.True(runtimeComboBox.IsFocused);
+            Assert.False(runtimeTextBox.IsFocused);
+
             window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
             Assert.True(textBox.IsFocused);
+            Assert.True(runtimeTextBox.IsFocused);
+            Assert.False(runtimeComboBox.IsFocused);
         }
         finally
         {
@@ -441,26 +462,48 @@ public sealed class WclInputAccessibilityTests
         var second = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var first = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
         var third = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
+        var runtimeSecond = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var runtimeFirst = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+        var runtimeThird = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[2]);
+
+        Assert.False(presenter.RuntimeRoot.IsFocused);
+        Assert.False(runtimeFirst.IsFocused);
+        Assert.False(runtimeSecond.IsFocused);
+        Assert.False(runtimeThird.IsFocused);
 
         window.Show();
         try
         {
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(first.IsFocused);
+            Assert.True(runtimeFirst.IsFocused);
+            Assert.False(presenter.RuntimeRoot.IsFocused);
+            Assert.False(runtimeSecond.IsFocused);
+            Assert.False(runtimeThird.IsFocused);
 
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(third.IsFocused);
+            Assert.True(runtimeThird.IsFocused);
+            Assert.False(runtimeFirst.IsFocused);
 
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Assert.True(second.IsFocused);
+            Assert.True(runtimeSecond.IsFocused);
+            Assert.False(runtimeThird.IsFocused);
 
             window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
             Assert.True(third.IsFocused);
+            Assert.True(runtimeThird.IsFocused);
+            Assert.False(runtimeSecond.IsFocused);
         }
         finally
         {
             window.Close();
         }
+
+        Assert.False(runtimeFirst.IsFocused);
+        Assert.False(runtimeSecond.IsFocused);
+        Assert.False(runtimeThird.IsFocused);
     }
 
     [Fact]
