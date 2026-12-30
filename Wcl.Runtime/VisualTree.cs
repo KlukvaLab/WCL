@@ -245,6 +245,7 @@ public partial class FrameworkElement : UIElement
     private object? _lastEffectiveDataContext;
     private bool _hasLocalDataContext;
     private readonly List<IDisposable> _bindings = new();
+    private bool _disposingBindings;
     public event EventHandler<WclDataContextChangedEventArgs>? DataContextChanged;
     /// <summary>Gets or sets the local data context, or the value inherited from the visual parent.</summary>
     public object? DataContext
@@ -313,7 +314,19 @@ public partial class FrameworkElement : UIElement
         if (!ReferenceEquals(old, value)) DataContextChanged?.Invoke(this, new WclDataContextChangedEventArgs(old, value));
     }
 
-    internal void RegisterBinding(IDisposable binding) => _bindings.Add(binding);
+    internal void RegisterBinding(IDisposable binding)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        if (_disposingBindings)
+        {
+            // A cleanup callback may synchronously create another expression on this
+            // element. Do not let it escape the cleanup pass with live subscriptions.
+            binding.Dispose();
+            return;
+        }
+
+        _bindings.Add(binding);
+    }
     internal void UnregisterBinding(IDisposable binding) => _bindings.Remove(binding);
 
     /// <summary>Disposes bindings and data-source subscriptions on this element and all descendants.</summary>
@@ -321,8 +334,21 @@ public partial class FrameworkElement : UIElement
 
     internal void DisposeBindingsRecursively()
     {
-        foreach (var child in VisualChildren.OfType<FrameworkElement>().ToArray()) child.DisposeBindingsRecursively();
-        foreach (var binding in _bindings.ToArray()) binding.Dispose();
+        if (_disposingBindings) return;
+
+        _disposingBindings = true;
+        try
+        {
+            foreach (var child in VisualChildren.OfType<FrameworkElement>().ToArray())
+                child.DisposeBindingsRecursively();
+
+            foreach (var binding in _bindings.ToArray())
+                binding.Dispose();
+        }
+        finally
+        {
+            _disposingBindings = false;
+        }
     }
 
     /// <summary>Identifies the Width dependency property.</summary>

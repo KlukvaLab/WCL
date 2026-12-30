@@ -427,6 +427,31 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void DisposeBindingsAlsoDisposesBindingsRegisteredReentrantlyDuringCleanup()
+    {
+        var replacement = new ObservableValue("replacement");
+        var target = new WclTextBlock();
+        var source = new DisposeDuringRemoveModel(() =>
+            _ = WclBindingExpression.Bind(target, "Value", value =>
+                target.Text = value?.ToString() ?? string.Empty));
+        target.DataContext = source;
+        _ = WclBindingExpression.Bind(target, "Value", value =>
+            target.Text = value?.ToString() ?? string.Empty);
+
+        // The remove accessor creates a fresh binding while the original is being disposed.
+        source.OnRemove = () =>
+        {
+            target.DataContext = replacement;
+            _ = WclBindingExpression.Bind(target, "Value", value =>
+                target.Text = value?.ToString() ?? string.Empty);
+        };
+
+        target.DisposeBindings();
+
+        Assert.Equal(0, replacement.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void DisposeBindingsRecursivelyReleasesDescendantBindings()
     {
         var root = new TestPanel();
@@ -1366,6 +1391,25 @@ public sealed class WclBindingLifecycleTests
     }
 
     private sealed record BindingData(string Title);
+
+    private sealed class DisposeDuringRemoveModel(Action onRemove) : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        private Action? _onRemove = onRemove;
+        public Action? OnRemove { get => _onRemove; set => _onRemove = value; }
+        public string Value => "initial";
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove
+            {
+                _propertyChanged -= value;
+                var callback = _onRemove;
+                _onRemove = null;
+                callback?.Invoke();
+            }
+        }
+    }
 
     private sealed class TestPanel : WclPanel { }
 }
