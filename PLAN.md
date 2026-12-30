@@ -156,12 +156,24 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 6. Update this plan and the relevant `ai/logics` note in the same change that materially changes implementation status.
 7. Do not modify existing Kotlin modules as part of WCL runtime work unless a separately reviewed integration milestone requires it.
 
+## Runtime diagnostics and host error handling
+
+WCL currently has no application-wide diagnostics pipeline or controlled fatal-error presentation. The Preview Host reports startup failures to stderr/console only; it does not create a log beside the executable and does not render an error view. Exceptions raised later by Runtime operations do not pass through a unified host boundary and may become unhandled depending on the event/dispatcher context.
+
+Planned implementation, before stabilizing the public ABI:
+
+1. Add backend-neutral Runtime diagnostic records with stable code, severity, message, optional source location, exception details and operation/context metadata. Keep diagnostic production separate from presentation and logging.
+2. Define a host-owned diagnostics sink/handler contract. The host chooses destinations and lifetime: console/stderr for development, a platform-appropriate log file or system log for packaged applications, and an application callback for embedding scenarios. Runtime must not assume a writable directory beside the EXE/ELF.
+3. Add an Avalonia host error boundary for startup/build and controlled UI-update operations. Recoverable binding/resource errors should produce diagnostics and preserve documented fallback behavior; failures that may leave the Runtime tree inconsistent should transition the host to a fatal state rather than blindly continue.
+4. Add tests for diagnostic propagation, sink failures, startup failures, runtime callback failures, duplicate/noisy error suppression and deterministic shutdown. Verify that diagnostics themselves never destabilize the UI thread.
+5. Add a readable fallback error surface in the host for fatal startup/build failures, while retaining stderr/log output for cases where no window can be created. Do not promise that arbitrary process-corrupting exceptions can be recovered in-process.
+
 ## Current execution queue
 
 1. Continue general responsive layout hardening, but defer the specific lower-content clipping defect to the investigation recorded above. Preserve it as an open release blocker for responsive-layout confidence; do not let unrelated Grid tests close it.
 2. Extend WCL-owned templates beyond Button. CheckBox now accepts the same bounded one-root ControlTemplate path and TemplateBinding subset, and its CommonStates / FocusStates / three-value CheckStates update from native input and runtime state. TemplateBinding now also carries focus order and UI Automation metadata to template visuals. Template resources, selectors, and full WinUI lifecycle semantics remain deferred. TextBox now has WCL base, pointer-over, focus and disabled visual styling over Avalonia's native editing template; a fully independent template remains deferred until the complete editing interaction contract can be preserved and tested.
 3. Validate assistive-technology exposure in real desktop sessions. Basic Focusable, TabIndex and AutomationProperties mapping exists, and native Tab / Shift+Tab traversal order is covered by a shown-window integration test; full WinUI focus and accessibility parity remains open.
-4. Extend Binding validation and target coverage beyond the current OneWay/OneTime/TwoWay subset. The untrusted-document path now requires `[WclBindingAccessible]` on each source property, including intermediate path segments; trusted builder behavior remains unchanged. Live OneWay bindings now also cover TextBlock/TextBox.TextWrapping, TextBox.AcceptsReturn, CheckBox.IsThreeState, Button/TextBox.Padding and ScrollViewer settings. OneTime snapshots, transactional initialization and subscription/disposal cleanup are already regression-tested.
+4. Finish the Binding lifecycle and reflection audit: verify reentrant/custom event accessors, source replacement and disposal while notifications are queued, TwoWay conversion/setter edge cases, and consistent failure semantics. The untrusted-document path requires `[WclBindingAccessible]` on every source property, including intermediate segments; trusted builder behavior remains unchanged. Live OneWay bindings cover the currently supported text, padding, checkbox and ScrollViewer properties. Existing tests cover OneTime snapshots, transactional initialization, restricted reflection, worker dispatch and repeated source replacement. Record binding failures through the planned Runtime Diagnostics pipeline instead of silently swallowing all operational errors.
 
 
 5. Finish `ListView.GridView`: header and row geometry plus horizontal overflow synchronization are now covered by constrained-viewport headless integration tests; remaining work is clipping and desktop/Skia visual verification.

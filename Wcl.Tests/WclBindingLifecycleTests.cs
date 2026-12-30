@@ -110,6 +110,33 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void DisposeInvalidatesQueuedWorkerNotification()
+    {
+        var dispatcher = new QueuedBindingDispatcher();
+        var source = new ObservableValue("before");
+        var target = new WclTextBlock { DataContext = source };
+        var appliedValues = new List<string?>();
+        var binding = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        }, dispatcher: dispatcher);
+
+        var worker = new Thread(() => source.Value = "queued");
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, dispatcher.PendingCount);
+
+        binding.Dispose();
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "before" }, appliedValues);
+        Assert.Equal("before", target.Text);
+        Assert.Equal(0, source.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void RepeatedDataContextReplacementKeepsOnlyCurrentSourceSubscribed()
     {
         var first = new ObservableValue("first");
