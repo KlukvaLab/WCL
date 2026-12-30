@@ -96,6 +96,7 @@ public class UIElement : DependencyObject
         child.Parent = this;
         _visualChildren.Add(child);
         child.OnVisualParentChanged();
+        NotifyEffectiveEnabledStateChangedRecursively(child);
         child.NotifyVisualTreeChangedRecursively();
         OnVisualChildrenChanged();
     }
@@ -119,6 +120,7 @@ public class UIElement : DependencyObject
         _visualChildren.RemoveAt(childIndex);
         child.Parent = null;
         child.OnVisualParentChanged();
+        NotifyEffectiveEnabledStateChangedRecursively(child);
         child.NotifyVisualTreeChangedRecursively();
         OnVisualChildrenChanged();
         return true;
@@ -162,8 +164,12 @@ public class UIElement : DependencyObject
             newChild.Parent = this;
         }
         oldChild?.OnVisualParentChanged();
+        if (oldChild is not null)
+            NotifyEffectiveEnabledStateChangedRecursively(oldChild);
         oldChild?.NotifyVisualTreeChangedRecursively();
         newChild?.OnVisualParentChanged();
+        if (newChild is not null)
+            NotifyEffectiveEnabledStateChangedRecursively(newChild);
         newChild?.NotifyVisualTreeChangedRecursively();
         OnVisualChildrenChanged();
     }
@@ -245,6 +251,19 @@ public class UIElement : DependencyObject
     }
 
     protected virtual void OnVisualParentChanged() { }
+
+    internal static void NotifyEffectiveEnabledStateChangedRecursively(UIElement root)
+    {
+        var pending = new Stack<UIElement>();
+        pending.Push(root);
+        while (pending.TryPop(out var current))
+        {
+            if (current is FrameworkElement frameworkElement)
+                frameworkElement.NotifyInheritedEnabledStateChanged();
+            foreach (var child in current.VisualChildren)
+                pending.Push(child);
+        }
+    }
 
     private void NotifyVisualTreeChangedRecursively()
     {
@@ -483,7 +502,7 @@ public partial class FrameworkElement : UIElement
     /// <summary>Identifies the enabled-state dependency property.</summary>
     public static readonly DependencyProperty<bool> IsEnabledProperty =
         DependencyProperty<bool>.Register<FrameworkElement>(
-            "IsEnabled", new PropertyMetadata<bool>(true, propertyChanged: OnPresentationPropertyChanged));
+            "IsEnabled", new PropertyMetadata<bool>(true, propertyChanged: OnIsEnabledChanged));
 
     /// <summary>Identifies the opacity dependency property.</summary>
     public static readonly DependencyProperty<double> OpacityProperty =
@@ -542,8 +561,25 @@ public partial class FrameworkElement : UIElement
     public WclVerticalAlignment VerticalAlignment { get => GetValue(VerticalAlignmentProperty); set => SetValue(VerticalAlignmentProperty, value); }
     /// <summary>Gets or sets visibility.</summary>
     public WclVisibility Visibility { get => GetValue(VisibilityProperty); set => SetValue(VisibilityProperty, value); }
-    /// <summary>Gets or sets whether the element is enabled.</summary>
+    /// <summary>Gets or sets the element's local enabled-state value.</summary>
     public bool IsEnabled { get => GetValue(IsEnabledProperty); set => SetValue(IsEnabledProperty, value); }
+    /// <summary>
+    /// Gets whether this element and every FrameworkElement ancestor are enabled.
+    /// This is the effective state; <see cref="IsEnabled"/> remains the local value.
+    /// </summary>
+    public bool IsEffectivelyEnabled
+    {
+        get
+        {
+            VerifyAccess();
+            for (UIElement? current = this; current is not null; current = current.Parent)
+            {
+                if (current is FrameworkElement frameworkElement && !frameworkElement.IsEnabled)
+                    return false;
+            }
+            return true;
+        }
+    }
     /// <summary>Gets or sets opacity in the inclusive range from zero to one.</summary>
     public double Opacity { get => GetValue(OpacityProperty); set => SetValue(OpacityProperty, value); }
     /// <summary>Gets or sets whether the element can be a pointer hit-test target.</summary>
@@ -579,6 +615,11 @@ public partial class FrameworkElement : UIElement
         element.InvalidateArrange();
         element.NotifyStateChanged();
     }
+
+    private static void OnIsEnabledChanged(DependencyObject target, bool oldValue, bool newValue) =>
+        UIElement.NotifyEffectiveEnabledStateChangedRecursively((FrameworkElement)target);
+
+    internal void NotifyInheritedEnabledStateChanged() => NotifyStateChanged();
 
     private static void OnPresentationPropertyChanged<T>(DependencyObject target, T oldValue, T newValue) =>
         ((FrameworkElement)target).NotifyStateChanged();

@@ -70,6 +70,50 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void IsEnabledInheritanceSynchronizesEffectiveStateAcrossRuntimeAndNativeTrees()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Grid>
+                        <Button Content="Save" />
+                    </Grid>
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeRoot = Assert.IsAssignableFrom<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot);
+        var runtimeGrid = Assert.IsAssignableFrom<Wcl.Runtime.WclGrid>(Assert.Single(runtimeRoot.VisualChildren));
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(runtimeGrid.VisualChildren));
+        var nativeGrid = Assert.IsType<WclAvaloniaPresenter>(Assert.Single(presenter.Children));
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(nativeGrid.Children));
+
+        Assert.True(runtimeButton.IsEnabled);
+        Assert.True(runtimeButton.IsEffectivelyEnabled);
+        Assert.True(nativeButton.IsEffectivelyEnabled);
+
+        runtimeRoot.IsEnabled = false;
+        Assert.True(runtimeButton.IsEnabled);
+        Assert.False(runtimeButton.IsEffectivelyEnabled);
+        Assert.False(nativeGrid.IsEffectivelyEnabled);
+        Assert.False(nativeButton.IsEffectivelyEnabled);
+
+        runtimeRoot.IsEnabled = true;
+        Assert.True(runtimeButton.IsEffectivelyEnabled);
+        Assert.True(nativeGrid.IsEffectivelyEnabled);
+        Assert.True(nativeButton.IsEffectivelyEnabled);
+
+        runtimeGrid.IsEnabled = false;
+        Assert.False(runtimeButton.IsEffectivelyEnabled);
+        runtimeGrid.IsEnabled = true;
+        runtimeButton.IsEnabled = false;
+        Assert.False(runtimeButton.IsEffectivelyEnabled);
+        runtimeButton.IsEnabled = true;
+        Assert.True(runtimeButton.IsEffectivelyEnabled);
+    }
+
+    [Fact]
     public void IsHitTestVisibleIsAppliedAndUpdatedOnNativeControls()
     {
         const string xaml = """

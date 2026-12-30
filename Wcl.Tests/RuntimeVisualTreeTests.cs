@@ -315,6 +315,97 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void IsEnabledCombinesAncestorStateAndRefreshesDescendantsWhenTreeChanges()
+    {
+        var enabledRoot = new WclStackPanel();
+        var disabledRoot = new WclStackPanel { IsEnabled = false };
+        var nestedPanel = new WclGrid();
+        var child = new FrameworkElement();
+        nestedPanel.AddChild(child);
+        enabledRoot.AddChild(nestedPanel);
+
+        Assert.True(enabledRoot.IsEnabled);
+        Assert.True(enabledRoot.IsEffectivelyEnabled);
+        Assert.True(nestedPanel.IsEffectivelyEnabled);
+        Assert.True(child.IsEffectivelyEnabled);
+
+        var childNotifications = 0;
+        child.StateChanged += (_, _) => childNotifications++;
+
+        enabledRoot.IsEnabled = false;
+        Assert.False(enabledRoot.IsEffectivelyEnabled);
+        Assert.False(nestedPanel.IsEffectivelyEnabled);
+        Assert.False(child.IsEffectivelyEnabled);
+        Assert.True(childNotifications > 0);
+
+        // A locally disabled child remains disabled when an ancestor is re-enabled.
+        child.IsEnabled = false;
+        enabledRoot.IsEnabled = true;
+        Assert.True(nestedPanel.IsEffectivelyEnabled);
+        Assert.False(child.IsEffectivelyEnabled);
+        child.IsEnabled = true;
+        Assert.True(child.IsEffectivelyEnabled);
+
+        // Reparenting changes the effective state throughout the moved subtree.
+        Assert.True(enabledRoot.RemoveChild(nestedPanel));
+        disabledRoot.AddChild(nestedPanel);
+        Assert.False(nestedPanel.IsEffectivelyEnabled);
+        Assert.False(child.IsEffectivelyEnabled);
+        Assert.True(disabledRoot.RemoveChild(nestedPanel));
+        Assert.True(nestedPanel.IsEffectivelyEnabled);
+        Assert.True(child.IsEffectivelyEnabled);
+    }
+
+    [Fact]
+    public void ReplacingVisualSubtreeRefreshesEffectiveEnabledStateForBothSides()
+    {
+        var parent = new ReplaceTestPanel { IsEnabled = false };
+        var oldPanel = new WclGrid();
+        var oldDescendant = new FrameworkElement();
+        oldPanel.AddChild(oldDescendant);
+        var newPanel = new WclGrid();
+        var newDescendant = new FrameworkElement();
+        newPanel.AddChild(newDescendant);
+        var oldNotifications = 0;
+        var newNotifications = 0;
+        oldDescendant.StateChanged += (_, _) => oldNotifications++;
+        newDescendant.StateChanged += (_, _) => newNotifications++;
+        parent.AddChild(oldPanel);
+
+        Assert.False(oldDescendant.IsEffectivelyEnabled);
+        parent.Replace(oldPanel, newPanel);
+
+        Assert.True(oldDescendant.IsEffectivelyEnabled);
+        Assert.False(newDescendant.IsEffectivelyEnabled);
+        Assert.True(oldNotifications > 0);
+        Assert.True(newNotifications > 0);
+    }
+
+    [Fact]
+    public void IsEffectivelyEnabledHonorsEveryFrameworkElementAncestorAcrossNonFrameworkNodes()
+    {
+        var disabledAncestor = new WclStackPanel { IsEnabled = false };
+        var intermediate = new NonFrameworkElementNode();
+        var child = new FrameworkElement();
+        intermediate.Add(child);
+        var notifications = 0;
+        child.StateChanged += (_, _) => notifications++;
+
+        var enabledAncestor = new WclStackPanel();
+        enabledAncestor.AddChild(intermediate);
+        Assert.True(child.IsEffectivelyEnabled);
+        Assert.True(enabledAncestor.RemoveChild(intermediate));
+        disabledAncestor.AddChild(intermediate);
+
+        Assert.True(child.IsEnabled);
+        Assert.False(child.IsEffectivelyEnabled);
+        Assert.True(notifications >= 2);
+
+        disabledAncestor.IsEnabled = true;
+        Assert.True(child.IsEffectivelyEnabled);
+    }
+
+    [Fact]
     public void MeasureAndArrangeUseFrameworkIndependentGeometry()
     {
         var element = new MeasuringElement { Width = 80 };
@@ -328,6 +419,11 @@ public sealed class RuntimeVisualTreeTests
     }
 
     private sealed class TestPanel : WclPanel { }
+
+    private sealed class NonFrameworkElementNode : UIElement
+    {
+        public void Add(UIElement child) => AddVisualChild(child);
+    }
 
     private sealed class ReplaceTestPanel : WclPanel
     {
