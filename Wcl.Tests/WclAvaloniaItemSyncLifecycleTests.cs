@@ -58,12 +58,13 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
             var worker = new Thread(() => model.Items.Add(queuedItem));
             worker.Start();
             Assert.True(worker.Join(TimeSpan.FromSeconds(5)), "The collection notification worker did not finish.");
-            Assert.Equal(1, queuedItem.ActiveSubscriptions);
+            Assert.Equal(0, queuedItem.ActiveSubscriptions);
             presenter.Children.Remove(nativeItems);
             Assert.True(wasDetached, $"Removing the native {controlType} should raise DetachedFromVisualTree.");
             Dispatcher.UIThread.RunJobs();
 
             Assert.Single(nativeItems.Items);
+            Assert.Equal(1, queuedItem.ActiveSubscriptions);
 
             Assert.True(Dispatcher.UIThread.CheckAccess(), "The test continuation should run on the Avalonia UI thread.");
             detachedItem = new TrackingItem("detached-ui");
@@ -81,6 +82,7 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
             attachedWorker.Start();
             Assert.True(attachedWorker.Join(TimeSpan.FromSeconds(5)), "The attached collection notification worker did not finish.");
             Assert.Equal(3, nativeItems.Items.Count);
+            Assert.Equal(0, attachedWorkerItem.ActiveSubscriptions);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(4, nativeItems.Items.Count);
             Assert.Equal(1, attachedWorkerItem.ActiveSubscriptions);

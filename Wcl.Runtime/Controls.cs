@@ -212,8 +212,9 @@ public class WclListView : WclControl
     public static readonly WclRoutedEvent SelectionChangedEvent =
         WclRoutedEvent.Register<WclListView>("SelectionChanged", WclRoutingStrategy.Bubble);
 
-    public WclListView()
+    public WclListView(IWclDispatcher? dispatcher = null)
     {
+        _itemsView = new WclItemsSourceView(dispatcher);
         _itemsView.Changed += OnItemsViewChanged;
         RegisterBinding(_itemsView);
     }
@@ -221,7 +222,7 @@ public class WclListView : WclControl
     private void OnItemsViewChanged(object? sender, WclItemsSourceViewChangedEventArgs args) => RefreshItemsSource(args);
 
     private IReadOnlyList<WclListViewItemData> _items = Array.AsReadOnly(Array.Empty<WclListViewItemData>());
-    private readonly WclItemsSourceView _itemsView = new();
+    private readonly WclItemsSourceView _itemsView;
     private WclDataTemplate? _itemTemplate;
     private IReadOnlyList<WclListViewColumn>? _gridView;
 
@@ -345,11 +346,12 @@ public sealed record WclItemsControlItem(string Text);
 public class WclItemsControl : WclControl
 {
     private IReadOnlyList<WclItemsControlItem> _items = Array.AsReadOnly(Array.Empty<WclItemsControlItem>());
-    private readonly WclItemsSourceView _itemsView = new();
+    private readonly WclItemsSourceView _itemsView;
     private WclDataTemplate? _itemTemplate;
 
-    public WclItemsControl()
+    public WclItemsControl(IWclDispatcher? dispatcher = null)
     {
+        _itemsView = new WclItemsSourceView(dispatcher);
         _itemsView.Changed += OnItemsViewChanged;
         RegisterBinding(_itemsView);
     }
@@ -437,14 +439,15 @@ public class WclComboBox : WclControl
     public static readonly WclRoutedEvent SelectionChangedEvent =
         WclRoutedEvent.Register<WclComboBox>("SelectionChanged", WclRoutingStrategy.Bubble);
 
-    public WclComboBox()
+    public WclComboBox(IWclDispatcher? dispatcher = null)
     {
+        _itemsView = new WclItemsSourceView(dispatcher);
         _itemsView.Changed += OnItemsViewChanged;
         RegisterBinding(_itemsView);
     }
 
     private IReadOnlyList<WclComboBoxItemData> _items = Array.AsReadOnly(Array.Empty<WclComboBoxItemData>());
-    private readonly WclItemsSourceView _itemsView = new();
+    private readonly WclItemsSourceView _itemsView;
     private WclDataTemplate? _itemTemplate;
 
     public WclDataTemplate? ItemTemplate

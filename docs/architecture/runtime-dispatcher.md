@@ -2,17 +2,17 @@
 
 ## Status
 
-Design decision in progress. No public threading guarantee is added by this note.
+Runtime dispatcher contract implemented for ItemsSource notifications. This is not a general Runtime thread-safety guarantee.
 
 ## Problem
 
-`Wcl.Runtime.WclItemsSourceView` owns mutable snapshots and subscriptions. Its collection and item notification handlers currently call `Refresh()` on the thread that raised the event. The Avalonia proxies separately post native-control synchronization to `Dispatcher.UIThread`.
+`Wcl.Runtime.WclItemsSourceView` owns mutable snapshots and subscriptions. Collection and item notifications now refresh immediately when already on the dispatcher owner thread, or post one coalesced refresh when raised elsewhere. Avalonia injects an adapter over `Dispatcher.UIThread` into the three Runtime item controls.
 
-That split protects Avalonia controls from direct worker-thread mutation, but it does not serialize Runtime snapshot replacement, observer subscription changes, or `Changed` callbacks. A backend-specific dispatcher in the proxy is too late to protect those operations.
+The dispatcher is injected into the Runtime model itself so snapshot replacement, observer subscription changes, and `Changed` callbacks happen on the same owner thread as the native backend. The proxy-level native synchronization remains a separate layer.
 
-## Proposed contract
+## Implemented contract
 
-Introduce a small backend-neutral dispatcher abstraction in `Wcl.Runtime`:
+The backend-neutral dispatcher abstraction in `Wcl.Runtime` is `IWclDispatcher`:
 
 - `CheckAccess()` reports whether the caller is on the dispatcher's owner thread.
 - `Post(Action)` schedules work on that owner thread and returns immediately.
@@ -20,7 +20,7 @@ Introduce a small backend-neutral dispatcher abstraction in `Wcl.Runtime`:
 - The default dispatcher for controls created without a host remains an inline/thread-affine implementation. It does not silently create a thread or claim thread safety.
 - The dispatcher is injected into the Runtime control / `WclItemsSourceView` at construction by the host builder, rather than stored in a global static or inferred from ambient `SynchronizationContext`.
 
-`WclItemsSourceView` will route collection and item notifications through this dispatcher before mutating its snapshots, subscriptions, or raising `Changed`. A single pending-refresh flag may coalesce bursts; the callback reads the latest source state, not captured stale event args. Source replacement and disposal must invalidate queued callbacks so they cannot refresh a replaced or disposed view.
+`WclItemsSourceView` routes collection and item notifications through this dispatcher before mutating its snapshots, subscriptions, or raising `Changed` when a thread hop is required. A single pending-refresh flag coalesces bursts; the callback reads the latest source state, not captured stale event args. Source replacement and disposal invalidate queued callbacks through a generation counter.
 
 ## Important limit: source collection synchronization
 
@@ -46,11 +46,11 @@ If stronger support is needed later, add an explicit synchronization callback / 
 
 ## Implementation sequence
 
-1. Add the Runtime interface and an inline implementation; test owner-thread and posting semantics with a deterministic fake dispatcher.
-2. Inject an Avalonia adapter from `WclAvaloniaBuilder` into `ItemsControl`, `ListView`, and `ComboBox` Runtime models.
-3. Move collection/item notification refresh scheduling into `WclItemsSourceView`; add generation-based stale callback suppression and coalescing.
-4. Add deterministic tests for worker notifications, replacement-before-drain, disposal-before-drain, item notifications, and multiple queued notifications.
-5. Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
+1. [x] Add the Runtime interface and inline implementation; test owner-thread and posting semantics with a deterministic fake dispatcher.
+2. [x] Inject an Avalonia adapter from `WclAvaloniaBuilder` into `ItemsControl`, `ListView`, and `ComboBox` Runtime models.
+3. [x] Move collection/item notification refresh scheduling into `WclItemsSourceView`; add generation-based stale callback suppression and coalescing.
+4. [x] Add deterministic tests for worker notifications, replacement-before-drain, disposal-before-drain, item notifications, and multiple queued notifications.
+5. [x] Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
 
 ## Non-goals
 

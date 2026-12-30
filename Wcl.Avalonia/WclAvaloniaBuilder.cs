@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Wcl.Compat;
 using Wcl.Controls;
 using Wcl.IR;
@@ -37,6 +38,7 @@ public interface IWclEventHandlerResolver
 public sealed class WclAvaloniaBuilder
 {
     private readonly IWclEventHandlerResolver? eventHandlerResolver;
+    private readonly IWclDispatcher runtimeDispatcher = new AvaloniaWclDispatcher();
     private readonly bool allowDocumentEvents;
     private readonly bool restrictBindingProperties;
     private readonly WclResourceDictionary? applicationResources;
@@ -297,7 +299,7 @@ public sealed class WclAvaloniaBuilder
         if (descriptor.Kind == WclControlKind.ListView)
         {
             var items = ParseRuntimeListViewItems(element);
-            var runtimeListView = new WclAvaloniaListViewProxy(new Wcl.Controls.WclListView());
+            var runtimeListView = new WclAvaloniaListViewProxy(new Wcl.Controls.WclListView(), runtimeDispatcher);
             runtimeListView.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
             if (itemTemplate is not null) runtimeListView.ItemTemplate = itemTemplate;
@@ -314,7 +316,7 @@ public sealed class WclAvaloniaBuilder
         if (descriptor.Kind == WclControlKind.ItemsControl)
         {
             var items = ParseRuntimeItemsControlItems(element);
-            var runtimeItemsControl = new WclAvaloniaItemsControlProxy(new Wcl.Controls.WclItemsControl());
+            var runtimeItemsControl = new WclAvaloniaItemsControlProxy(new Wcl.Controls.WclItemsControl(), runtimeDispatcher);
             runtimeItemsControl.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
             if (itemTemplate is not null) runtimeItemsControl.ItemTemplate = itemTemplate;
@@ -326,7 +328,7 @@ public sealed class WclAvaloniaBuilder
         if (descriptor.Kind == WclControlKind.ComboBox)
         {
             var items = ParseRuntimeComboBoxItems(element);
-            var runtimeComboBox = new WclAvaloniaComboBoxProxy(new Wcl.Controls.WclComboBox());
+            var runtimeComboBox = new WclAvaloniaComboBoxProxy(new Wcl.Controls.WclComboBox(), runtimeDispatcher);
             runtimeComboBox.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, "ItemTemplate");
             if (itemTemplate is not null) runtimeComboBox.ItemTemplate = itemTemplate;
@@ -2946,4 +2948,15 @@ public sealed class WclAvaloniaBuilder
                 source)
         };
     }
+    private sealed class AvaloniaWclDispatcher : IWclDispatcher
+    {
+        public bool CheckAccess() => Dispatcher.UIThread.CheckAccess();
+
+        public void Post(Action action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            Dispatcher.UIThread.Post(action);
+        }
+    }
+
 }

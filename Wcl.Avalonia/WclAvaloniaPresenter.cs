@@ -326,7 +326,8 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
     private int _syncPending;
     private bool _isDetached;
 
-    public WclAvaloniaComboBoxProxy(global::Wcl.Controls.WclComboBox nativeControl)
+    public WclAvaloniaComboBoxProxy(global::Wcl.Controls.WclComboBox nativeControl, IWclDispatcher? dispatcher = null)
+        : base(dispatcher)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         NativeControl.DetachedFromVisualTree += (_, _) => _isDetached = true;
@@ -422,7 +423,8 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
     private int _syncPending;
     private bool _isDetached;
 
-    public WclAvaloniaItemsControlProxy(global::Wcl.Controls.WclItemsControl nativeControl)
+    public WclAvaloniaItemsControlProxy(global::Wcl.Controls.WclItemsControl nativeControl, IWclDispatcher? dispatcher = null)
+        : base(dispatcher)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         NativeControl.DetachedFromVisualTree += (_, _) => _isDetached = true;
@@ -515,7 +517,8 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private int _syncPending;
     private bool _isDetached;
 
-    public WclAvaloniaListViewProxy(global::Wcl.Controls.WclListView nativeControl)
+    public WclAvaloniaListViewProxy(global::Wcl.Controls.WclListView nativeControl, IWclDispatcher? dispatcher = null)
+        : base(dispatcher)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         Grid.SetIsSharedSizeScope(NativeControl, true);

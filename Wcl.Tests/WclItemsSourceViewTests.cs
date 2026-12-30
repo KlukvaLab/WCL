@@ -152,6 +152,125 @@ public sealed class WclItemsSourceViewTests
         Assert.Same(previous, view.SourceItems);
     }
 
+
+    [Fact]
+    public void WorkerCollectionNotificationsAreDispatchedAndCoalesced()
+    {
+        var dispatcher = new FakeDispatcher();
+        var source = new ObservableCollection<string> { "initial" };
+        var view = new WclItemsSourceView(dispatcher) { ItemsSource = source };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+
+        var worker = new Thread(() =>
+        {
+            source.Add("second");
+            source.Add("third");
+        });
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(new[] { "initial" }, view.DisplayValues);
+        Assert.Equal(1, dispatcher.PendingCount);
+        Assert.Equal(0, changes);
+
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "initial", "second", "third" }, view.DisplayValues);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void WorkerItemNotificationsAreDispatchedToOwnerThread()
+    {
+        var dispatcher = new FakeDispatcher();
+        var person = new MutablePerson("Ada");
+        var view = new WclItemsSourceView(dispatcher)
+        {
+            DisplayMemberPath = "Name",
+            ItemsSource = new[] { person }
+        };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+
+        var worker = new Thread(() => person.Name = "Grace");
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(new[] { "Ada" }, view.DisplayValues);
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "Grace" }, view.DisplayValues);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void QueuedRefreshIsIgnoredAfterSourceReplacement()
+    {
+        var dispatcher = new FakeDispatcher();
+        var source = new ObservableCollection<string> { "first" };
+        var view = new WclItemsSourceView(dispatcher) { ItemsSource = source };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+
+        var worker = new Thread(() => source.Add("stale"));
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+        view.ItemsSource = new[] { "replacement" };
+        var changesAfterReplacement = changes;
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "replacement" }, view.DisplayValues);
+        Assert.Equal(changesAfterReplacement, changes);
+    }
+
+    [Fact]
+    public void QueuedRefreshIsIgnoredAfterDispose()
+    {
+        var dispatcher = new FakeDispatcher();
+        var source = new ObservableCollection<string> { "first" };
+        var view = new WclItemsSourceView(dispatcher) { ItemsSource = source };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+
+        var worker = new Thread(() => source.Add("queued"));
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+        view.Dispose();
+        dispatcher.Drain();
+
+        Assert.Empty(view.SourceItems);
+        Assert.Equal(0, changes);
+    }
+
+    private sealed class FakeDispatcher : IWclDispatcher
+    {
+        private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+        private readonly Queue<Action> _pending = new();
+
+        public int PendingCount => _pending.Count;
+        public bool CheckAccess() => Environment.CurrentManagedThreadId == _ownerThreadId;
+
+        public void Post(Action action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            lock (_pending) _pending.Enqueue(action);
+        }
+
+        public void Drain()
+        {
+            Assert.True(CheckAccess());
+            Action[] actions;
+            lock (_pending)
+            {
+                actions = _pending.ToArray();
+                _pending.Clear();
+            }
+            foreach (var action in actions) action();
+        }
+    }
+
     private sealed class TrackingCollection(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
     {
         private readonly List<object?> _items = [.. items];

@@ -16,9 +16,9 @@ public sealed class WclItemsSourceViewChangedEventArgs(
 /// <summary>
 /// Backend-neutral snapshot and display projection for controls backed by ItemsSource.
 /// Selection and control-specific item wrappers remain the responsibility of each control.
-/// The view is thread-affine: source replacement, collection notifications, item notifications,
-/// and snapshot reads must be serialized by the owning UI thread. Backend dispatch protects
-/// native controls only and does not make this model safe for concurrent access.
+/// Source replacement and snapshot reads are owner-thread operations. Collection and item
+/// notifications are refreshed on the injected dispatcher; the source itself must not be
+/// concurrently mutated while a snapshot is being enumerated.
 /// </summary>
 public sealed class WclItemsSourceView : IDisposable
 {
@@ -29,7 +29,16 @@ public sealed class WclItemsSourceView : IDisposable
     private IReadOnlyList<string> _displayValues = Array.Empty<string>();
     private string _displayMemberPath = string.Empty;
     private bool _disposed;
+    private readonly IWclDispatcher _dispatcher;
+    private readonly object _dispatchGate = new();
+    private int _generation;
+    private bool _refreshPending;
     private const int MaximumSnapshotItems = 100_000;
+
+    public WclItemsSourceView(IWclDispatcher? dispatcher = null)
+    {
+        _dispatcher = dispatcher ?? WclInlineDispatcher.Instance;
+    }
 
     public event EventHandler<WclItemsSourceViewChangedEventArgs>? Changed;
 
@@ -40,6 +49,7 @@ public sealed class WclItemsSourceView : IDisposable
         {
             ThrowIfDisposed();
             if (ReferenceEquals(_itemsSource, value)) return;
+            InvalidatePendingRefresh();
             DetachObservedSource();
             _itemsSource = value;
             if (value is INotifyCollectionChanged notifying)
@@ -81,6 +91,7 @@ public sealed class WclItemsSourceView : IDisposable
     {
         ArgumentNullException.ThrowIfNull(items);
         ThrowIfDisposed();
+        InvalidatePendingRefresh();
         DetachObservedSource();
         _itemsSource = null;
         SetSnapshot(items);
@@ -90,6 +101,7 @@ public sealed class WclItemsSourceView : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        InvalidatePendingRefresh();
         DetachObservedSource();
         DetachObservedItems();
         _itemsSource = null;
@@ -101,7 +113,44 @@ public sealed class WclItemsSourceView : IDisposable
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
         if (_disposed || !ReferenceEquals(sender, _observedSource)) return;
-        Refresh();
+        ScheduleRefresh();
+    }
+
+    private void ScheduleRefresh()
+    {
+        if (_dispatcher.CheckAccess())
+        {
+            InvalidatePendingRefresh();
+            Refresh();
+            return;
+        }
+
+        int generation;
+        lock (_dispatchGate)
+        {
+            if (_disposed || _refreshPending) return;
+            _refreshPending = true;
+            generation = _generation;
+        }
+
+        _dispatcher.Post(() =>
+        {
+            lock (_dispatchGate)
+            {
+                if (generation != _generation || _disposed) return;
+                _refreshPending = false;
+            }
+            Refresh();
+        });
+    }
+
+    private void InvalidatePendingRefresh()
+    {
+        lock (_dispatchGate)
+        {
+            _generation++;
+            _refreshPending = false;
+        }
     }
 
     private void Refresh()
@@ -179,8 +228,11 @@ public sealed class WclItemsSourceView : IDisposable
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (_disposed || sender is not INotifyPropertyChanged item || !_observedItems.Contains(item)) return;
-        Refresh();
+        if (_disposed || sender is not INotifyPropertyChanged) return;
+        // A notification already in flight may arrive after an item was detached.
+        // Refreshing the current source is harmless and avoids reading the mutable
+        // observer set from a worker thread.
+        ScheduleRefresh();
     }
 
     private string ResolveDisplayValue(object? item)
