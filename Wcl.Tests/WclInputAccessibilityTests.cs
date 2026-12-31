@@ -162,7 +162,7 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
-    public void NativeAltAccessKeyCuesAndDispatchRespectActiveFocusScope()
+    public void NativeKeyTipTextInputDispatchRespectsActiveFocusScope()
     {
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -213,23 +213,6 @@ public sealed class WclInputAccessibilityTests
             Assert.False(outerKey.Handled);
             Assert.Empty(activations);
 
-            var innerKey = new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Key = Key.I,
-                KeyModifiers = KeyModifiers.Alt
-            };
-            window.RaiseEvent(innerKey);
-            Assert.True(innerKey.Handled);
-            Assert.Equal(new[] { "inner" }, activations);
-            Assert.False(outerAccessText.ShowAccessKey);
-
-            window.RaiseEvent(new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyUpEvent,
-                Key = Key.I,
-                KeyModifiers = KeyModifiers.Alt
-            });
             window.RaiseEvent(new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyUpEvent,
@@ -237,6 +220,12 @@ public sealed class WclInputAccessibilityTests
                 KeyModifiers = KeyModifiers.None
             });
             Assert.False(innerAccessText.ShowAccessKey);
+            Assert.Contains(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "I");
+
+            window.KeyTextInput("i");
+            Assert.Equal(new[] { "inner" }, activations);
+            Assert.False(outerAccessText.ShowAccessKey);
         }
         finally
         {
@@ -250,7 +239,7 @@ public sealed class WclInputAccessibilityTests
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
-                    <Button Content="Open" AccessKeyManager.AccessKey="o"
+                    <Button Content="Открыть" AccessKeyManager.AccessKey="й"
                             KeyTipPlacementMode="Right" KeyTipHorizontalOffset="6" KeyTipVerticalOffset="3" />
                     <Button Content="Hidden" AccessKeyManager.AccessKey="h" KeyTipPlacementMode="Hidden" />
                 </StackPanel>
@@ -278,7 +267,7 @@ public sealed class WclInputAccessibilityTests
             });
 
             var badge = Assert.Single(presenter.GetVisualDescendants().OfType<Border>(),
-                border => border.Child is TextBlock text && text.Text == "O");
+                border => border.Child is TextBlock text && text.Text == "Й");
             Assert.Equal(1, displayRequests);
             Assert.Equal(0, displayDismissals);
             Assert.DoesNotContain(presenter.GetVisualDescendants().OfType<Border>(),
@@ -297,14 +286,17 @@ public sealed class WclInputAccessibilityTests
             });
             Assert.Contains(badge, presenter.GetVisualDescendants());
 
-            var accessKey = new KeyEventArgs
+            var physicalKey = new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
                 Key = Key.O,
                 KeyModifiers = KeyModifiers.None
             };
-            window.RaiseEvent(accessKey);
-            Assert.True(accessKey.Handled);
+            window.RaiseEvent(physicalKey);
+            Assert.False(physicalKey.Handled);
+            Assert.Equal(0, activations);
+
+            window.KeyTextInput("й");
             Assert.Equal(1, activations);
             Assert.Equal(1, displayDismissals);
             Assert.DoesNotContain(badge, presenter.GetVisualDescendants());
@@ -317,19 +309,12 @@ public sealed class WclInputAccessibilityTests
                 KeyModifiers = KeyModifiers.None
             });
             var persistentBadge = Assert.Single(presenter.GetVisualDescendants().OfType<Border>(),
-                border => border.Child is TextBlock text && text.Text == "O");
-            var persistentKey = new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Key = Key.O,
-                KeyModifiers = KeyModifiers.None
-            };
-            window.RaiseEvent(persistentKey);
-            Assert.True(persistentKey.Handled);
+                border => border.Child is TextBlock text && text.Text == "Й");
+            window.KeyTextInput("Й");
             Assert.Equal(2, activations);
             Assert.Equal(1, displayDismissals);
             Assert.Single(presenter.GetVisualDescendants().OfType<Border>(),
-                border => border.Child is TextBlock text && text.Text == "O");
+                border => border.Child is TextBlock text && text.Text == "Й");
 
             window.RaiseEvent(new KeyEventArgs
             {
@@ -339,6 +324,71 @@ public sealed class WclInputAccessibilityTests
             });
             Assert.Equal(2, displayDismissals);
             Assert.DoesNotContain(persistentBadge, presenter.GetVisualDescendants());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void RuntimeAccessKeySupportsLiveLocalizedBindingAndStyleDefaults()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style x:Key="LocalizedButtonStyle" TargetType="Button">
+                        <Setter Property="AccessKeyManager.AccessKey" Value="й" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <Button Content="Йти" AccessKeyManager.AccessKey="{Binding LocalizedAccessKey}" />
+                    <Button Content="Сохранить" Style="{StaticResource LocalizedButtonStyle}" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new AccessKeyLocalizationModel { LocalizedAccessKey = "й" };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var bound = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
+        var styled = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
+        Assert.Equal("й", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(bound));
+        Assert.Equal("й", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(styled));
+
+        window.Show();
+        try
+        {
+            var boundNative = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+            var boundCue = Assert.Single(boundNative.GetVisualDescendants().OfType<AccessText>());
+            Assert.Equal("_Йти", boundCue.Text);
+
+            var activations = 0;
+            bound.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations++);
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.Contains(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "Й");
+
+            model.LocalizedAccessKey = "к";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("к", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(bound));
+            Assert.Equal("Йти", boundCue.Text);
+            Assert.Contains(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "К");
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            window.KeyTextInput("к");
+            Assert.Equal(1, activations);
         }
         finally
         {
@@ -1167,6 +1217,24 @@ public sealed class WclInputAccessibilityTests
         Assert.Equal("continue", AutomationProperties.GetAutomationId(button));
     }
 
+    private sealed class AccessKeyLocalizationModel : System.ComponentModel.INotifyPropertyChanged
+    {
+        private string _localizedAccessKey = string.Empty;
+
+        public string LocalizedAccessKey
+        {
+            get => _localizedAccessKey;
+            set
+            {
+                if (_localizedAccessKey == value) return;
+                _localizedAccessKey = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(LocalizedAccessKey)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
     private sealed class AccessKeyScopeOwnerModel : System.ComponentModel.INotifyPropertyChanged
     {
         private Wcl.Runtime.FrameworkElement? _scopeOwner;
@@ -1349,7 +1417,7 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
-    public void NativeAltAccessKeyDispatchCyclesDuplicateButtons()
+    public void NativeKeyTipTextInputCyclesDuplicateButtonsAcrossAltRelease()
     {
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -1368,6 +1436,8 @@ public sealed class WclInputAccessibilityTests
         var nativeSecond = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
         var nativeCheckBox = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[2]);
         var activations = new List<string>();
+        Wcl.Runtime.WclAccessKeyManager.SetExitDisplayModeOnAccessKeyInvoked(first, false);
+        Wcl.Runtime.WclAccessKeyManager.SetExitDisplayModeOnAccessKeyInvoked(second, false);
         first.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("first"));
         second.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("second"));
 
@@ -1392,47 +1462,39 @@ public sealed class WclInputAccessibilityTests
             Assert.True(secondAccessText.ShowAccessKey);
             Assert.True(checkBoxAccessText.ShowAccessKey);
 
-            var firstKey = new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Key = Key.O,
-                KeyModifiers = KeyModifiers.Alt
-            };
-            window.RaiseEvent(firstKey);
-            Assert.True(firstKey.Handled);
-
-            var secondKey = new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Key = Key.O,
-                KeyModifiers = KeyModifiers.Alt
-            };
-            window.RaiseEvent(secondKey);
-            Assert.True(secondKey.Handled);
-
-            Assert.Equal(new[] { "first", "second" }, activations);
-
-            // Runtime metadata can change after the native text presenter exists.
-            Wcl.Runtime.WclAccessKeyManager.SetAccessKey(first, "f");
-            Assert.Equal("Open___file", firstAccessText.Text);
-            Assert.True(firstAccessText.ShowAccessKey);
-
             window.RaiseEvent(new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyUpEvent,
-                Key = Key.O,
-                KeyModifiers = KeyModifiers.Alt
-            });
-            var altUp = new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyUpEvent,
                 Key = Key.LeftAlt,
                 KeyModifiers = KeyModifiers.None
-            };
-            window.RaiseEvent(altUp);
+            });
             Assert.False(firstAccessText.ShowAccessKey);
             Assert.False(secondAccessText.ShowAccessKey);
             Assert.False(checkBoxAccessText.ShowAccessKey);
+            Assert.Equal(2, presenter.GetVisualDescendants().OfType<Border>()
+                .Count(border => border.Child is TextBlock text && text.Text == "O"));
+
+            window.KeyTextInput("o");
+            window.KeyTextInput("o");
+            Assert.Equal(new[] { "first", "second" }, activations);
+
+            // Runtime metadata can change after the native text presenter exists.
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Wcl.Runtime.WclAccessKeyManager.SetAccessKey(first, "f");
+            Assert.Equal("Open___file", firstAccessText.Text);
+            Assert.True(firstAccessText.ShowAccessKey);
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.False(firstAccessText.ShowAccessKey);
         }
         finally
         {

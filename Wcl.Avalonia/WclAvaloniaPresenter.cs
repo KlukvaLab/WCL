@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.Globalization;
 using Wcl.Runtime;
 
 namespace Wcl.Avalonia;
@@ -249,18 +250,6 @@ public sealed class WclAvaloniaPresenter : Panel
             return;
         }
 
-        if ((args.KeyModifiers == KeyModifiers.Alt ||
-             (_showingRuntimeKeyTips && args.KeyModifiers == KeyModifiers.None)) &&
-            WclAccessKeyManager.TryInvokeAccessKey(_runtimeRoot, args.Key.ToString(), _runtimeFocusManager, out var invokedTarget))
-        {
-            args.Handled = true;
-            if (invokedTarget is null || WclAccessKeyManager.GetExitDisplayModeOnAccessKeyInvoked(invokedTarget))
-                DismissRuntimeKeyTips();
-            else
-                RefreshRuntimeKeyTips();
-            return;
-        }
-
         var spatialDirection = args.Key switch
         {
             Key.Left => WclFocusNavigationDirection.Left,
@@ -386,7 +375,7 @@ public sealed class WclAvaloniaPresenter : Panel
                 Padding = new Thickness(5, 2),
                 Child = new TextBlock
                 {
-                    Text = WclAccessKeyManager.GetAccessKey(owner).ToUpperInvariant(),
+                    Text = WclAccessKeyManager.GetAccessKey(owner).ToUpper(CultureInfo.CurrentCulture),
                     FontSize = 12,
                     FontWeight = FontWeight.Bold,
                     Foreground = Brushes.Black
@@ -464,6 +453,20 @@ public sealed class WclAvaloniaPresenter : Panel
     private void OnNativeTextInput(object? sender, TextInputEventArgs args)
     {
         if (args.Handled) return;
+
+        // TextInput carries the character produced by the active keyboard layout or IME.
+        // KeyDown.Key is a virtual-key identity and may not match the character shown in a KeyTip.
+        if (_showingRuntimeKeyTips && _runtimeFocusManager is { } focusManager &&
+            WclAccessKeyManager.TryInvokeAccessKey(_runtimeRoot, args.Text ?? string.Empty, focusManager, out var invokedTarget))
+        {
+            args.Handled = true;
+            if (invokedTarget is null || WclAccessKeyManager.GetExitDisplayModeOnAccessKeyInvoked(invokedTarget))
+                DismissRuntimeKeyTips();
+            else
+                RefreshRuntimeKeyTips();
+            return;
+        }
+
         var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
             ?? _runtimeFocusManager?.FocusedElement;
         if (target is null) return;
@@ -1774,7 +1777,7 @@ internal static class WclAvaloniaControlSync
             for (var index = 0; index < starts.Length; index++)
             {
                 var length = (index + 1 < starts.Length ? starts[index + 1] : text.Length) - starts[index];
-                if (string.Equals(text.Substring(starts[index], length), accessKey, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(text.Substring(starts[index], length), accessKey, StringComparison.CurrentCultureIgnoreCase))
                 {
                     matchingIndex = index;
                     break;

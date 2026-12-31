@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Animation;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Interactivity;
@@ -1279,14 +1280,19 @@ public sealed class AvaloniaBuilderTests
         try
         {
             Dispatcher.UIThread.RunJobs();
-            var args = new KeyEventArgs
+            window.RaiseEvent(new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
-                Key = Key.O,
-                KeyModifiers = KeyModifiers.Alt
-            };
-            window.RaiseEvent(args);
-            Assert.True(args.Handled);
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            window.KeyTextInput("o");
             Assert.Equal(1, clicks);
             Assert.Single(resolver.Events);
             Assert.Equal("AccessKeyInvoked", resolver.Events[0].EventName);

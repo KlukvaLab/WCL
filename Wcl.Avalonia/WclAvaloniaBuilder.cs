@@ -1645,9 +1645,24 @@ public sealed class WclAvaloniaBuilder
         switch (property.Name)
         {
             case "AccessKeyManager.AccessKey":
-                if (property.BindingReference is not null || property.StaticResourceReference is not null ||
-                    property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
-                    throw new WclException("AccessKeyManager.AccessKey accepts a literal single character in this WCL subset.", property.Source);
+                if (property.BindingReference is { } accessKeyBinding)
+                {
+                    BindRuntimeValue(runtimeElement, property, accessKeyBinding, value =>
+                    {
+                        try
+                        {
+                            WclAccessKeyManager.SetAccessKey(runtimeElement, BindingString(value) ?? string.Empty);
+                        }
+                        catch (ArgumentException exception)
+                        {
+                            throw new WclException("AccessKeyManager.AccessKey binding must resolve to one Unicode text element or null/empty.", property.Source, exception);
+                        }
+                    });
+                    return true;
+                }
+                if (property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
+                    property.TemplateBindingReference is not null)
+                    throw new WclException("AccessKeyManager.AccessKey supports a literal or OneWay/OneTime Binding in this WCL subset.", property.Source);
                 try
                 {
                     WclAccessKeyManager.SetAccessKey(runtimeElement, property.Value);
@@ -3032,7 +3047,8 @@ public sealed class WclAvaloniaBuilder
         };
         foreach (var setter in definition.Setters)
         {
-            if (!allowed.Contains(setter.Property, StringComparer.Ordinal))
+            if (!allowed.Contains(setter.Property, StringComparer.Ordinal) &&
+                setter.Property != "AccessKeyManager.AccessKey")
                 throw new WclException($"Style Setter property '{setter.Property}' is not supported for TargetType '{definition.TargetType}'.", setter.Source);
         }
     }
@@ -3079,6 +3095,7 @@ public sealed class WclAvaloniaBuilder
                         "TabIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
                         "FocusManager.IsFocusScope" => bool.Parse(setter.Value),
                         "AutomationProperties.Name" or "AutomationProperties.HelpText" or "AutomationProperties.AutomationId" => setter.Value,
+                        "AccessKeyManager.AccessKey" => setter.Value.Trim(),
                         "Text" => setter.Value,
                         "TextWrapping" => ParseStyleEnum<WclTextWrapping>(setter.Value),
                         "RenderTransformOrigin" => ParseRuntimePointValue(setter.Value, setter.Source),
@@ -3227,6 +3244,8 @@ public sealed class WclAvaloniaBuilder
                     target.SetValueFromStyle(FrameworkElement.TabIndexProperty, setter, tabIndex); break;
                 case "FocusManager.IsFocusScope" when setter.Value is bool isFocusScope:
                     target.SetValueFromStyle(WclFocusManager.IsFocusScopeProperty, setter, isFocusScope); break;
+                case "AccessKeyManager.AccessKey" when setter.Value is string accessKey:
+                    target.SetValueFromStyle(WclAccessKeyManager.AccessKeyProperty, setter, accessKey); break;
                 case "AutomationProperties.Name" when setter.Value is string automationName:
                     target.SetValueFromStyle(FrameworkElement.AutomationNameProperty, setter, automationName); break;
                 case "AutomationProperties.HelpText" when setter.Value is string automationHelpText:

@@ -277,7 +277,7 @@ public static class WclAccessKeyManager
         {
             if (element is FrameworkElement candidate &&
                 ReferenceEquals(GetAccessKeyScopeForElement(candidate, activeFocusScope), scope) &&
-                string.Equals(GetAccessKey(candidate), normalizedKey, StringComparison.OrdinalIgnoreCase) &&
+                AreAccessKeysEqual(GetAccessKey(candidate), normalizedKey) &&
                 candidate.IsEnabled && candidate.Visibility == WclVisibility.Visible &&
                 IsEnabledThroughAncestors(candidate) &&
                 (candidate is WclButton or WclCheckBox || tabStops.Contains(candidate)))
@@ -287,6 +287,9 @@ public static class WclAccessKeyManager
                 Visit(child);
         }
     }
+
+    internal static bool AreAccessKeysEqual(string left, string right) =>
+        string.Equals(left, right, StringComparison.CurrentCultureIgnoreCase);
 
     private static bool IsDescendantOrSelf(UIElement element, UIElement ancestor)
     {

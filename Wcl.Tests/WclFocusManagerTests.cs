@@ -586,6 +586,29 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void AccessKeyComparisonUsesCurrentCultureCaseRules()
+    {
+        var root = new WclStackPanel();
+        var button = new WclButton();
+        WclAccessKeyManager.SetAccessKey(button, "ı");
+        root.AddChild(button);
+        using var focusManager = new WclFocusManager(root);
+        var clicks = 0;
+        button.AddHandler(WclButton.ClickEvent, (_, _) => clicks++);
+        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+            Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "I", focusManager));
+            Assert.Equal(1, clicks);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
+    [Fact]
     public void AccessKeyTogglesCheckBoxAndHonorsActiveNestedFocusScope()
     {
         var root = new WclStackPanel();

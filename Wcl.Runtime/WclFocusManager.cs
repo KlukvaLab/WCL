@@ -227,7 +227,7 @@ public sealed class WclFocusManager : IDisposable
         }
 
         var previousIndex = -1;
-        if (string.Equals(_lastInvokedAccessKey, key, StringComparison.OrdinalIgnoreCase) &&
+        if (WclAccessKeyManager.AreAccessKeysEqual(_lastInvokedAccessKey ?? string.Empty, key) &&
             _lastAccessKeyScope is not null &&
             _lastAccessKeyScope.TryGetTarget(out var previousScope) &&
             ReferenceEquals(previousScope, scope) &&
