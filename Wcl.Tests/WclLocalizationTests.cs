@@ -74,6 +74,28 @@ public sealed class WclLocalizationTests
     }
 
     [Fact]
+    public void FailedActiveLanguageRegistrationIsTransactional()
+    {
+        var manager = new WclLocalizationManager("en");
+        var english = new WclResourceDictionary();
+        english.Add("Greeting", "Hello");
+        var french = new WclResourceDictionary();
+        french.Add("Greeting", "Bonjour");
+        manager.AddLanguage("en", english);
+        manager.AddLanguage("fr", french);
+        manager.SetLanguage("fr-CA");
+
+        var cyclic = new WclResourceDictionary();
+        cyclic.AddMergedDictionary(manager.Resources);
+        Assert.Throws<InvalidOperationException>(() => manager.AddLanguage("fr-CA", cyclic));
+
+        Assert.Equal(new[] { "en", "fr" }, manager.Languages);
+        Assert.Equal("fr-CA", manager.CurrentLanguage);
+        Assert.Equal(new[] { english, french }, manager.Resources.MergedDictionaries);
+        Assert.Equal("Bonjour", manager.Resources.Get("Greeting"));
+    }
+
+    [Fact]
     public void FailedLanguageSelectionDoesNotChangeCurrentLanguage()
     {
         var manager = new WclLocalizationManager();

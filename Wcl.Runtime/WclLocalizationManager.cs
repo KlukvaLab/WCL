@@ -58,8 +58,16 @@ public sealed class WclLocalizationManager
             if (_languages.ContainsKey(normalized))
                 throw new ArgumentException($"Language '{normalized}' is already registered.", nameof(language));
             _languages.Add(normalized, resources);
-            if (_currentLanguage is not null)
-                Resources.ReplaceMergedDictionaries(ResolveFallbackDictionaries(_currentLanguage));
+            try
+            {
+                if (_currentLanguage is not null)
+                    Resources.ReplaceMergedDictionaries(ResolveFallbackDictionaries(_currentLanguage));
+            }
+            catch
+            {
+                _languages.Remove(normalized);
+                throw;
+            }
         }
     }
 
@@ -78,17 +86,25 @@ public sealed class WclLocalizationManager
         WclLanguageChangedEventArgs? changed = null;
         lock (_gate)
         {
-            if (!_languages.Remove(normalized)) return false;
-            if (_currentLanguage is not null)
+            if (!_languages.Remove(normalized, out var removed)) return false;
+            try
             {
-                var fallback = ResolveFallbackDictionaries(_currentLanguage);
-                Resources.ReplaceMergedDictionaries(fallback);
-                if (fallback.Count == 0)
+                if (_currentLanguage is not null)
                 {
-                    var previous = _currentLanguage;
-                    _currentLanguage = null;
-                    changed = new WclLanguageChangedEventArgs(previous, null);
+                    var fallback = ResolveFallbackDictionaries(_currentLanguage);
+                    Resources.ReplaceMergedDictionaries(fallback);
+                    if (fallback.Count == 0)
+                    {
+                        var previous = _currentLanguage;
+                        _currentLanguage = null;
+                        changed = new WclLanguageChangedEventArgs(previous, null);
+                    }
                 }
+            }
+            catch
+            {
+                _languages.Add(normalized, removed);
+                throw;
             }
         }
 
