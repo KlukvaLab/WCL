@@ -1903,10 +1903,15 @@ public sealed class WclAvaloniaBuilder
 
         if (property.Name == "FocusManager.IsSpatialNavigationOccluder")
         {
-            if (property.BindingReference is not null || property.StaticResourceReference is not null ||
-                property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
-                !bool.TryParse(property.Value.Trim(), out var isOccluder))
-                throw new WclException("FocusManager.IsSpatialNavigationOccluder accepts a Boolean literal in this WCL subset.", property.Source);
+            if (property.BindingReference is { } binding)
+            {
+                BindRuntimeValue(runtimeElement, property, binding,
+                    value => WclFocusManager.SetIsSpatialNavigationOccluder(runtimeElement, BindingBoolean(value, property)));
+                return true;
+            }
+            if (property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
+                property.TemplateBindingReference is not null || !bool.TryParse(property.Value.Trim(), out var isOccluder))
+                throw new WclException("FocusManager.IsSpatialNavigationOccluder accepts a Boolean literal or OneWay/OneTime Binding in this WCL subset.", property.Source);
             WclFocusManager.SetIsSpatialNavigationOccluder(runtimeElement, isOccluder);
             return true;
         }

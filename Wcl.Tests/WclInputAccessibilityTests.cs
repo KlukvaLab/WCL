@@ -897,6 +897,32 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void SpatialNavigationOccluderBindingTracksSourceAndDetachesOnClose()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Border FocusManager.IsSpatialNavigationOccluder="{Binding IsOccluder}" />
+                </Grid>
+            </Window>
+            """;
+        var model = new SpatialOccluderModel { IsOccluder = false };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var border = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+
+        Assert.False(Wcl.Runtime.WclFocusManager.GetIsSpatialNavigationOccluder(border));
+        model.IsOccluder = true;
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsSpatialNavigationOccluder(border));
+        model.IsOccluder = false;
+        Assert.False(Wcl.Runtime.WclFocusManager.GetIsSpatialNavigationOccluder(border));
+
+        window.Close();
+        model.IsOccluder = true;
+        Assert.False(Wcl.Runtime.WclFocusManager.GetIsSpatialNavigationOccluder(border));
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsInvalidSpatialNavigationOccluderMetadata()
     {
         const string xaml = """
@@ -1591,6 +1617,22 @@ public sealed class WclInputAccessibilityTests
             }
         }
 
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class SpatialOccluderModel : System.ComponentModel.INotifyPropertyChanged
+    {
+        private bool _isOccluder;
+        public bool IsOccluder
+        {
+            get => _isOccluder;
+            set
+            {
+                if (_isOccluder == value) return;
+                _isOccluder = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsOccluder)));
+            }
+        }
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
 
