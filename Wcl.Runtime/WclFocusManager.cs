@@ -243,7 +243,8 @@ public sealed class WclFocusManager : IDisposable
         if (_focusedElement is null || !_focusedElement.IsArrangeValid)
             return false;
 
-        var origin = GetAbsoluteBounds(_focusedElement);
+        if (!TryGetVisibleGeometry(_focusedElement, out var origin))
+            return false;
         FrameworkElement? best = null;
         var bestBeam = false;
         var bestPrimary = double.PositiveInfinity;
@@ -252,9 +253,12 @@ public sealed class WclFocusManager : IDisposable
         {
             if (ReferenceEquals(candidate, _focusedElement) || !candidate.IsArrangeValid)
                 continue;
-            var bounds = GetAbsoluteBounds(candidate);
-            var dx = (bounds.X + bounds.Width / 2) - (origin.X + origin.Width / 2);
-            var dy = (bounds.Y + bounds.Height / 2) - (origin.Y + origin.Height / 2);
+            if (!TryGetVisibleGeometry(candidate, out var bounds))
+                continue;
+            var candidateBounds = bounds.Bounds;
+            var originBounds = origin.Bounds;
+            var dx = (candidateBounds.X + candidateBounds.Width / 2) - (originBounds.X + originBounds.Width / 2);
+            var dy = (candidateBounds.Y + candidateBounds.Height / 2) - (originBounds.Y + originBounds.Height / 2);
             var inDirection = direction switch
             {
                 WclFocusNavigationDirection.Left => dx < 0,
@@ -269,8 +273,8 @@ public sealed class WclFocusManager : IDisposable
             var primary = horizontal ? Math.Abs(dx) : Math.Abs(dy);
             var secondary = horizontal ? Math.Abs(dy) : Math.Abs(dx);
             var beam = horizontal
-                ? bounds.Y < origin.Y + origin.Height && bounds.Y + bounds.Height > origin.Y
-                : bounds.X < origin.X + origin.Width && bounds.X + bounds.Width > origin.X;
+                ? candidateBounds.Y < originBounds.Y + originBounds.Height && candidateBounds.Y + candidateBounds.Height > originBounds.Y
+                : candidateBounds.X < originBounds.X + originBounds.Width && candidateBounds.X + candidateBounds.Width > originBounds.X;
             if (best is null || (beam && !bestBeam) ||
                 (beam == bestBeam && (primary < bestPrimary ||
                  (primary.Equals(bestPrimary) && secondary < bestSecondary))))
@@ -304,19 +308,159 @@ public sealed class WclFocusManager : IDisposable
         return false;
     }
 
-    private static WclRect GetAbsoluteBounds(FrameworkElement element)
+    private readonly record struct FocusGeometry(WclRect Bounds, IReadOnlyList<WclPoint> Polygon);
+
+    private static bool TryGetVisibleGeometry(FrameworkElement element, out FocusGeometry geometry)
     {
         var rect = element.ArrangedRect;
-        var x = rect.X; var y = rect.Y;
-        for (UIElement? parent = element.Parent; parent is not null; parent = parent.Parent)
+        var polygon = new List<WclPoint>
         {
-            if (parent is FrameworkElement frameworkParent)
+            TransformToRoot(element, new WclPoint(0, 0)),
+            TransformToRoot(element, new WclPoint(rect.Width, 0)),
+            TransformToRoot(element, new WclPoint(rect.Width, rect.Height)),
+            TransformToRoot(element, new WclPoint(0, rect.Height))
+        };
+
+        for (UIElement? ancestor = element.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is not FrameworkElement { ClipToBounds: true } clipElement)
+                continue;
+            var clipRect = clipElement.ArrangedRect;
+            var clipPolygon = new List<WclPoint>
             {
-                x += frameworkParent.ArrangedRect.X;
-                y += frameworkParent.ArrangedRect.Y;
+                TransformToRoot(clipElement, new WclPoint(0, 0)),
+                TransformToRoot(clipElement, new WclPoint(clipRect.Width, 0)),
+                TransformToRoot(clipElement, new WclPoint(clipRect.Width, clipRect.Height)),
+                TransformToRoot(clipElement, new WclPoint(0, clipRect.Height))
+            };
+            polygon = ClipPolygon(polygon, clipPolygon);
+            if (polygon.Count < 3 || Math.Abs(GetPolygonArea(polygon)) < 1e-8)
+            {
+                geometry = default;
+                return false;
             }
         }
-        return new WclRect(x, y, rect.Width, rect.Height);
+
+        var minX = polygon.Min(point => point.X);
+        var minY = polygon.Min(point => point.Y);
+        var maxX = polygon.Max(point => point.X);
+        var maxY = polygon.Max(point => point.Y);
+        geometry = new FocusGeometry(new WclRect(minX, minY, maxX - minX, maxY - minY), polygon);
+        return true;
+    }
+
+    private static WclPoint TransformToRoot(FrameworkElement element, WclPoint point)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is not FrameworkElement framework)
+                continue;
+            var rect = framework.ArrangedRect;
+            point = ApplyRenderTransform(framework, point);
+            point = new WclPoint(point.X + rect.X, point.Y + rect.Y);
+        }
+        return point;
+    }
+
+    private static WclPoint ApplyRenderTransform(FrameworkElement element, WclPoint point)
+    {
+        if (element.RenderTransform is not { } transform)
+            return point;
+        var rect = element.ArrangedRect;
+        var origin = new WclPoint(
+            element.RenderTransformOrigin.X * rect.Width,
+            element.RenderTransformOrigin.Y * rect.Height);
+        return ApplyTransform(transform, point, origin);
+    }
+
+    private static WclPoint ApplyTransform(WclTransform transform, WclPoint point, WclPoint origin)
+    {
+        switch (transform)
+        {
+            case WclTranslateTransform translate:
+                return new WclPoint(point.X + translate.X, point.Y + translate.Y);
+            case WclScaleTransform scale:
+                return new WclPoint(
+                    origin.X + ((point.X - origin.X) * scale.ScaleX),
+                    origin.Y + ((point.Y - origin.Y) * scale.ScaleY));
+            case WclRotateTransform rotate:
+                var radians = rotate.Angle * (Math.PI / 180d);
+                var cos = Math.Cos(radians);
+                var sin = Math.Sin(radians);
+                var dx = point.X - origin.X;
+                var dy = point.Y - origin.Y;
+                return new WclPoint(
+                    origin.X + (dx * cos) - (dy * sin),
+                    origin.Y + (dx * sin) + (dy * cos));
+            case WclTransformGroup group:
+                foreach (var child in group.Children)
+                    point = ApplyTransform(child, point, origin);
+                return point;
+            default:
+                throw new InvalidOperationException($"Unsupported Runtime transform type '{transform.GetType().Name}'.");
+        }
+    }
+
+    private static List<WclPoint> ClipPolygon(IReadOnlyList<WclPoint> subject, IReadOnlyList<WclPoint> clip)
+    {
+        var output = subject.ToList();
+        var orientation = Math.Sign(GetPolygonArea(clip));
+        if (orientation == 0) return new List<WclPoint>();
+        for (var edgeIndex = 0; edgeIndex < clip.Count && output.Count > 0; edgeIndex++)
+        {
+            var edgeStart = clip[edgeIndex];
+            var edgeEnd = clip[(edgeIndex + 1) % clip.Count];
+            var input = output;
+            output = new List<WclPoint>();
+            var previous = input[^1];
+            var previousInside = IsInsideClipEdge(previous, edgeStart, edgeEnd, orientation);
+            foreach (var current in input)
+            {
+                var currentInside = IsInsideClipEdge(current, edgeStart, edgeEnd, orientation);
+                if (currentInside)
+                {
+                    if (!previousInside)
+                        output.Add(IntersectLines(previous, current, edgeStart, edgeEnd));
+                    output.Add(current);
+                }
+                else if (previousInside)
+                {
+                    output.Add(IntersectLines(previous, current, edgeStart, edgeEnd));
+                }
+                previous = current;
+                previousInside = currentInside;
+            }
+        }
+        return output;
+    }
+
+    private static bool IsInsideClipEdge(WclPoint point, WclPoint edgeStart, WclPoint edgeEnd, int orientation) =>
+        orientation * Cross(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y,
+            point.X - edgeStart.X, point.Y - edgeStart.Y) >= -1e-8;
+
+    private static WclPoint IntersectLines(WclPoint start, WclPoint end, WclPoint clipStart, WclPoint clipEnd)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var clipDx = clipEnd.X - clipStart.X;
+        var clipDy = clipEnd.Y - clipStart.Y;
+        var denominator = Cross(dx, dy, clipDx, clipDy);
+        if (Math.Abs(denominator) < 1e-12) return end;
+        var t = Cross(clipStart.X - start.X, clipStart.Y - start.Y, clipDx, clipDy) / denominator;
+        return new WclPoint(start.X + (t * dx), start.Y + (t * dy));
+    }
+
+    private static double Cross(double ax, double ay, double bx, double by) => (ax * by) - (ay * bx);
+
+    private static double GetPolygonArea(IReadOnlyList<WclPoint> polygon)
+    {
+        var area = 0d;
+        for (var index = 0; index < polygon.Count; index++)
+        {
+            var next = polygon[(index + 1) % polygon.Count];
+            area += (polygon[index].X * next.Y) - (next.X * polygon[index].Y);
+        }
+        return area / 2d;
     }
 
     /// <summary>Clears the platform and Runtime focus state for the current element.</summary>

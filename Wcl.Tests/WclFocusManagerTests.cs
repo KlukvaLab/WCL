@@ -73,6 +73,63 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void SpatialNavigationUsesNestedRenderTransformsAndTransformGroups()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Vertical };
+        var first = new WclButton { Width = 40, Height = 20 };
+        var transformed = new WclButton
+        {
+            Width = 40,
+            Height = 20,
+            RenderTransform = new WclTransformGroup(new WclTransform[]
+            {
+                new WclScaleTransform(1.5, 1.5),
+                new WclTranslateTransform(0, -50)
+            })
+        };
+        root.AddChild(first);
+        root.AddChild(transformed);
+        root.Measure(new WclSize(100, 100));
+        root.Arrange(new WclRect(0, 0, 100, 100));
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(first));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Up));
+        Assert.Same(transformed, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Down));
+        Assert.Same(first, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void SpatialNavigationExcludesElementsFullyOutsideTransformedClipAncestors()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Vertical };
+        var first = new WclButton { Width = 40, Height = 20 };
+        var clipped = new WclButton
+        {
+            Width = 40,
+            Height = 20,
+            RenderTransform = new WclTranslateTransform(0, 100)
+        };
+        var clipHost = new WclBorder
+        {
+            Width = 50,
+            Height = 20,
+            ClipToBounds = true,
+            Content = clipped
+        };
+        var visible = new WclButton { Width = 40, Height = 20 };
+        root.AddChild(first);
+        root.AddChild(clipHost);
+        root.AddChild(visible);
+        root.Measure(new WclSize(100, 120));
+        root.Arrange(new WclRect(0, 0, 100, 120));
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(first));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Down));
+        Assert.Same(visible, focusManager.FocusedElement);
+    }
+
+    [Fact]
     public void SpatialNavigationSupportsLeftAndRight()
     {
         var root = new WclStackPanel { Orientation = WclOrientation.Horizontal };
