@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Wcl.Runtime;
 
 /// <summary>Live, typed DynamicResource expressions and their visual-scope subscriptions.</summary>
@@ -82,6 +84,7 @@ public partial class FrameworkElement
         private T? _lastValue;
         private volatile bool _disposed;
         private bool _refreshPending;
+        private long _pendingRefreshRevision;
         private bool _refreshing;
         private bool _refreshRequested;
         private int _dispatchGeneration;
@@ -233,32 +236,70 @@ public partial class FrameworkElement
             }
 
             int generation;
+            long postRevision;
             lock (_dispatchGate)
             {
-                if (_disposed || _refreshPending) return;
+                if (_disposed) return;
+                postRevision = ++_pendingRefreshRevision;
+                if (_refreshPending) return;
                 _refreshPending = true;
                 generation = _dispatchGeneration;
             }
 
-            try
+            PostPendingRefresh(generation, postRevision);
+        }
+
+        private void PostPendingRefresh(int generation, long postRevision)
+        {
+            Exception? firstFailure = null;
+            while (true)
             {
-                _dispatcher.Post(() =>
+                Exception? failure = null;
+                try
                 {
-                    lock (_dispatchGate)
+                    _dispatcher.Post(() =>
                     {
-                        if (_disposed || generation != _dispatchGeneration) return;
-                        _refreshPending = false;
-                    }
-                    Refresh(false);
-                });
-            }
-            catch
-            {
+                        lock (_dispatchGate)
+                        {
+                            if (_disposed || generation != _dispatchGeneration || !_refreshPending) return;
+                            _refreshPending = false;
+                        }
+                        Refresh(false);
+                    });
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+
+                if (failure is null)
+                {
+                    if (firstFailure is not null)
+                        ExceptionDispatchInfo.Capture(firstFailure).Throw();
+                    return;
+                }
+
+                firstFailure ??= failure;
+                var retry = false;
                 lock (_dispatchGate)
                 {
-                    if (generation == _dispatchGeneration) _refreshPending = false;
+                    if (generation == _dispatchGeneration && !_disposed && _refreshPending)
+                    {
+                        if (_pendingRefreshRevision != postRevision)
+                        {
+                            postRevision = _pendingRefreshRevision;
+                            retry = true;
+                        }
+                        else
+                        {
+                            _refreshPending = false;
+                        }
+                    }
                 }
-                throw;
+
+                if (retry) continue;
+                ExceptionDispatchInfo.Capture(firstFailure).Throw();
+                return;
             }
         }
 

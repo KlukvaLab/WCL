@@ -449,6 +449,71 @@ public sealed class WclItemsSourceViewTests
         Assert.Equal(new[] { "first", "failed", "second" }, view.DisplayValues);
     }
 
+    [Fact]
+    public void ItemNotificationCoalescedDuringFailedPostIsRetried()
+    {
+        var dispatcher = new BlockFirstThrowDispatcher();
+        var firstPerson = new MutablePerson("first");
+        var secondPerson = new MutablePerson("second");
+        using var view = new WclItemsSourceView(dispatcher)
+        {
+            DisplayMemberPath = "Name",
+            ItemsSource = new[] { firstPerson, secondPerson }
+        };
+
+        Exception? firstFailure = null;
+        var firstWorker = new Thread(() =>
+        {
+            try { firstPerson.Name = "first-updated"; }
+            catch (Exception exception) { firstFailure = exception; }
+        });
+        firstWorker.Start();
+        Assert.True(dispatcher.FirstPostEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        var secondWorker = new Thread(() => secondPerson.Name = "latest");
+        secondWorker.Start();
+        Assert.True(secondWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(new[] { "first", "second" }, view.DisplayValues);
+
+        dispatcher.ReleaseFirstPost.Set();
+        Assert.True(firstWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.IsType<InvalidOperationException>(firstFailure);
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "first-updated", "latest" }, view.DisplayValues);
+    }
+
+    private sealed class BlockFirstThrowDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        private int _postCount;
+        public ManualResetEventSlim FirstPostEntered { get; } = new();
+        public ManualResetEventSlim ReleaseFirstPost { get; } = new();
+        public int PendingCount
+        {
+            get { lock (_pending) return _pending.Count; }
+        }
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            if (Interlocked.Increment(ref _postCount) == 1)
+            {
+                FirstPostEntered.Set();
+                if (!ReleaseFirstPost.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("The test did not release the first dispatcher post.");
+                throw new InvalidOperationException("Dispatcher unavailable.");
+            }
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending) { actions = _pending.ToArray(); _pending.Clear(); }
+            foreach (var action in actions) action();
+        }
+    }
+
     private sealed class ThrowOnceDispatcher : IWclDispatcher
     {
         private readonly Queue<Action> _pending = new();

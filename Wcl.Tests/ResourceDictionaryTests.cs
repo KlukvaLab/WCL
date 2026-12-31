@@ -550,6 +550,68 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceNotificationCoalescedDuringFailedPostIsRetried()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "before");
+        var dispatcher = new BlockFirstThrowResourceDispatcher();
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add, dispatcher);
+
+        Exception? firstFailure = null;
+        var firstWorker = new Thread(() =>
+        {
+            try { root.Resources.Set("Accent", "first"); }
+            catch (Exception exception) { firstFailure = exception; }
+        });
+        firstWorker.Start();
+        Assert.True(dispatcher.FirstPostEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        var secondWorker = new Thread(() => root.Resources.Set("Accent", "latest"));
+        secondWorker.Start();
+        Assert.True(secondWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(new[] { "before" }, observed);
+
+        dispatcher.ReleaseFirstPost.Set();
+        Assert.True(firstWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.IsType<InvalidOperationException>(firstFailure);
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.Drain();
+
+        Assert.Equal(new[] { "before", "latest" }, observed);
+    }
+
+    private sealed class BlockFirstThrowResourceDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        private int _postCount;
+        public ManualResetEventSlim FirstPostEntered { get; } = new();
+        public ManualResetEventSlim ReleaseFirstPost { get; } = new();
+        public int PendingCount
+        {
+            get { lock (_pending) return _pending.Count; }
+        }
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            if (Interlocked.Increment(ref _postCount) == 1)
+            {
+                FirstPostEntered.Set();
+                if (!ReleaseFirstPost.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("The test did not release the first dispatcher post.");
+                throw new InvalidOperationException("Dispatcher unavailable.");
+            }
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending) { actions = _pending.ToArray(); _pending.Clear(); }
+            foreach (var action in actions) action();
+        }
+    }
+
+    [Fact]
     public void FailedDynamicResourceDispatcherPostCanBeRetried()
     {
         var root = new WclStackPanel();

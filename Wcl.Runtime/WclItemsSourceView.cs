@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 
 namespace Wcl.Runtime;
 
@@ -34,6 +35,7 @@ public sealed class WclItemsSourceView : IDisposable
     private readonly object _dispatchGate = new();
     private int _generation;
     private bool _refreshPending;
+    private long _pendingRefreshRevision;
     private bool _attachingItemSubscriptions;
     private bool _raisingChanged;
     private readonly Queue<WclItemsSourceViewChangedEventArgs> _pendingChanged = new();
@@ -169,32 +171,70 @@ public sealed class WclItemsSourceView : IDisposable
         }
 
         int generation;
+        long postRevision;
         lock (_dispatchGate)
         {
-            if (_disposed || _refreshPending) return;
+            if (_disposed) return;
+            postRevision = ++_pendingRefreshRevision;
+            if (_refreshPending) return;
             _refreshPending = true;
             generation = _generation;
         }
 
-        try
+        PostPendingRefresh(generation, postRevision);
+    }
+
+    private void PostPendingRefresh(int generation, long postRevision)
+    {
+        Exception? firstFailure = null;
+        while (true)
         {
-            _dispatcher.Post(() =>
+            Exception? failure = null;
+            try
             {
-                lock (_dispatchGate)
+                _dispatcher.Post(() =>
                 {
-                    if (generation != _generation || _disposed) return;
-                    _refreshPending = false;
-                }
-                Refresh();
-            });
-        }
-        catch
-        {
+                    lock (_dispatchGate)
+                    {
+                        if (generation != _generation || _disposed || !_refreshPending) return;
+                        _refreshPending = false;
+                    }
+                    Refresh();
+                });
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+
+            if (failure is null)
+            {
+                if (firstFailure is not null)
+                    ExceptionDispatchInfo.Capture(firstFailure).Throw();
+                return;
+            }
+
+            firstFailure ??= failure;
+            var retry = false;
             lock (_dispatchGate)
             {
-                if (generation == _generation) _refreshPending = false;
+                if (generation == _generation && !_disposed && _refreshPending)
+                {
+                    if (_pendingRefreshRevision != postRevision)
+                    {
+                        postRevision = _pendingRefreshRevision;
+                        retry = true;
+                    }
+                    else
+                    {
+                        _refreshPending = false;
+                    }
+                }
             }
-            throw;
+
+            if (retry) continue;
+            ExceptionDispatchInfo.Capture(firstFailure).Throw();
+            return;
         }
     }
 
