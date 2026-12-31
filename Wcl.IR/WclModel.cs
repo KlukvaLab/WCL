@@ -60,6 +60,9 @@ public sealed record WclEvent(
 /// <summary>Property-element syntax and its contained collection items.</summary>
 public sealed record WclDataTemplateDefinition(IReadOnlyList<WclElement> VisualRoots, WclSourceLocation Source)
 {
+    /// <summary>Gets the exact CLR FullName used by the declarative selector, or null for its fallback template.</summary>
+    public string? DataType { get; init; }
+
     /// <summary>Gets the resource entries declared by the template.</summary>
     public IReadOnlyList<WclElement> Resources { get; init; } = Array.Empty<WclElement>();
 
@@ -68,6 +71,11 @@ public sealed record WclDataTemplateDefinition(IReadOnlyList<WclElement> VisualR
         ? VisualRoots[0]
         : throw new InvalidOperationException("The data template has multiple visual roots.");
 }
+
+/// <summary>A declarative exact-runtime-type selector with an optional fallback DataTemplate.</summary>
+public sealed record WclDataTemplateSelectorDefinition(
+    IReadOnlyList<WclDataTemplateDefinition> Templates,
+    WclSourceLocation Source);
 
 /// <summary>A restricted ControlTemplate definition with one visual root.</summary>
 public sealed record WclControlTemplateDefinition(WclElement VisualRoot, WclSourceLocation Source);
@@ -125,6 +133,7 @@ public sealed record WclPropertyElement(
     WclSourceLocation Source)
 {
     public WclDataTemplateDefinition? DataTemplate { get; init; }
+    public WclDataTemplateSelectorDefinition? DataTemplateSelector { get; init; }
     public WclControlTemplateDefinition? ControlTemplate { get; init; }
     public WclVisualStateGroupsDefinition? VisualStateGroups { get; init; }
     public WclGridViewDefinition? GridView { get; init; }

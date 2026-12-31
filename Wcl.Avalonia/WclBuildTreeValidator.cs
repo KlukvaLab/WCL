@@ -47,6 +47,19 @@ internal static class WclBuildTreeValidator
                 {
                     foreach (var visualRoot in dataTemplate.VisualRoots)
                         pending.Push((visualRoot, entry.Depth + 1, false));
+                    foreach (var resource in dataTemplate.Resources)
+                        pending.Push((resource, entry.Depth + 1, false));
+                }
+
+                if (propertyElement.DataTemplateSelector is { } selector)
+                {
+                    foreach (var template in selector.Templates)
+                    {
+                        foreach (var visualRoot in template.VisualRoots)
+                            pending.Push((visualRoot, entry.Depth + 1, false));
+                        foreach (var resource in template.Resources)
+                            pending.Push((resource, entry.Depth + 1, false));
+                    }
                 }
 
                 if (propertyElement.ControlTemplate is { } controlTemplate)

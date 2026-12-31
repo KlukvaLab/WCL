@@ -144,6 +144,43 @@ public static class WclXamlParser
         }
     }
 
+    private static WclDataTemplateDefinition ParseDataTemplateDefinition(XElement templateElement, bool allowDataType)
+    {
+        var parsedTemplate = ParseElement(templateElement);
+        var templateResourceDeclarations = parsedTemplate.PropertyElements
+            .Where(property => property.Name == "Resources")
+            .ToArray();
+        if (templateResourceDeclarations.Length > 1)
+            throw new WclException("DataTemplate.Resources can be declared only once.", parsedTemplate.Source);
+
+        var dataTypeProperty = parsedTemplate.FindProperty("DataType");
+        var dataType = dataTypeProperty?.Value.Trim();
+        if (dataTypeProperty is not null &&
+            (string.IsNullOrWhiteSpace(dataType) || dataType.Any(char.IsWhiteSpace) ||
+             dataTypeProperty.BindingReference is not null || dataTypeProperty.StaticResourceReference is not null ||
+             dataTypeProperty.DynamicResourceReference is not null || dataTypeProperty.TemplateBindingReference is not null))
+            throw new WclException("DataTemplate.DataType must be a non-empty literal CLR type FullName.", dataTypeProperty.Source);
+        if (!allowDataType && dataType is not null)
+            throw new WclException("DataType is supported only inside DataTemplateSelector in this WCL subset.", dataTypeProperty!.Source);
+
+        if (parsedTemplate.Properties.Any(property => property.Name != "DataType") ||
+            parsedTemplate.PropertyElements.Any(property => property.Name != "Resources") ||
+            parsedTemplate.Events.Count != 0 || parsedTemplate.Name is not null || parsedTemplate.ResourceKey is not null)
+            throw new WclException(
+                "DataTemplate attributes, events, and unsupported property elements remain unsupported; this subset accepts only a literal DataType (inside a selector) and Resources.",
+                parsedTemplate.Source);
+        if (parsedTemplate.Children.Count == 0)
+            throw new WclException("DataTemplate must contain at least one root visual element.", parsedTemplate.Source);
+
+        return new WclDataTemplateDefinition(parsedTemplate.Children, parsedTemplate.Source)
+        {
+            DataType = dataType,
+            Resources = templateResourceDeclarations.Length == 0
+                ? Array.Empty<WclElement>()
+                : templateResourceDeclarations[0].Items
+        };
+    }
+
     private static WclElement ParseElement(XElement element, bool isResource = false)
     {
         var location = GetLocation(element);
@@ -277,6 +314,7 @@ public static class WclXamlParser
 
                 WclElement[] items;
                 WclDataTemplateDefinition? dataTemplate = null;
+                WclDataTemplateSelectorDefinition? dataTemplateSelector = null;
                 WclControlTemplateDefinition? controlTemplate = null;
                 WclVisualStateGroupsDefinition? parsedVisualStateGroups = null;
                 WclGridViewDefinition? parsedGridView = null;
@@ -345,9 +383,10 @@ public static class WclXamlParser
                 }
                 else if (propertyName is "ContentTemplate" or "ItemTemplate")
                 {
-                    if (propertyName == "ContentTemplate" && ownerType is not ("Button" or "ContentControl" or "ContentPresenter" or "Border" or "ScrollViewer") ||
-                        propertyName == "ItemTemplate" && ownerType is not ("ItemsControl" or "ListView" or "ComboBox"))
-                        throw new WclException($"ContentTemplate is not supported on '{ownerType}'.", GetLocation(child));
+                    var isContentTemplate = propertyName == "ContentTemplate";
+                    if (isContentTemplate && ownerType is not ("Button" or "ContentControl" or "ContentPresenter" or "Border" or "ScrollViewer") ||
+                        !isContentTemplate && ownerType is not ("ItemsControl" or "ListView" or "ComboBox"))
+                        throw new WclException($"{propertyName} is not supported on '{ownerType}'.", GetLocation(child));
 
                     var templateElements = child.Elements().ToArray();
                     if (templateElements.Length != 1 ||
@@ -357,29 +396,51 @@ public static class WclXamlParser
                             "Template property must contain exactly one DataTemplate element.",
                             GetLocation(child));
 
-                    var parsedTemplate = ParseElement(templateElements[0]);
-                    var templateResourceDeclarations = parsedTemplate.PropertyElements
-                        .Where(property => property.Name == "Resources")
-                        .ToArray();
-                    if (templateResourceDeclarations.Length > 1)
-                        throw new WclException("DataTemplate.Resources can be declared only once.", parsedTemplate.Source);
-                    if (parsedTemplate.Properties.Count != 0 ||
-                        parsedTemplate.PropertyElements.Any(property => property.Name != "Resources") ||
-                        parsedTemplate.Events.Count != 0 || parsedTemplate.Name is not null || parsedTemplate.ResourceKey is not null)
-                        throw new WclException(
-                            "DataTemplate attributes, events, and property elements other than Resources are not supported in this WCL subset.",
-                            parsedTemplate.Source);
-                    if (parsedTemplate.Children.Count == 0)
-                        throw new WclException(
-                            "DataTemplate must contain at least one root visual element.",
-                            parsedTemplate.Source);
+                    dataTemplate = ParseDataTemplateDefinition(templateElements[0], allowDataType: false);
+                    items = Array.Empty<WclElement>();
+                }
+                else if (propertyName is "ContentTemplateSelector" or "ItemTemplateSelector")
+                {
+                    var isContentSelector = propertyName == "ContentTemplateSelector";
+                    if (isContentSelector && ownerType is not ("Button" or "ContentControl" or "ContentPresenter" or "Border" or "ScrollViewer") ||
+                        !isContentSelector && ownerType is not ("ItemsControl" or "ListView" or "ComboBox"))
+                        throw new WclException($"{propertyName} is not supported on '{ownerType}'.", GetLocation(child));
 
-                    dataTemplate = new WclDataTemplateDefinition(parsedTemplate.Children, parsedTemplate.Source)
+                    var selectorElements = child.Elements().ToArray();
+                    if (selectorElements.Length != 1 || selectorElements[0].Name.LocalName != "DataTemplateSelector" ||
+                        selectorElements[0].Name.NamespaceName != PresentationNamespace ||
+                        selectorElements[0].Attributes().Any(attribute => !attribute.IsNamespaceDeclaration) ||
+                        selectorElements[0].Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+                        throw new WclException(
+                            $"{propertyName} must contain exactly one empty DataTemplateSelector element.",
+                            GetLocation(child));
+
+                    var templates = new List<WclDataTemplateDefinition>();
+                    var dataTypes = new HashSet<string>(StringComparer.Ordinal);
+                    var hasFallback = false;
+                    foreach (var templateElement in selectorElements[0].Elements())
                     {
-                        Resources = templateResourceDeclarations.Length == 0
-                            ? Array.Empty<WclElement>()
-                            : templateResourceDeclarations[0].Items
-                    };
+                        if (templateElement.Name.LocalName != "DataTemplate" || templateElement.Name.NamespaceName != PresentationNamespace)
+                            throw new WclException("DataTemplateSelector supports only DataTemplate children.", GetLocation(templateElement));
+
+                        var template = ParseDataTemplateDefinition(templateElement, allowDataType: true);
+                        if (template.DataType is null)
+                        {
+                            if (hasFallback)
+                                throw new WclException("DataTemplateSelector can declare only one fallback DataTemplate.", template.Source);
+                            hasFallback = true;
+                        }
+                        else if (!dataTypes.Add(template.DataType))
+                        {
+                            throw new WclException($"DataTemplateSelector contains duplicate DataType '{template.DataType}'.", template.Source);
+                        }
+                        templates.Add(template);
+                    }
+
+                    if (templates.Count == 0 || dataTypes.Count == 0)
+                        throw new WclException("DataTemplateSelector requires at least one DataTemplate with a DataType attribute.", GetLocation(selectorElements[0]));
+
+                    dataTemplateSelector = new WclDataTemplateSelectorDefinition(templates, GetLocation(selectorElements[0]));
                     items = Array.Empty<WclElement>();
                 }
                 else if (propertyName == "Template")
@@ -407,6 +468,7 @@ public static class WclXamlParser
                 propertyElements.Add(new WclPropertyElement(ownerType, propertyName, items, GetLocation(child))
                 {
                     DataTemplate = dataTemplate,
+                    DataTemplateSelector = dataTemplateSelector,
                     ControlTemplate = controlTemplate,
                     VisualStateGroups = parsedVisualStateGroups,
                     GridView = parsedGridView

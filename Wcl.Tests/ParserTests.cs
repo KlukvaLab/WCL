@@ -177,6 +177,63 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParsesDataTemplateSelectorTypesAndFallbackIntoTypedIr()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ItemsControl>
+                    <ItemsControl.ItemTemplateSelector>
+                        <DataTemplateSelector>
+                            <DataTemplate DataType="Example.Person">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                            <DataTemplate DataType="Example.Order">
+                                <TextBlock Text="{Binding Code}" />
+                            </DataTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="fallback" />
+                            </DataTemplate>
+                        </DataTemplateSelector>
+                    </ItemsControl.ItemTemplateSelector>
+                </ItemsControl>
+            </Window>
+            """;
+
+        var itemsControl = WclXamlParser.Parse(xaml).Root.Children[0];
+        var property = Assert.Single(itemsControl.PropertyElements);
+        var selector = Assert.IsType<WclDataTemplateSelectorDefinition>(property.DataTemplateSelector);
+
+        Assert.Equal("ItemTemplateSelector", property.Name);
+        Assert.Equal(new[] { "Example.Person", "Example.Order", null }, selector.Templates.Select(template => template.DataType));
+        Assert.Equal("Name", selector.Templates[0].VisualRoot.FindProperty("Text")?.BindingReference?.Path);
+        Assert.Equal("Code", selector.Templates[1].VisualRoot.FindProperty("Text")?.BindingReference?.Path);
+        Assert.Equal("fallback", selector.Templates[2].VisualRoot.FindProperty("Text")?.Value);
+    }
+
+    [Theory]
+    [InlineData("""<DataTemplate DataType="Example.Person"><TextBlock /></DataTemplate><DataTemplate DataType="Example.Person"><TextBlock /></DataTemplate>""", "duplicate DataType")]
+    [InlineData("<DataTemplate><TextBlock /></DataTemplate>", "at least one DataTemplate with a DataType")]
+    [InlineData("""<DataTemplate DataType="Example.Person"><TextBlock /></DataTemplate><DataTemplate><TextBlock /></DataTemplate><DataTemplate><TextBlock /></DataTemplate>""", "only one fallback DataTemplate")]
+    [InlineData("""<DataTemplate DataType=""><TextBlock /></DataTemplate>""", "non-empty literal CLR type FullName")]
+    public void RejectsMalformedDataTemplateSelectors(string templates, string expectedMessage)
+    {
+        var xaml = $"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ItemsControl>
+                    <ItemsControl.ItemTemplateSelector>
+                        <DataTemplateSelector>{templates}</DataTemplateSelector>
+                    </ItemsControl.ItemTemplateSelector>
+                </ItemsControl>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void ParsesDataTemplateResourcesIntoTypedIr()
     {
         const string xaml = """

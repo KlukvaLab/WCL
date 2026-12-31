@@ -155,6 +155,10 @@ public static class WclCompatibilityRegistry
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ContentTemplate" &&
                 propertyElement.DataTemplate is not null;
+            var isContentTemplateSelector = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter or WclControlKind.Border or WclControlKind.ScrollViewer) &&
+                propertyElement.OwnerType == element.TypeName &&
+                propertyElement.Name == "ContentTemplateSelector" &&
+                propertyElement.DataTemplateSelector is not null;
             var isGridView = descriptor.Kind == WclControlKind.ListView &&
                 propertyElement.OwnerType == "ListView" && propertyElement.Name == "View" &&
                 propertyElement.GridView is not null;
@@ -162,6 +166,10 @@ public static class WclCompatibilityRegistry
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ItemTemplate" &&
                 propertyElement.DataTemplate is not null;
+            var isItemTemplateSelector = descriptor.Kind is WclControlKind.ItemsControl or WclControlKind.ListView or WclControlKind.ComboBox &&
+                propertyElement.OwnerType == element.TypeName &&
+                propertyElement.Name == "ItemTemplateSelector" &&
+                propertyElement.DataTemplateSelector is not null;
             var isControlTemplate = descriptor.Kind is WclControlKind.Button or WclControlKind.CheckBox &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "Template" &&
@@ -174,7 +182,8 @@ public static class WclCompatibilityRegistry
                     WclControlKind.RadioMenuFlyoutItem or WclControlKind.MenuFlyoutSubItem) &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "KeyboardAccelerators";
-            if (!isGridDefinitions && !isResources && !isRenderTransform && !isContentTemplate && !isItemTemplate && !isGridView && !isControlTemplate &&
+            if (!isGridDefinitions && !isResources && !isRenderTransform && !isContentTemplate && !isContentTemplateSelector &&
+                !isItemTemplate && !isItemTemplateSelector && !isGridView && !isControlTemplate &&
                 !isVisualStateGroups && !isButtonFlyout && !isMenuKeyboardAccelerators)
             {
                 throw new WclException(

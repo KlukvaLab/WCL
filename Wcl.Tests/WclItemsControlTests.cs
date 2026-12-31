@@ -116,6 +116,70 @@ public sealed class WclItemsControlTests
     }
 
     [Fact]
+    public void ItemsControlItemTemplateSelectorMatchesExactRuntimeTypesAndFallback()
+    {
+        var personType = typeof(SelectorPerson).FullName!;
+        var orderType = typeof(SelectorOrder).FullName!;
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ItemsControl ItemsSource="{Binding Entries}">
+                        <ItemsControl.ItemTemplateSelector>
+                            <DataTemplateSelector>
+                                <DataTemplate DataType="{{personType}}"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                                <DataTemplate DataType="{{orderType}}"><TextBlock Text="{Binding Code}" /></DataTemplate>
+                                <DataTemplate><TextBlock Text="unknown type" /></DataTemplate>
+                            </DataTemplateSelector>
+                        </ItemsControl.ItemTemplateSelector>
+                    </ItemsControl>
+                </Grid>
+            </Window>
+            """;
+        var model = new SelectorModel();
+        model.Entries.Add(new SelectorPerson("Ada"));
+        model.Entries.Add(new SelectorOrder("WO-17"));
+        model.Entries.Add("unmatched");
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeItemsControl = Assert.IsAssignableFrom<WclItemsControl>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var selector = Assert.IsAssignableFrom<WclDataTemplate>(runtimeItemsControl.ItemTemplate);
+
+        Assert.Equal(3, model.Entries.Count);
+        Assert.Equal("Ada", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[0])).Text);
+        Assert.Equal("WO-17", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[1])).Text);
+        Assert.Equal("unknown type", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[2])).Text);
+    }
+
+    [Fact]
+    public void RuntimeItemsControlRejectsSimultaneousItemTemplateAndSelector()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ItemsControl>
+                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="fixed" /></DataTemplate></ItemsControl.ItemTemplate>
+                    <ItemsControl.ItemTemplateSelector>
+                        <DataTemplateSelector><DataTemplate DataType="Example.Person"><TextBlock /></DataTemplate></DataTemplateSelector>
+                    </ItemsControl.ItemTemplateSelector>
+                </ItemsControl>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("cannot both be declared", exception.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class SelectorModel
+    {
+        public ObservableCollection<object> Entries { get; } = new();
+    }
+
+    private sealed record SelectorPerson(string Name);
+    private sealed record SelectorOrder(string Code);
+
+    [Fact]
     public void ItemsControlDisplayMemberPathCreatesNativeTextTemplate()
     {
         const string xaml = """

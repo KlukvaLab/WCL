@@ -1104,29 +1104,81 @@ public sealed class WclAvaloniaBuilder
         bool trackItemInstances = false)
     {
         var declarations = owner.PropertyElements.Where(property => property.Name == propertyName).ToArray();
-        if (declarations.Length == 0) return null;
-        if (declarations.Length != 1)
-            throw new WclException($"{propertyName} requires exactly one supported DataTemplate.", owner.Source);
-        var declaration = declarations[0]!;
-        if (declaration.DataTemplate is null)
-            throw new WclException($"{propertyName} requires exactly one supported DataTemplate.", declaration.Source);
+        var selectorPropertyName = propertyName == "ItemTemplate" ? "ItemTemplateSelector" : "ContentTemplateSelector";
+        var selectorDeclarations = owner.PropertyElements
+            .Where(property => property.Name == selectorPropertyName)
+            .ToArray();
 
-        var visualRoots = declaration.DataTemplate.VisualRoots;
+        if (declarations.Length > 0 && selectorDeclarations.Length > 0)
+            throw new WclException($"'{propertyName}' and '{selectorPropertyName}' cannot both be declared.", owner.Source);
+        if (declarations.Length == 0 && selectorDeclarations.Length == 0)
+            return null;
+
+        if (declarations.Length > 1 || selectorDeclarations.Length > 1)
+            throw new WclException($"Only one '{propertyName}' or '{selectorPropertyName}' declaration is supported.", owner.Source);
+
+        if (declarations.Length == 1)
+        {
+            var declaration = declarations[0]!;
+            if (declaration.DataTemplate is null)
+                throw new WclException($"{propertyName} requires exactly one supported DataTemplate.", declaration.Source);
+            return CreateRuntimeDataTemplate(declaration.DataTemplate, runtimeOwner, trackItemInstances);
+        }
+
+        var selectorDeclaration = selectorDeclarations[0]!;
+        var selector = selectorDeclaration.DataTemplateSelector
+            ?? throw new WclException($"{selectorPropertyName} requires a supported DataTemplateSelector.", selectorDeclaration.Source);
+        var templatesByType = new Dictionary<string, WclDataTemplate>(StringComparer.Ordinal);
+        WclDataTemplate? fallbackTemplate = null;
+        foreach (var definition in selector.Templates)
+        {
+            var template = CreateRuntimeDataTemplate(definition, runtimeOwner, trackItemInstances);
+            if (definition.DataType is null)
+                fallbackTemplate = template;
+            else if (!templatesByType.TryAdd(definition.DataType, template))
+                throw new WclException($"{selectorPropertyName} contains duplicate DataType '{definition.DataType}'.", definition.Source);
+        }
+
+        return new WclDataTemplate(content =>
+        {
+            // A selector may be installed before Content / ItemsSource produces a value.
+            // A null item has no CLR type; represent it as empty content until a value arrives.
+            if (content is null)
+                return new WclTextBlock();
+
+            var runtimeTypeName = content.GetType().FullName;
+            if (runtimeTypeName is not null && templatesByType.TryGetValue(runtimeTypeName, out var selectedTemplate))
+                return selectedTemplate.Build(content);
+            if (fallbackTemplate is not null)
+                return fallbackTemplate.Build(content);
+
+            var unmatchedType = runtimeTypeName ?? "<null>";
+            throw new WclException(
+                $"{selectorPropertyName} has no DataTemplate for runtime type '{unmatchedType}' and no fallback template.",
+                selector.Source);
+        });
+    }
+
+    private WclDataTemplate CreateRuntimeDataTemplate(
+        WclDataTemplateDefinition definition,
+        FrameworkElement runtimeOwner,
+        bool trackItemInstances)
+    {
+        var visualRoots = definition.VisualRoots;
         var visualRoot = visualRoots.Count == 1 ? visualRoots[0] : new WclElement(
             "StackPanel", visualRoots[0].NamespaceUri, null, Array.Empty<WclProperty>(),
-            Array.Empty<WclEvent>(), visualRoots, declaration.DataTemplate.Source);
+            Array.Empty<WclEvent>(), visualRoots, definition.Source);
         var inheritedScopes = resourceScopes.ToArray();
         var templateResourceOwner = new WclElement(
             "DataTemplate", visualRoot.NamespaceUri, null, Array.Empty<WclProperty>(),
-            Array.Empty<WclEvent>(), Array.Empty<WclElement>(), declaration.DataTemplate.Source)
+            Array.Empty<WclEvent>(), Array.Empty<WclElement>(), definition.Source)
         {
-            PropertyElements = declaration.DataTemplate.Resources.Count == 0
+            PropertyElements = definition.Resources.Count == 0
                 ? Array.Empty<WclPropertyElement>()
                 : new[]
                 {
                     new WclPropertyElement(
-                        "DataTemplate", "Resources", declaration.DataTemplate.Resources,
-                        declaration.DataTemplate.Source)
+                        "DataTemplate", "Resources", definition.Resources, definition.Source)
                 }
         };
         var templateResources = CreateResourceScope(templateResourceOwner).Dictionary;
@@ -2926,7 +2978,7 @@ public sealed class WclAvaloniaBuilder
         var templateBinding = element.Properties.FirstOrDefault(property => property.TemplateBindingReference is not null);
         if (templateBinding is not null)
             throw new WclException("TemplateBinding is available only in the WCL runtime ControlTemplate path.", templateBinding.Source);
-        var unsupportedTemplate = element.PropertyElements.FirstOrDefault(property => property.Name is "ContentTemplate" or "Template");
+        var unsupportedTemplate = element.PropertyElements.FirstOrDefault(property => property.Name is "ContentTemplate" or "ContentTemplateSelector" or "ItemTemplate" or "ItemTemplateSelector" or "Template");
         if (unsupportedTemplate is not null)
             throw new WclException("Template rendering is available only through BuildRuntimeWindow in this WCL subset.", unsupportedTemplate.Source);
 

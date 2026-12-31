@@ -4346,6 +4346,71 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeContentTemplateSelectorSwitchesOnExactTypeAndFallback()
+    {
+        var personType = typeof(ContentSelectorPerson).FullName!;
+        var orderType = typeof(ContentSelectorOrder).FullName!;
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ContentPresenter Content="initial">
+                        <ContentPresenter.ContentTemplateSelector>
+                            <DataTemplateSelector>
+                                <DataTemplate DataType="{{personType}}"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                                <DataTemplate DataType="{{orderType}}"><TextBlock Text="{Binding Code}" /></DataTemplate>
+                                <DataTemplate><TextBlock Text="fallback content" /></DataTemplate>
+                            </DataTemplateSelector>
+                        </ContentPresenter.ContentTemplateSelector>
+                    </ContentPresenter>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var nativeHost = Assert.IsType<Border>(Assert.Single(presenter.Children));
+
+        Assert.Equal("fallback content", Assert.IsType<TextBlock>(nativeHost.Child).Text);
+
+        contentPresenter.Content = new ContentSelectorPerson("Ada");
+        Assert.Equal("Ada", Assert.IsType<TextBlock>(nativeHost.Child).Text);
+
+        contentPresenter.Content = new ContentSelectorOrder("SO-27");
+        Assert.Equal("SO-27", Assert.IsType<TextBlock>(nativeHost.Child).Text);
+    }
+
+    [Fact]
+    public void RuntimeContentTemplateSelectorWithoutFallbackRejectsUnknownType()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ContentPresenter>
+                        <ContentPresenter.ContentTemplateSelector>
+                            <DataTemplateSelector>
+                                <DataTemplate DataType="System.String"><TextBlock Text="known" /></DataTemplate>
+                            </DataTemplateSelector>
+                        </ContentPresenter.ContentTemplateSelector>
+                    </ContentPresenter>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+
+        Assert.Equal(string.Empty, Assert.IsAssignableFrom<WclTextBlock>(contentPresenter.PresentedContent).Text);
+        var exception = Assert.Throws<WclException>(() => contentPresenter.Content = 123);
+
+        Assert.Contains("no DataTemplate for runtime type", exception.Message, StringComparison.Ordinal);
+    }
+
+    private sealed record ContentSelectorPerson(string Name);
+    private sealed record ContentSelectorOrder(string Code);
+
+    [Fact]
     public void RuntimeDataTemplateResourcesSupportStaticDynamicAndLocalPrecedence()
     {
         const string xaml = """
