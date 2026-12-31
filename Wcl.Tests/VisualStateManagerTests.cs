@@ -198,6 +198,36 @@ public sealed class VisualStateManagerTests
     }
 
     [Fact]
+    public void CurrentStateChangingCannotStartNestedTransitionButChangedCan()
+    {
+        var control = new TestControl();
+        var root = new WclTextBlock();
+        var group = new WclVisualStateGroup("CommonStates");
+        var normal = new WclVisualState("Normal");
+        var pointerOver = new WclVisualState("PointerOver");
+        group.AddState(normal);
+        group.AddState(pointerOver);
+        WclVisualStateManager.GetVisualStateGroups(root).Add(group);
+        control.Template = new WclControlTemplate(_ => root);
+
+        EventHandler<WclVisualStateChangedEventArgs>? changing = null;
+        changing = (_, _) => WclVisualStateManager.GoToState(control, "PointerOver");
+        group.CurrentStateChanging += changing;
+        Assert.Throws<InvalidOperationException>(() => WclVisualStateManager.GoToState(control, "Normal"));
+        group.CurrentStateChanging -= changing;
+        Assert.Null(group.CurrentState);
+
+        group.CurrentStateChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.NewState, normal))
+                Assert.True(WclVisualStateManager.GoToState(control, "PointerOver"));
+        };
+
+        Assert.True(WclVisualStateManager.GoToState(control, "Normal"));
+        Assert.Same(pointerOver, group.CurrentState);
+    }
+
+    [Fact]
     public void ContentWithoutControlTemplateCannotExposeVisualStates()
     {
         var control = new TestControl();

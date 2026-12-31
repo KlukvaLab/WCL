@@ -315,6 +315,43 @@ public sealed class VisualStateSetterTests
     }
 
     [Fact]
+    public void ReentrantTransitionFromPropertyChangedCallbackDoesNotLeakSecondOverlay()
+    {
+        var control = new WclButton();
+        var part = new ReentrantStatePart { Name = "Part" };
+        var group = new WclVisualStateGroup("CommonStates");
+        var normal = new WclVisualState("Normal");
+        var pointerOver = new WclVisualState("PointerOver");
+        normal.AddSetter(WclVisualStateManager.Setter<ReentrantStatePart, string>(
+            "Part", ReentrantStatePart.PrimaryProperty, "normal"));
+        pointerOver.AddSetter(WclVisualStateManager.Setter<ReentrantStatePart, string>(
+            "Part", ReentrantStatePart.SecondaryProperty, "hover"));
+        group.AddState(normal);
+        group.AddState(pointerOver);
+        var root = new WclStackPanel();
+        root.AddChild(part);
+        WclVisualStateManager.GetVisualStateGroups(root).Add(group);
+        control.Template = new WclControlTemplate(_ => root);
+
+        ReentrantStatePart.OnPrimaryChanged = () =>
+            Assert.Throws<InvalidOperationException>(() =>
+                WclVisualStateManager.GoToState(control, "PointerOver"));
+        try
+        {
+            Assert.True(WclVisualStateManager.GoToState(control, "Normal"));
+        }
+        finally
+        {
+            ReentrantStatePart.OnPrimaryChanged = null;
+        }
+
+        Assert.Same(normal, group.CurrentState);
+        Assert.Equal("normal", part.GetValue(ReentrantStatePart.PrimaryProperty));
+        Assert.Equal("base-secondary", part.GetValue(ReentrantStatePart.SecondaryProperty));
+        Assert.False(part.HasVisualStateValue(ReentrantStatePart.SecondaryProperty, group));
+    }
+
+    [Fact]
     public void IndependentGroupsCanSetDifferentProperties()
     {
         var control = new WclButton();
@@ -340,6 +377,19 @@ public sealed class VisualStateSetterTests
         Assert.True(WclVisualStateManager.GoToState(control, "Focused"));
         Assert.Equal("hover", part.Text);
         Assert.Equal(0.5, part.Opacity);
+    }
+
+    private sealed class ReentrantStatePart : FrameworkElement
+    {
+        public static Action? OnPrimaryChanged { get; set; }
+
+        public static readonly DependencyProperty<string> PrimaryProperty =
+            DependencyProperty<string>.Register<ReentrantStatePart>(
+                "Primary", new PropertyMetadata<string>("base-primary", propertyChanged: (_, _, _) => OnPrimaryChanged?.Invoke()));
+
+        public static readonly DependencyProperty<string> SecondaryProperty =
+            DependencyProperty<string>.Register<ReentrantStatePart>(
+                "Secondary", new PropertyMetadata<string>("base-secondary"));
     }
 
     private sealed class TransactionalStatePart : FrameworkElement

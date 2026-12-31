@@ -193,6 +193,7 @@ public sealed class WclVisualStateGroup
     }
     private TimeSpan? _generatedDuration;
     private WclVisualState? _currentState;
+    private bool _isTransitioning;
     public WclVisualState? CurrentState
     {
         get { VerifyAccess(); return _currentState; }
@@ -238,6 +239,9 @@ public sealed class WclVisualStateGroup
         VerifyAccess();
         state.VerifyAccess();
         control.VerifyAccess();
+        if (_isTransitioning)
+            throw new InvalidOperationException(
+                $"Visual state group '{Name}' cannot start a nested transition while another transition is in progress.");
         if (!_states.Contains(state))
             throw new InvalidOperationException("The state does not belong to this group.");
         if (ReferenceEquals(CurrentState, state))
@@ -249,86 +253,97 @@ public sealed class WclVisualStateGroup
             throw new InvalidOperationException("The control has no instantiated template root.");
 
         var transition = new WclVisualStateChangedEventArgs(CurrentState, state);
-        var resolved = new List<(UIElement Target, WclVisualStateSetter Setter)>();
-        foreach (var setter in state.Setters)
-        {
-            var target = WclVisualStateManager.FindNamedElement(root, setter.TargetName) ??
-                throw new InvalidOperationException($"Visual-state target '{setter.TargetName}' was not found.");
-            setter.Validate(target);
-            resolved.Add((target, setter));
-        }
-
-        var previous = CurrentState is not null && _applied.TryGetValue(CurrentState, out var applied)
-            ? applied
-            : null;
-        var snapshots = new List<(UIElement Target, WclVisualStateSetter Setter, object Snapshot)>();
-        var capturedProperties = new Dictionary<UIElement, HashSet<object>>(ReferenceEqualityComparer.Instance);
-
-        void CaptureValueSource(UIElement target, WclVisualStateSetter setter)
-        {
-            if (!capturedProperties.TryGetValue(target, out var properties))
-            {
-                properties = new HashSet<object>(ReferenceEqualityComparer.Instance);
-                capturedProperties.Add(target, properties);
-            }
-
-            if (properties.Add(setter.PropertyIdentity))
-                snapshots.Add((target, setter, setter.Capture(target, this)));
-        }
-
-        if (previous is not null)
-        {
-            foreach (var item in previous)
-                CaptureValueSource(item.Target, item.Setter);
-        }
-        foreach (var item in resolved)
-            CaptureValueSource(item.Target, item.Setter);
-
-        // Preflight and snapshot the complete transition before notifying listeners or mutating values.
-        _currentStateChanging?.Invoke(this, transition);
-
+        _isTransitioning = true;
         try
         {
+            var resolved = new List<(UIElement Target, WclVisualStateSetter Setter)>();
+            foreach (var setter in state.Setters)
+            {
+                var target = WclVisualStateManager.FindNamedElement(root, setter.TargetName) ??
+                    throw new InvalidOperationException($"Visual-state target '{setter.TargetName}' was not found.");
+                setter.Validate(target);
+                resolved.Add((target, setter));
+            }
+
+            var previous = CurrentState is not null && _applied.TryGetValue(CurrentState, out var applied)
+                ? applied
+                : null;
+            var snapshots = new List<(UIElement Target, WclVisualStateSetter Setter, object Snapshot)>();
+            var capturedProperties = new Dictionary<UIElement, HashSet<object>>(ReferenceEqualityComparer.Instance);
+
+            void CaptureValueSource(UIElement target, WclVisualStateSetter setter)
+            {
+                if (!capturedProperties.TryGetValue(target, out var properties))
+                {
+                    properties = new HashSet<object>(ReferenceEqualityComparer.Instance);
+                    capturedProperties.Add(target, properties);
+                }
+
+                if (properties.Add(setter.PropertyIdentity))
+                    snapshots.Add((target, setter, setter.Capture(target, this)));
+            }
+
             if (previous is not null)
             {
                 foreach (var item in previous)
-                    item.Setter.Clear(item.Target, this);
+                    CaptureValueSource(item.Target, item.Setter);
             }
-
             foreach (var item in resolved)
-                item.Setter.Apply(item.Target, this);
+                CaptureValueSource(item.Target, item.Setter);
+
+            // Re-entrant state requests from validators, transition listeners, or
+            // dependency-property callbacks would invalidate the snapshots above.
+            _currentStateChanging?.Invoke(this, transition);
+
+            try
+            {
+                if (previous is not null)
+                {
+                    foreach (var item in previous)
+                        item.Setter.Clear(item.Target, this);
+                }
+
+                foreach (var item in resolved)
+                    item.Setter.Apply(item.Target, this);
+            }
+            catch (Exception transitionError)
+            {
+                var rollbackErrors = new List<Exception>();
+                for (var index = snapshots.Count - 1; index >= 0; index--)
+                {
+                    var snapshot = snapshots[index];
+                    try
+                    {
+                        snapshot.Setter.Restore(snapshot.Target, this, snapshot.Snapshot);
+                    }
+                    catch (Exception rollbackError)
+                    {
+                        rollbackErrors.Add(rollbackError);
+                    }
+                }
+
+                if (rollbackErrors.Count > 0)
+                {
+                    rollbackErrors.Insert(0, transitionError);
+                    throw new AggregateException(
+                        "The visual-state transition failed and one or more property callbacks also failed during rollback.",
+                        rollbackErrors);
+                }
+
+                throw;
+            }
+
+            if (CurrentState is not null)
+                _applied.Remove(CurrentState);
+            _applied[state] = resolved;
+            CurrentState = state;
         }
-        catch (Exception transitionError)
+        finally
         {
-            var rollbackErrors = new List<Exception>();
-            for (var index = snapshots.Count - 1; index >= 0; index--)
-            {
-                var snapshot = snapshots[index];
-                try
-                {
-                    snapshot.Setter.Restore(snapshot.Target, this, snapshot.Snapshot);
-                }
-                catch (Exception rollbackError)
-                {
-                    rollbackErrors.Add(rollbackError);
-                }
-            }
-
-            if (rollbackErrors.Count > 0)
-            {
-                rollbackErrors.Insert(0, transitionError);
-                throw new AggregateException(
-                    "The visual-state transition failed and one or more property callbacks also failed during rollback.",
-                    rollbackErrors);
-            }
-
-            throw;
+            _isTransitioning = false;
         }
 
-        if (CurrentState is not null)
-            _applied.Remove(CurrentState);
-        _applied[state] = resolved;
-        CurrentState = state;
+        // Changed is post-commit: listeners may intentionally initiate a new transition.
         _currentStateChanged?.Invoke(this, transition);
     }
 }
