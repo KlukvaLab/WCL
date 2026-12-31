@@ -873,6 +873,67 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWayTypedNumericEnumConversionRejectsRoundingAndAcceptsExactValues()
+    {
+        var source = new EnumBindingModel();
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value", _ => { },
+            twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(1d);
+        Assert.Equal(BindingMode.Running, source.Value);
+
+        target.EmitTargetValue(1.4d);
+        Assert.Equal(BindingMode.Running, source.Value);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(sink.Diagnostics).Code);
+
+        target.EmitTargetValue(ulong.MaxValue);
+        Assert.Equal(BindingMode.Running, source.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+    }
+
+    [Fact]
+    public void TwoWayNumericBindingCoversEverySupportedSourceAndTargetTypePair()
+    {
+        var numericInputs = new (string Name, object Value)[]
+        {
+            (nameof(NumericMatrixWriteBackModel.ByteValue), (byte)42),
+            (nameof(NumericMatrixWriteBackModel.SByteValue), (sbyte)42),
+            (nameof(NumericMatrixWriteBackModel.Int16Value), (short)42),
+            (nameof(NumericMatrixWriteBackModel.UInt16Value), (ushort)42),
+            (nameof(NumericMatrixWriteBackModel.Int32Value), 42),
+            (nameof(NumericMatrixWriteBackModel.UInt32Value), 42u),
+            (nameof(NumericMatrixWriteBackModel.Int64Value), 42L),
+            (nameof(NumericMatrixWriteBackModel.UInt64Value), 42ul),
+            (nameof(NumericMatrixWriteBackModel.SingleValue), 42f),
+            (nameof(NumericMatrixWriteBackModel.DoubleValue), 42d),
+            (nameof(NumericMatrixWriteBackModel.DecimalValue), 42m)
+        };
+        var invariantCulture = System.Globalization.CultureInfo.InvariantCulture;
+
+        foreach (var targetType in numericInputs)
+        {
+            var source = new NumericMatrixWriteBackModel();
+            var target = new NumericPayloadTextBox { DataContext = source };
+            var sink = new RecordingDiagnosticSink();
+            using var binding = WclBindingExpression.Bind(target, targetType.Name, _ => { },
+                twoWay: true, diagnosticSink: sink);
+            var sourceProperty = typeof(NumericMatrixWriteBackModel).GetProperty(targetType.Name)!;
+
+            foreach (var input in numericInputs)
+            {
+                target.EmitTargetValue(input.Value);
+                var expected = Convert.ChangeType(input.Value, sourceProperty.PropertyType, invariantCulture);
+                Assert.Equal(expected, sourceProperty.GetValue(source));
+            }
+
+            Assert.Empty(sink.Diagnostics);
+        }
+    }
+
+    [Fact]
     public void TwoWayNullableDecimalAcceptsWhitespaceAsNullAndRejectsOverflow()
     {
         var source = new NullableDecimalWriteBackModel { Amount = 12.5m };
@@ -1291,6 +1352,21 @@ public sealed class WclBindingLifecycleTests
     private sealed class NumericBoundaryWriteBackModel
     {
         public double DoubleValue { get; set; }
+    }
+
+    private sealed class NumericMatrixWriteBackModel
+    {
+        public byte ByteValue { get; set; }
+        public sbyte SByteValue { get; set; }
+        public short Int16Value { get; set; }
+        public ushort UInt16Value { get; set; }
+        public int Int32Value { get; set; }
+        public uint UInt32Value { get; set; }
+        public long Int64Value { get; set; }
+        public ulong UInt64Value { get; set; }
+        public float SingleValue { get; set; }
+        public double DoubleValue { get; set; }
+        public decimal DecimalValue { get; set; }
     }
 
     private sealed class UnsignedIntegerWriteBackModel

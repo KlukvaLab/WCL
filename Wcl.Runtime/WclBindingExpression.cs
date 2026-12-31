@@ -332,10 +332,29 @@ public sealed class WclBindingExpression : IDisposable
         {
             if (effectiveType.IsEnum)
             {
-                var enumValue = value is string text
-                    ? Enum.Parse(effectiveType, text, ignoreCase: true)
-                    : Enum.ToObject(effectiveType, Convert.ChangeType(value,
-                        Enum.GetUnderlyingType(effectiveType), System.Globalization.CultureInfo.InvariantCulture)!);
+                object enumValue;
+                if (value is string text)
+                {
+                    enumValue = Enum.Parse(effectiveType, text, ignoreCase: true);
+                }
+                else if (IsNumericType(value.GetType()))
+                {
+                    var underlyingType = Enum.GetUnderlyingType(effectiveType);
+                    var underlyingValue = Convert.ChangeType(value, underlyingType,
+                        System.Globalization.CultureInfo.InvariantCulture)!;
+                    if (!IsLosslessNumericConversion(value, underlyingValue, value.GetType()))
+                    {
+                        result = null;
+                        return false;
+                    }
+                    enumValue = Enum.ToObject(effectiveType, underlyingValue);
+                }
+                else
+                {
+                    result = null;
+                    return false;
+                }
+
                 if (!Enum.IsDefined(effectiveType, enumValue))
                 {
                     result = null;
