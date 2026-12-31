@@ -158,6 +158,26 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceWithFallbackTracksValuesAndRestoresFallbackWhenMissing()
+    {
+        var root = new WclStackPanel();
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResourceWithFallback("Localized.Content", "Default", observed.Add);
+
+        Assert.Equal(new[] { "Default" }, observed);
+
+        root.Resources.Set("Localized.Content", 42);
+        Assert.Equal("Default", observed[^1]);
+
+        root.Resources.Set("Localized.Content", "Translated");
+        Assert.Equal(new[] { "Default", "Translated" }, observed);
+
+        root.Resources.Set("Localized.Content", "Localized again");
+        root.Resources.Remove("Localized.Content");
+        Assert.Equal(new[] { "Default", "Translated", "Localized again", "Default" }, observed);
+    }
+
+    [Fact]
     public void DynamicResourceUpdatesOnDictionaryMutationAndThemeChange()
     {
         var root = new WclStackPanel(); var child = new WclTextBlock(); var light = new WclResourceDictionary(); var dark = new WclResourceDictionary();

@@ -148,6 +148,9 @@ public sealed record WclElement(
     /// <summary>Gets the x:Key assigned when this element is declared inside a resource dictionary.</summary>
     public string? ResourceKey { get; init; }
 
+    /// <summary>Gets the localization identifier declared by x:Uid, if present.</summary>
+    public string? Uid { get; init; }
+
     /// <summary>Gets the parsed style declaration when this element is a Style resource.</summary>
     public WclStyleDefinition? StyleDefinition { get; init; }
 

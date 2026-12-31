@@ -207,6 +207,36 @@ public sealed class ParserTests
 
 
     [Fact]
+    public void ParsesXamlUidAsLocalizationMetadata()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Button x:Uid=" File.Open " Content="Open" />
+            </Window>
+            """;
+
+        var button = Assert.Single(WclXamlParser.Parse(xaml).Root.Children);
+        Assert.Equal("File.Open", button.Uid);
+        Assert.Equal("Open", button.FindProperty("Content")?.Value);
+    }
+
+    [Fact]
+    public void RejectsEmptyXamlUid()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Button x:Uid="  " />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+        Assert.Contains("x:Uid must be a non-empty", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void PreservesKeyedResourceDictionaryEntries()
     {
         const string xaml = """

@@ -7,18 +7,34 @@ public partial class FrameworkElement
 
     /// <summary>Creates a disposable expression that reapplies a resource when its value or scope changes.</summary>
     public IDisposable BindDynamicResource<T>(string key, Action<T> apply, IWclDispatcher? dispatcher = null,
-        IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null)
+        IWclRuntimeDiagnosticSink? diagnosticSink = null, string? sourceLocation = null) =>
+        BindDynamicResourceCore(key, apply, hasFallback: false, fallbackValue: default,
+            dispatcher, diagnosticSink, sourceLocation);
+
+    /// <summary>
+    /// Creates a live resource expression that applies <paramref name="fallbackValue"/>
+    /// whenever the resource is absent. This is intended for optional localization entries.
+    /// </summary>
+    public IDisposable BindDynamicResourceWithFallback<T>(string key, T fallbackValue, Action<T> apply,
+        IWclDispatcher? dispatcher = null, IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null) =>
+        BindDynamicResourceCore(key, apply, hasFallback: true, fallbackValue,
+            dispatcher, diagnosticSink, sourceLocation);
+
+    private IDisposable BindDynamicResourceCore<T>(string key, Action<T> apply, bool hasFallback, T? fallbackValue,
+        IWclDispatcher? dispatcher, IWclRuntimeDiagnosticSink? diagnosticSink, string? sourceLocation)
     {
         VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(apply);
-        var expression = new WclDynamicResourceExpression<T>(this, key, apply, dispatcher ?? WclInlineDispatcher.Instance, diagnosticSink, sourceLocation);
+        var expression = new WclDynamicResourceExpression<T>(this, key, apply,
+            hasFallback, fallbackValue, dispatcher ?? WclInlineDispatcher.Instance, diagnosticSink, sourceLocation);
         _dynamicResourceExpressions.Add(expression);
         RegisterBinding(expression);
         try
         {
             expression.RefreshScope();
-            expression.Refresh(true);
+            expression.Refresh(!hasFallback);
             return expression;
         }
         catch
@@ -58,6 +74,8 @@ public partial class FrameworkElement
         private readonly IWclDispatcher _dispatcher;
         private readonly IWclRuntimeDiagnosticSink? _diagnosticSink;
         private readonly string? _sourceLocation;
+        private readonly bool _hasFallback;
+        private readonly T? _fallbackValue;
         private readonly List<WclResourceDictionary> _observed = new();
         private readonly object _dispatchGate = new();
         private bool _hasValue;
@@ -70,11 +88,14 @@ public partial class FrameworkElement
         private const int MaxReentrantRefreshPasses = 32;
 
         public WclDynamicResourceExpression(FrameworkElement owner, string key, Action<T> apply,
-            IWclDispatcher dispatcher, IWclRuntimeDiagnosticSink? diagnosticSink, string? sourceLocation)
+            bool hasFallback, T? fallbackValue, IWclDispatcher dispatcher,
+            IWclRuntimeDiagnosticSink? diagnosticSink, string? sourceLocation)
         {
             _owner = owner;
             _key = key;
             _apply = apply;
+            _hasFallback = hasFallback;
+            _fallbackValue = fallbackValue;
             _dispatcher = dispatcher;
             _diagnosticSink = diagnosticSink;
             _sourceLocation = sourceLocation;
@@ -128,41 +149,33 @@ public partial class FrameworkElement
                     if (_disposed) return;
                     if (!_owner.TryFindResource(_key, out var raw))
                     {
-                        var exception = new KeyNotFoundException($"Dynamic resource '{_key}' was not found.");
-                        ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceMissing,
+                        if (_hasFallback)
+                        {
+                            ApplyValue(_fallbackValue!);
+                        }
+                        else
+                        {
+                            var exception = new KeyNotFoundException($"Dynamic resource '{_key}' was not found.");
+                            ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceMissing,
+                                requireValueThisPass || !_hasValue ? WclDiagnosticSeverity.Error : WclDiagnosticSeverity.Warning,
+                                exception.Message, "ResourceLookup", exception);
+                            if (requireValueThisPass || !_hasValue) throw exception;
+                        }
+                    }
+                    else if (raw is not T typed)
+                    {
+                        var exception = new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
+                        ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceTypeMismatch,
                             requireValueThisPass || !_hasValue ? WclDiagnosticSeverity.Error : WclDiagnosticSeverity.Warning,
-                            exception.Message, "ResourceLookup", exception);
-                        if (requireValueThisPass || !_hasValue) throw exception;
+                            exception.Message, "ResourceTypeCheck", exception);
+                        if (_hasFallback)
+                            ApplyValue(_fallbackValue!);
+                        else if (requireValueThisPass || !_hasValue)
+                            throw exception;
                     }
                     else
                     {
-                        if (raw is not T typed)
-                        {
-                            var exception = new InvalidOperationException($"Dynamic resource '{_key}' has type {raw?.GetType().Name ?? "null"}; expected {typeof(T).Name}.");
-                            ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceTypeMismatch,
-                                requireValueThisPass || !_hasValue ? WclDiagnosticSeverity.Error : WclDiagnosticSeverity.Warning,
-                                exception.Message, "ResourceTypeCheck", exception);
-                            if (requireValueThisPass || !_hasValue) throw exception;
-                            return;
-                        }
-                        if (!_hasValue || !EqualityComparer<T>.Default.Equals(_lastValue!, typed))
-                        {
-                            try
-                            {
-                                _apply(typed);
-                            }
-                            catch (Exception exception)
-                            {
-                                ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceApplyFailed,
-                                    WclDiagnosticSeverity.Error,
-                                    $"Applying dynamic resource '{_key}' failed.", "ResourceApply", exception);
-                                throw;
-                            }
-                            // Application code may dispose this expression reentrantly.
-                            if (_disposed) return;
-                            _lastValue = typed;
-                            _hasValue = true;
-                        }
+                        ApplyValue(typed);
                     }
 
                     requireValueThisPass = false;
@@ -181,6 +194,26 @@ public partial class FrameworkElement
                 _refreshRequested = false;
                 _refreshing = false;
             }
+        }
+
+        private void ApplyValue(T value)
+        {
+            if (_hasValue && EqualityComparer<T>.Default.Equals(_lastValue!, value)) return;
+            try
+            {
+                _apply(value);
+            }
+            catch (Exception exception)
+            {
+                ReportDiagnostic(WclRuntimeDiagnosticCodes.DynamicResourceApplyFailed,
+                    WclDiagnosticSeverity.Error,
+                    $"Applying dynamic resource '{_key}' failed.", "ResourceApply", exception);
+                throw;
+            }
+            // Application code may dispose this expression reentrantly.
+            if (_disposed) return;
+            _lastValue = value;
+            _hasValue = true;
         }
 
         private void ReportDiagnostic(string code, WclDiagnosticSeverity severity, string message,

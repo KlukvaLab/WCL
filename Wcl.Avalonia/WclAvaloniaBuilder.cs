@@ -244,6 +244,7 @@ public sealed class WclAvaloniaBuilder
                         runtimeRoot.Resources.AddMergedDictionary(applicationResources);
                     if (rootResources.Dictionary.Count > 0)
                         runtimeRoot.Resources.AddMergedDictionary(rootResources.Dictionary);
+                    QueueRuntimeWindowLocalization(runtimeRoot, window, root);
 
                     // Runtime proxies and presenter callbacks are owned by this tree. Close
                     // detaches both model bindings and every native/backend subscription.
@@ -314,6 +315,7 @@ public sealed class WclAvaloniaBuilder
                     bindingScope.Register(element.Name, runtimeElement);
                 foreach (var entry in localResources.Entries)
                     runtimeElement.Resources.Add(entry.Key, entry.Value);
+                QueueRuntimeLocalization(runtimeElement, element);
             }
             return built;
         }
@@ -321,6 +323,85 @@ public sealed class WclAvaloniaBuilder
         {
             resourceScopes.Pop();
         }
+    }
+
+    private void QueueRuntimeLocalization(FrameworkElement runtimeElement, WclElement element)
+    {
+        if (string.IsNullOrWhiteSpace(element.Uid)) return;
+
+        void Queue(string propertyName, string fallback, Action<string> apply)
+        {
+            var property = element.FindProperty(propertyName);
+            // Explicit expressions are stronger than automatic x:Uid localization.
+            if (property is not null &&
+                (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                 property.DynamicResourceReference is not null || property.TemplateBindingReference is not null))
+                return;
+            var key = $"{element.Uid}.{propertyName}";
+            pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResourceWithFallback(
+                key, fallback, apply, runtimeDispatcher, diagnosticSink, element.Source.ToString()));
+        }
+
+        if (runtimeElement is WclContentPresenter contentPresenter && element.Children.Count == 0)
+        {
+            var content = element.FindProperty("Content");
+            Queue("Content", content?.Value ??
+                Convert.ToString(contentPresenter.Content, CultureInfo.InvariantCulture) ?? string.Empty,
+                value => contentPresenter.Content = value);
+        }
+
+        if (runtimeElement is WclTextBlock textBlock)
+        {
+            var text = element.FindProperty("Text") ?? element.FindProperty("Content");
+            if (text is null || (text.BindingReference is null && text.StaticResourceReference is null &&
+                text.DynamicResourceReference is null && text.TemplateBindingReference is null))
+                Queue("Text", text?.Value ?? textBlock.Text, value => textBlock.Text = value);
+        }
+        else if (runtimeElement is Wcl.Runtime.WclTextBox textBox)
+        {
+            var text = element.FindProperty("Text");
+            if (text is null || (text.BindingReference is null && text.StaticResourceReference is null &&
+                text.DynamicResourceReference is null && text.TemplateBindingReference is null))
+                Queue("Text", text?.Value ?? textBox.Text, value => textBox.Text = value);
+        }
+
+        var accessKey = element.FindProperty("AccessKeyManager.AccessKey");
+        if (accessKey is null || (accessKey.BindingReference is null && accessKey.StaticResourceReference is null &&
+            accessKey.DynamicResourceReference is null && accessKey.TemplateBindingReference is null))
+        {
+            var fallback = accessKey?.Value ?? WclAccessKeyManager.GetAccessKey(runtimeElement);
+            Queue("AccessKeyManager.AccessKey", fallback, value =>
+            {
+                try { WclAccessKeyManager.SetAccessKey(runtimeElement, value); }
+                catch (ArgumentException exception)
+                {
+                    throw new WclException(
+                        "Localized AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.",
+                        accessKey?.Source ?? element.Source, exception);
+                }
+            });
+        }
+
+        Queue("AutomationProperties.Name", element.FindProperty("AutomationProperties.Name")?.Value ??
+            runtimeElement.AutomationName ?? string.Empty, value => runtimeElement.AutomationName = value);
+        Queue("AutomationProperties.HelpText", element.FindProperty("AutomationProperties.HelpText")?.Value ??
+            runtimeElement.AutomationHelpText ?? string.Empty, value => runtimeElement.AutomationHelpText = value);
+    }
+
+    private void QueueRuntimeWindowLocalization(FrameworkElement runtimeRoot, Window window, WclElement root)
+    {
+        if (string.IsNullOrWhiteSpace(root.Uid)) return;
+
+        var title = root.FindProperty("Title");
+        if (title is not null &&
+            (title.BindingReference is not null || title.StaticResourceReference is not null ||
+             title.DynamicResourceReference is not null || title.TemplateBindingReference is not null))
+            return;
+
+        var fallback = title?.Value ?? window.Title ?? string.Empty;
+        pendingDynamicResourceBindings.Add(() => runtimeRoot.BindDynamicResourceWithFallback(
+            $"{root.Uid}.Title", fallback, value => window.Title = value,
+            runtimeDispatcher, diagnosticSink, root.Source.ToString()));
     }
 
     private object BuildRuntimeControlCore(WclElement element)

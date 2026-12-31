@@ -431,6 +431,166 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeXamlUidLocalizesTextContentAccessKeysAndAutomationMetadataLive()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Uid="ApplicationWindow" Title="Default window title">
+                <Window.Resources>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="Style fallback" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <Button x:Uid="OpenAction" Content="Open default"
+                            AccessKeyManager.AccessKey="o"
+                            AutomationProperties.Name="Open default name">
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border>
+                                    <TextBlock x:Uid="ActionTemplateLabel" Text="Default template label" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <TextBlock x:Uid="Header" Text="Default header" />
+                    <TextBlock x:Uid="StyledHeader" />
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new Wcl.Runtime.WclResourceDictionary();
+        resources.Add("ApplicationWindow.Title", "Localized window title");
+        resources.Add("OpenAction.Content", "Open localized");
+        resources.Add("OpenAction.AccessKeyManager.AccessKey", "o");
+        resources.Add("OpenAction.AutomationProperties.Name", "Open localized name");
+        resources.Add("Header.Text", "Localized header");
+        resources.Add("ActionTemplateLabel.Text", "Localized template label");
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
+        var textBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[1]);
+        var styledTextBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[2]);
+        var templateBorder = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.PresentedContent);
+        var templateText = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(templateBorder.PresentedContent);
+
+        Assert.Equal("Localized window title", window.Title);
+        Assert.Equal("Open localized", button.Content);
+        Assert.Equal("Localized template label", templateText.Text);
+        Assert.Equal("o", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(button));
+        Assert.Equal("Open localized name", button.AutomationName);
+        Assert.Equal("Localized header", textBlock.Text);
+        Assert.Equal("Style fallback", styledTextBlock.Text);
+
+        resources.Set("StyledHeader.Text", "Styled translation");
+        Assert.Equal("Styled translation", styledTextBlock.Text);
+
+        resources.Set("ApplicationWindow.Title", "Заголовок окна");
+        resources.Set("OpenAction.Content", "Открыть");
+        resources.Set("OpenAction.AccessKeyManager.AccessKey", "к");
+        resources.Set("OpenAction.AutomationProperties.Name", "Открыть файл");
+        resources.Set("Header.Text", "Настройки");
+        resources.Set("ActionTemplateLabel.Text", "Открыть файл");
+
+        Assert.Equal("Заголовок окна", window.Title);
+        Assert.Equal("Открыть", button.Content);
+        Assert.Equal("к", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(button));
+        Assert.Equal("Открыть файл", button.AutomationName);
+        Assert.Equal("Настройки", textBlock.Text);
+        Assert.Equal("Открыть файл", templateText.Text);
+
+        resources.Remove("ApplicationWindow.Title");
+        resources.Remove("OpenAction.Content");
+        resources.Remove("Header.Text");
+        resources.Remove("StyledHeader.Text");
+        resources.Remove("ActionTemplateLabel.Text");
+        Assert.Equal("Default window title", window.Title);
+        Assert.Equal("Open default", button.Content);
+        Assert.Equal("Default template label", templateText.Text);
+        Assert.Equal("Default header", textBlock.Text);
+        Assert.Equal("Style fallback", styledTextBlock.Text);
+
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeXamlUidTracksMergedLanguageDictionaryReplacement()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <TextBlock x:Uid="Greeting" Text="Default greeting" />
+                </Grid>
+            </Window>
+            """;
+        var english = new Wcl.Runtime.WclResourceDictionary();
+        english.Add("Greeting.Text", "Hello");
+        var russian = new Wcl.Runtime.WclResourceDictionary();
+        russian.Add("Greeting.Text", "Привет");
+        var applicationResources = new Wcl.Runtime.WclResourceDictionary();
+        applicationResources.AddMergedDictionary(english);
+
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var textBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
+
+        Assert.Equal("Hello", textBlock.Text);
+
+        Assert.True(applicationResources.RemoveMergedDictionary(english));
+        applicationResources.AddMergedDictionary(russian);
+        Assert.Equal("Привет", textBlock.Text);
+
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeXamlUidUsesElementThenWindowThenApplicationResourcePrecedence()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:String x:Key="Shared.Content">Window value</x:String>
+                    <x:String x:Key="Local.Content">Window fallback</x:String>
+                </Window.Resources>
+                <StackPanel>
+                    <Button x:Uid="Shared" Content="Default shared" />
+                    <Button x:Uid="Local" Content="Default local">
+                        <Button.Resources>
+                            <x:String x:Key="Local.Content">Element value</x:String>
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
+            </Window>
+            """;
+        var applicationResources = new Wcl.Runtime.WclResourceDictionary();
+        applicationResources.Add("Shared.Content", "Application value");
+        applicationResources.Add("Local.Content", "Application fallback");
+
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = presenter.RuntimeRoot;
+        var shared = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[0]);
+        var local = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[1]);
+
+        Assert.Equal("Window value", shared.Content);
+        Assert.Equal("Element value", local.Content);
+
+        applicationResources.Set("Shared.Content", "New application value");
+        root.Resources.Set("Shared.Content", "Updated window value");
+        root.Resources.Set("Local.Content", "Updated window fallback");
+
+        Assert.Equal("Updated window value", shared.Content);
+        Assert.Equal("Element value", local.Content);
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeBuilderBindsAccessKeyScopeOwnerAcrossBranchesAndShowsSharedCues()
     {
         const string xaml = """

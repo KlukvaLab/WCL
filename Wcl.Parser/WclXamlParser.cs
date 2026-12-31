@@ -169,6 +169,7 @@ public static class WclXamlParser
 
         string? name = null;
         string? resourceKey = null;
+        string? uid = null;
         var properties = new List<WclProperty>();
         var events = new List<WclEvent>();
         var propertyElements = new List<WclPropertyElement>();
@@ -198,6 +199,14 @@ public static class WclXamlParser
                     if (resourceKey is not null)
                         throw new WclException("A resource cannot declare x:Key more than once.", attributeLocation);
                     resourceKey = attribute.Value;
+                    continue;
+                }
+
+                if (localName == "Uid")
+                {
+                    if (string.IsNullOrWhiteSpace(attribute.Value))
+                        throw new WclException("x:Uid must be a non-empty localization identifier.", attributeLocation);
+                    uid = attribute.Value.Trim();
                     continue;
                 }
 
@@ -486,6 +495,7 @@ public static class WclXamlParser
             PropertyElements = propertyElements,
             VisualStateGroups = visualStateGroups,
             ResourceKey = resourceKey,
+            Uid = uid,
             StyleDefinition = styleDefinition
         };
     }
