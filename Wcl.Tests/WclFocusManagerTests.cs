@@ -387,6 +387,63 @@ public sealed class WclFocusManagerTests
         Assert.Throws<ArgumentException>(() => focusManager.GetFocusedElementForScope(scope));
     }
 
+    [Fact]
+    public void AccessKeyInvokesButtonAndRaisesRoutedNotification()
+    {
+        var root = new WclStackPanel();
+        var button = new WclButton();
+        WclAccessKeyManager.SetAccessKey(button, "o");
+        root.AddChild(button);
+        using var focusManager = new WclFocusManager(root);
+        var clicks = 0;
+        var accessKeyInvocations = 0;
+        button.AddHandler(WclButton.ClickEvent, (_, _) => clicks++);
+        root.AddHandler(UIElement.AccessKeyInvokedEvent, (_, _) => accessKeyInvocations++);
+
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "O", focusManager));
+        Assert.Equal(1, clicks);
+        Assert.Equal(1, accessKeyInvocations);
+    }
+
+    [Fact]
+    public void AccessKeyTogglesCheckBoxAndHonorsActiveNestedFocusScope()
+    {
+        var root = new WclStackPanel();
+        var outside = new WclButton();
+        var scope = new WclStackPanel();
+        var checkBox = new WclCheckBox();
+        WclFocusManager.SetIsFocusScope(scope, true);
+        WclAccessKeyManager.SetAccessKey(outside, "x");
+        WclAccessKeyManager.SetAccessKey(checkBox, "x");
+        scope.AddChild(checkBox);
+        root.AddChild(outside);
+        root.AddChild(scope);
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(checkBox));
+
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+        Assert.True(checkBox.IsChecked);
+        Assert.False(WclAccessKeyManager.TryInvokeAccessKey(root, "y", focusManager));
+        Assert.False(outside.IsFocused);
+    }
+
+    [Fact]
+    public void AccessKeyRejectsInvalidValuesAndSkipsDisabledAncestors()
+    {
+        var root = new WclStackPanel { IsEnabled = false };
+        var button = new WclButton();
+        root.AddChild(button);
+        using var focusManager = new WclFocusManager(root);
+        Assert.Throws<ArgumentException>(() => WclAccessKeyManager.SetAccessKey(button, "abc"));
+        WclAccessKeyManager.SetAccessKey(button, "b");
+        Assert.False(WclAccessKeyManager.TryInvokeAccessKey(root, "b", focusManager));
+        Assert.Equal(string.Empty, WclAccessKeyManager.GetAccessKey(new WclButton()));
+        WclAccessKeyManager.SetAccessKey(button, "e\u0301");
+        Assert.Equal("e\u0301", WclAccessKeyManager.GetAccessKey(button));
+        WclAccessKeyManager.SetAccessKey(button, "🧭");
+        Assert.Equal("🧭", WclAccessKeyManager.GetAccessKey(button));
+    }
+
     private sealed class AcceptingFocusHost : IWclFocusHost
     {
         public List<WclFocusNavigationMethod> Methods { get; } = new();

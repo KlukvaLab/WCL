@@ -25,7 +25,7 @@ public static class WclXamlParser
         new(StringComparer.Ordinal)
         {
             "Click", "TextChanged", "Checked", "Unchecked", "SelectionChanged",
-            "KeyDown", "KeyUp", "TextInput",
+            "KeyDown", "KeyUp", "TextInput", "AccessKeyInvoked",
             "PointerPressed", "PointerReleased", "PointerMoved", "PointerEntered", "PointerExited",
             "PointerCaptureLost", "PointerWheelChanged", "GotFocus", "LostFocus"
         };

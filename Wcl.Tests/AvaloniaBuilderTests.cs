@@ -1258,6 +1258,60 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderMaterializesAccessKeyAttachedProperty()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Content="Open" AccessKeyManager.AccessKey="o" AccessKeyInvoked="Invoked" />
+                </Grid>
+            </Window>
+            """;
+        var resolver = new AccessKeyRecordingResolver();
+        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(grid.VisualChildren));
+        Assert.Equal("o", WclAccessKeyManager.GetAccessKey(button));
+        var clicks = 0;
+        button.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => clicks++);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var args = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.Alt
+            };
+            window.RaiseEvent(args);
+            Assert.True(args.Handled);
+            Assert.Equal(1, clicks);
+            Assert.Single(resolver.Events);
+            Assert.Equal("AccessKeyInvoked", resolver.Events[0].EventName);
+            Assert.Equal("Invoked", resolver.Events[0].HandlerName);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsMultiCharacterAccessKey()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button Content="Open" AccessKeyManager.AccessKey="open" />
+            </Window>
+            """;
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("exactly one Unicode text element", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BuildsAvaloniaWindowAndNestedControls()
     {
         var document = WclXamlParser.Parse(Sample);
@@ -3200,6 +3254,14 @@ public sealed class AvaloniaBuilderTests
         var itemsControl = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
 
         Assert.Null(itemsControl.ItemTemplate);
+    }
+
+    private sealed class AccessKeyRecordingResolver : IWclEventHandlerResolver
+    {
+        public List<(string EventName, string HandlerName)> Events { get; } = [];
+        public EventHandler<RoutedEventArgs> ResolveClick(string handlerName, WclElement source) => (_, _) => { };
+        public EventHandler<WclRoutedEventArgs> ResolveRoutedInputEvent(string eventName, string handlerName, WclElement source) =>
+            (_, _) => Events.Add((eventName, handlerName));
     }
 
     private sealed class RecordingClickResolver : IWclEventHandlerResolver

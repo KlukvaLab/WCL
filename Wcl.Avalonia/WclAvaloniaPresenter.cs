@@ -230,6 +230,13 @@ public sealed class WclAvaloniaPresenter : Panel
         if (args.Handled || _runtimeFocusManager is null)
             return;
 
+        if (args.KeyModifiers == KeyModifiers.Alt &&
+            WclAccessKeyManager.TryInvokeAccessKey(_runtimeRoot, args.Key.ToString(), _runtimeFocusManager))
+        {
+            args.Handled = true;
+            return;
+        }
+
         var spatialDirection = args.Key switch
         {
             Key.Left => WclFocusNavigationDirection.Left,

@@ -471,7 +471,7 @@ public sealed class WclAvaloniaBuilder
             {
                 if (property.Name == "Style") continue;
                 var value = property.Value.Trim();
-                if (TryApplyRuntimeFocusScopeProperty(runtimeBorder, property))
+                if (TryApplyRuntimeFocusScopeProperty(runtimeBorder, property) || TryApplyRuntimeAccessKeyProperty(runtimeBorder, property))
                     continue;
                 EnsureStaticResourcePropertySupported(property);
                 if (TryQueueDynamicResource(runtimeBorder, property))
@@ -1640,6 +1640,24 @@ public sealed class WclAvaloniaBuilder
         return new WclPoint(x, y);
     }
 
+    private bool TryApplyRuntimeAccessKeyProperty(FrameworkElement runtimeElement, WclProperty property)
+    {
+        if (property.Name != "AccessKeyManager.AccessKey")
+            return false;
+        if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+            property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
+            throw new WclException("AccessKeyManager.AccessKey accepts a literal single character in this WCL subset.", property.Source);
+        try
+        {
+            WclAccessKeyManager.SetAccessKey(runtimeElement, property.Value);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new WclException("AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.", property.Source, exception);
+        }
+        return true;
+    }
+
     private bool TryApplyRuntimeFocusScopeProperty(FrameworkElement runtimeElement, WclProperty property)
     {
         if (property.Name != "FocusManager.IsFocusScope")
@@ -1672,7 +1690,7 @@ public sealed class WclAvaloniaBuilder
         {
             var value = property.Value.Trim();
             if (property.Name == "Style") continue;
-            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property))
+            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property) || TryApplyRuntimeAccessKeyProperty(runtimeElement, property))
                 continue;
             EnsureStaticResourcePropertySupported(property);
             if (TryQueueDynamicResource(runtimeElement, property))
@@ -1813,7 +1831,7 @@ public sealed class WclAvaloniaBuilder
         {
             var value = property.Value.Trim();
             if (property.Name == "Style") continue;
-            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property))
+            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property) || TryApplyRuntimeAccessKeyProperty(runtimeElement, property))
                 continue;
             EnsureStaticResourcePropertySupported(property);
             if (TryQueueDynamicResource(runtimeElement, property))
@@ -1967,7 +1985,7 @@ public sealed class WclAvaloniaBuilder
     }
 
     private static bool IsRuntimeInputEvent(string eventName) => eventName is
-        "KeyDown" or "KeyUp" or "TextInput" or "PointerPressed" or "PointerReleased" or
+        "KeyDown" or "KeyUp" or "TextInput" or "AccessKeyInvoked" or "PointerPressed" or "PointerReleased" or
         "PointerMoved" or "PointerEntered" or "PointerExited" or "PointerCaptureLost" or
         "PointerWheelChanged" or "GotFocus" or "LostFocus" or "TextChanged";
 
@@ -1987,6 +2005,7 @@ public sealed class WclAvaloniaBuilder
                 "KeyDown" => UIElement.KeyDownEvent,
                 "KeyUp" => UIElement.KeyUpEvent,
                 "TextInput" => UIElement.TextInputEvent,
+                "AccessKeyInvoked" => UIElement.AccessKeyInvokedEvent,
                 "PointerPressed" => UIElement.PointerPressedEvent,
                 "PointerReleased" => UIElement.PointerReleasedEvent,
                 "PointerMoved" => UIElement.PointerMovedEvent,

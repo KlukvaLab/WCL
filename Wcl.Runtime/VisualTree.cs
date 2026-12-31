@@ -29,6 +29,8 @@ public class UIElement : DependencyObject
 
     /// <summary>Raised when a key is pressed; bubbles from the focused element to the root.</summary>
     public static readonly WclRoutedEvent KeyDownEvent = WclRoutedEvent.Register<UIElement>("KeyDown", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when an access key activates this element; bubbles to the root.</summary>
+    public static readonly WclRoutedEvent AccessKeyInvokedEvent = WclRoutedEvent.Register<UIElement>("AccessKeyInvoked", WclRoutingStrategy.Bubble);
     /// <summary>Raised when a key is released; bubbles from the focused element to the root.</summary>
     public static readonly WclRoutedEvent KeyUpEvent = WclRoutedEvent.Register<UIElement>("KeyUp", WclRoutingStrategy.Bubble);
     /// <summary>Raised when the input system commits text; bubbles from the focused element.</summary>
