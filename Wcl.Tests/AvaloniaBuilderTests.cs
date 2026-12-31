@@ -1305,6 +1305,106 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderResolvesAccessKeyFromStaticStringResource()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:String x:Key="OpenAccessKey">к</x:String>
+                </Window.Resources>
+                <Grid>
+                    <Button Content="Открыть" AccessKeyManager.AccessKey="{StaticResource OpenAccessKey}" />
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+
+        Assert.Equal("к", WclAccessKeyManager.GetAccessKey(button));
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsNonStringStaticResourceForAccessKey()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Boolean x:Key="NotAnAccessKey">True</x:Boolean>
+                </Window.Resources>
+                <Button Content="Open" AccessKeyManager.AccessKey="{StaticResource NotAnAccessKey}" />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("must resolve to a String", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderTracksAccessKeyDynamicStringResourceChanges()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Grid.Resources>
+                        <x:String x:Key="OpenAccessKey">o</x:String>
+                    </Grid.Resources>
+                    <Button Content="Open" AccessKeyManager.AccessKey="{DynamicResource OpenAccessKey}" />
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(grid.VisualChildren));
+
+        Assert.Equal("o", WclAccessKeyManager.GetAccessKey(button));
+        grid.Resources.Set("OpenAccessKey", "й");
+        Assert.Equal("й", WclAccessKeyManager.GetAccessKey(button));
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicAccessKeyStyleResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Grid.Resources>
+                        <x:String x:Key="StaticOpenKey">o</x:String>
+                        <x:String x:Key="LiveOpenKey">k</x:String>
+                        <Style x:Key="StaticAccessKeyStyle" TargetType="Button">
+                            <Setter Property="AccessKeyManager.AccessKey" Value="{StaticResource StaticOpenKey}" />
+                        </Style>
+                        <Style x:Key="LiveAccessKeyStyle" TargetType="Button">
+                            <Setter Property="AccessKeyManager.AccessKey" Value="{DynamicResource LiveOpenKey}" />
+                        </Style>
+                    </Grid.Resources>
+                    <Button Content="Open" Style="{StaticResource StaticAccessKeyStyle}" />
+                    <Button Content="Close" Style="{StaticResource LiveAccessKeyStyle}" />
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var buttons = grid.VisualChildren.Cast<Wcl.Runtime.WclButton>().ToArray();
+
+        Assert.Equal("o", WclAccessKeyManager.GetAccessKey(buttons[0]));
+        Assert.Equal("k", WclAccessKeyManager.GetAccessKey(buttons[1]));
+        grid.Resources.Set("LiveOpenKey", "й");
+        Assert.Equal("й", WclAccessKeyManager.GetAccessKey(buttons[1]));
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsMultiCharacterAccessKey()
     {
         const string xaml = """

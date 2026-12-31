@@ -153,7 +153,10 @@ public static class WclXamlParser
         var isBooleanResource = isResource &&
             string.Equals(element.Name.NamespaceName, XamlLanguageNamespace, StringComparison.Ordinal) &&
             string.Equals(element.Name.LocalName, "Boolean", StringComparison.Ordinal);
-        if (!isDoubleResource && !isBooleanResource &&
+        var isStringResource = isResource &&
+            string.Equals(element.Name.NamespaceName, XamlLanguageNamespace, StringComparison.Ordinal) &&
+            string.Equals(element.Name.LocalName, "String", StringComparison.Ordinal);
+        if (!isDoubleResource && !isBooleanResource && !isStringResource &&
             !string.Equals(
                 element.Name.NamespaceName,
                 PresentationNamespace,
@@ -405,6 +408,7 @@ public static class WclXamlParser
                 "Thickness" when isResource => "Value",
                 "Double" when isDoubleResource => "Value",
                 "Boolean" when isBooleanResource => "Value",
+                "String" when isStringResource => "Value",
                 _ => null
             };
 
@@ -453,9 +457,10 @@ public static class WclXamlParser
                     throw new WclException("Style Setter supports only Property and Value attributes.", setter.Source);
                 if (string.IsNullOrWhiteSpace(property.Value) || string.IsNullOrWhiteSpace(value.Value))
                     throw new WclException("Style Setter Property and Value must be non-empty.", setter.Source);
-                var supportsTransformResource = property.Value is "RenderTransform" or "RenderTransformOrigin";
-                if ((value.StaticResourceReference is not null || value.DynamicResourceReference is not null) && !supportsTransformResource)
-                    throw new WclException("Style Setter resource references are supported only for RenderTransform and RenderTransformOrigin in this WCL subset.", value.Source);
+                var supportsResourceReference = property.Value is
+                    "RenderTransform" or "RenderTransformOrigin" or "AccessKeyManager.AccessKey";
+                if ((value.StaticResourceReference is not null || value.DynamicResourceReference is not null) && !supportsResourceReference)
+                    throw new WclException("Style Setter resource references are supported only for RenderTransform, RenderTransformOrigin and AccessKeyManager.AccessKey in this WCL subset.", value.Source);
                 if (value.BindingReference is not null || value.TemplateBindingReference is not null)
                     throw new WclException("Style Setter Binding and TemplateBinding values are not supported in this WCL subset.", value.Source);
                 if (!seenProperties.Add(property.Value))

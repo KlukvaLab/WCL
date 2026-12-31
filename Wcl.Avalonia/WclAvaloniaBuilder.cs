@@ -1642,35 +1642,51 @@ public sealed class WclAvaloniaBuilder
 
     private bool TryApplyRuntimeAccessKeyProperty(FrameworkElement runtimeElement, WclProperty property)
     {
+        void ApplyAccessKeyValue(string? value, string errorMessage)
+        {
+            try
+            {
+                WclAccessKeyManager.SetAccessKey(runtimeElement, value ?? string.Empty);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new WclException(errorMessage, property.Source, exception);
+            }
+        }
+
         switch (property.Name)
         {
             case "AccessKeyManager.AccessKey":
                 if (property.BindingReference is { } accessKeyBinding)
                 {
                     BindRuntimeValue(runtimeElement, property, accessKeyBinding, value =>
-                    {
-                        try
-                        {
-                            WclAccessKeyManager.SetAccessKey(runtimeElement, BindingString(value) ?? string.Empty);
-                        }
-                        catch (ArgumentException exception)
-                        {
-                            throw new WclException("AccessKeyManager.AccessKey binding must resolve to one Unicode text element or null/empty.", property.Source, exception);
-                        }
-                    });
+                        ApplyAccessKeyValue(BindingString(value),
+                            "AccessKeyManager.AccessKey binding must resolve to one Unicode text element or null/empty."));
                     return true;
                 }
-                if (property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
-                    property.TemplateBindingReference is not null)
-                    throw new WclException("AccessKeyManager.AccessKey supports a literal or OneWay/OneTime Binding in this WCL subset.", property.Source);
-                try
+                if (property.StaticResourceReference is { } staticAccessKey)
                 {
-                    WclAccessKeyManager.SetAccessKey(runtimeElement, property.Value);
+                    if (ResolveResourceValue(staticAccessKey.Key, property.Source) is not string accessKey)
+                        throw new WclException(
+                            $"StaticResource '{staticAccessKey.Key}' must resolve to a String for AccessKeyManager.AccessKey.",
+                            property.Source);
+                    ApplyAccessKeyValue(accessKey,
+                        "AccessKeyManager.AccessKey StaticResource must contain exactly one Unicode text element or be empty.");
+                    return true;
                 }
-                catch (ArgumentException exception)
+                if (property.DynamicResourceReference is { } dynamicAccessKey)
                 {
-                    throw new WclException("AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.", property.Source, exception);
+                    pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<string>(
+                        dynamicAccessKey.Key,
+                        value => ApplyAccessKeyValue(value,
+                            "AccessKeyManager.AccessKey DynamicResource must contain exactly one Unicode text element or be empty."),
+                        runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                    return true;
                 }
+                if (property.TemplateBindingReference is not null)
+                    throw new WclException("AccessKeyManager.AccessKey does not support TemplateBinding in this WCL subset.", property.Source);
+                ApplyAccessKeyValue(property.Value,
+                    "AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.");
                 return true;
 
             case "IsAccessKeyScope":
@@ -3069,6 +3085,7 @@ public sealed class WclAvaloniaBuilder
                     {
                         "RenderTransform" when resource is WclTransform transform => transform,
                         "RenderTransformOrigin" when resource is WclPoint point => point,
+                        "AccessKeyManager.AccessKey" when resource is string accessKey => accessKey.Trim(),
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
                     };
                 }
@@ -3226,6 +3243,11 @@ public sealed class WclAvaloniaBuilder
                         originResource.Key,
                         value => target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter, value),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "AccessKeyManager.AccessKey" when setter.Value is WclDynamicResourceReference accessKeyResource:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<string>(
+                        accessKeyResource.Key,
+                        value => target.SetValueFromStyle(WclAccessKeyManager.AccessKeyProperty, setter, value.Trim()),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "HorizontalAlignment" when setter.Value is WclHorizontalAlignment horizontal:
                     target.SetValueFromStyle(FrameworkElement.HorizontalAlignmentProperty, setter, horizontal); break;
                 case "VerticalAlignment" when setter.Value is WclVerticalAlignment vertical:
@@ -3325,6 +3347,17 @@ public sealed class WclAvaloniaBuilder
                     entries.Add(new KeyValuePair<string, object>(styleKey, value));
                     continue;
                 }
+                case "String":
+                {
+                    if (!string.Equals(resource.NamespaceUri, "http://schemas.microsoft.com/winfx/2006/xaml", StringComparison.Ordinal))
+                        throw new WclException("String resources must use the XAML language namespace (x:String).", resource.Source);
+                    if (resource.Children.Count != 0 || resource.PropertyElements.Count != 0)
+                        throw new WclException("String resources cannot contain child or property elements.", resource.Source);
+                    if (resource.Properties.Any(property => property.Name != "Value"))
+                        throw new WclException("String resources support only inline String text.", resource.Source);
+                    value = resource.FindProperty("Value")?.Value ?? string.Empty;
+                    break;
+                }
                 case "SolidColorBrush":
                 {
                     if (resource.Children.Count != 0 || resource.PropertyElements.Count != 0)
@@ -3418,7 +3451,7 @@ public sealed class WclAvaloniaBuilder
                 }
                 default:
                     throw new WclException(
-                        $"Resource type '{resource.TypeName}' is not supported. The current allow-list contains SolidColorBrush, Thickness, x:Boolean and x:Double.",
+                        $"Resource type '{resource.TypeName}' is not supported. The current allow-list contains x:String, SolidColorBrush, Thickness, x:Boolean and x:Double.",
                         resource.Source);
             }
 
