@@ -77,6 +77,45 @@ public sealed class ResourceDictionaryTests
     }
 
     [Fact]
+    public void ReplacingMergedDictionariesRaisesOneChangeAndDetachesOldEntries()
+    {
+        var oldDictionary = new WclResourceDictionary();
+        oldDictionary.Add("Active", "old");
+        var newDictionary = new WclResourceDictionary();
+        newDictionary.Add("Active", "new");
+        var owner = new WclResourceDictionary();
+        owner.AddMergedDictionary(oldDictionary);
+        var changes = 0;
+        owner.Changed += (_, _) => changes++;
+
+        owner.ReplaceMergedDictionaries(new[] { newDictionary });
+
+        Assert.Equal(1, changes);
+        Assert.Equal("new", owner.Get("Active"));
+        oldDictionary.Set("Detached", "ignored");
+        Assert.Equal(1, changes);
+        newDictionary.Set("Active", "updated");
+        Assert.Equal(2, changes);
+        Assert.Equal("updated", owner.Get("Active"));
+    }
+
+    [Fact]
+    public void ReplacingMergedDictionariesValidatesBeforeMutatingTheGraph()
+    {
+        var owner = new WclResourceDictionary();
+        var existing = new WclResourceDictionary();
+        existing.Add("Value", "existing");
+        owner.AddMergedDictionary(existing);
+        var cyclic = new WclResourceDictionary();
+        cyclic.AddMergedDictionary(owner);
+
+        Assert.Throws<InvalidOperationException>(() => owner.ReplaceMergedDictionaries(new[] { cyclic }));
+        Assert.Throws<InvalidOperationException>(() => owner.ReplaceMergedDictionaries(new[] { existing, existing }));
+        Assert.Same(existing, Assert.Single(owner.MergedDictionaries));
+        Assert.Equal("existing", owner.Get("Value"));
+    }
+
+    [Fact]
     public void RejectsMergedDictionaryCycles()
     {
         var first = new WclResourceDictionary();

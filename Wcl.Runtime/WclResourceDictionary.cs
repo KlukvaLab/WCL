@@ -180,6 +180,54 @@ public sealed class WclResourceDictionary
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Replaces the merged dictionary sequence in one observable change. Existing dictionaries
+    /// may be retained in the replacement; duplicate instances and resource lookup cycles are rejected.
+    /// </summary>
+    public void ReplaceMergedDictionaries(IEnumerable<WclResourceDictionary> dictionaries)
+    {
+        ArgumentNullException.ThrowIfNull(dictionaries);
+        var replacement = dictionaries.ToArray();
+        if (replacement.Any(dictionary => dictionary is null))
+            throw new ArgumentException("Merged dictionaries cannot contain null entries.", nameof(dictionaries));
+
+        var unique = new HashSet<WclResourceDictionary>(ReferenceEqualityComparer.Instance);
+        if (replacement.Any(dictionary => !unique.Add(dictionary)))
+            throw new InvalidOperationException("The same resource dictionary cannot be attached more than once.");
+
+        lock (s_graphGate)
+        {
+            foreach (var dictionary in replacement)
+            {
+                if (ReferenceEquals(dictionary, this) ||
+                    dictionary.ContainsDictionary(this, new HashSet<WclResourceDictionary>(ReferenceEqualityComparer.Instance)))
+                    throw new InvalidOperationException("Merging this dictionary would create a resource lookup cycle.");
+            }
+
+            WclResourceDictionary[] previous;
+            lock (_gate)
+            {
+                if (replacement.Any(dictionary => _themeDictionaries.Values.Any(themeDictionary =>
+                    ReferenceEquals(themeDictionary, dictionary))))
+                    throw new InvalidOperationException("A theme dictionary cannot also be attached as a merged dictionary.");
+
+                previous = _merged.ToArray();
+                if (previous.SequenceEqual(replacement, ReferenceEqualityComparer.Instance)) return;
+                _merged.Clear();
+                _merged.AddRange(replacement);
+            }
+
+            foreach (var dictionary in previous)
+                if (!unique.Contains(dictionary)) dictionary.Changed -= OnNestedDictionaryChanged;
+
+            var previousSet = new HashSet<WclResourceDictionary>(previous, ReferenceEqualityComparer.Instance);
+            foreach (var dictionary in replacement)
+                if (!previousSet.Contains(dictionary)) dictionary.Changed += OnNestedDictionaryChanged;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Removes a merged dictionary instance.</summary>
     public bool RemoveMergedDictionary(WclResourceDictionary dictionary)
     {

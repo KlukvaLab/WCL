@@ -79,7 +79,7 @@ dotnet test Wcl.Tests/Wcl.Tests.csproj
 
 ## Resource dictionaries and scoped lookup
 
-WclResourceDictionary stores non-null objects under ordinal string keys. Duplicate keys are rejected by Add; Set explicitly replaces a local value. AddMergedDictionary composes dictionaries without copying entries, rejects cycles, and notifies listeners when a merged dictionary changes. Lookup checks local entries first, then merged dictionaries in reverse declaration order, so later merged dictionaries take precedence.
+WclResourceDictionary stores non-null objects under ordinal string keys. Duplicate keys are rejected by Add; Set explicitly replaces a local value. AddMergedDictionary composes dictionaries without copying entries, rejects cycles, and notifies listeners when a merged dictionary changes. ReplaceMergedDictionaries atomically swaps the merged sequence, validates duplicates/cycles before mutation, updates subscriptions and emits one change notification. Lookup checks local entries first, then merged dictionaries in reverse declaration order, so later merged dictionaries take precedence.
 
 Every FrameworkElement owns a Resources dictionary. TryFindResource / FindResource search the element's local dictionary and then walk its visual ancestors. Resource lookup is theme-aware: RequestedTheme overrides the inherited ActualTheme, and a root defaults to Light. A dictionary checks local entries, the matching theme dictionary, the Default theme dictionary, then merged dictionaries in reverse declaration order. Theme dictionary changes propagate through the owning dictionary. The Avalonia runtime builder can receive an optional application-level `WclResourceDictionary`; it is exposed as the lowest-precedence merged scope under Window resources. Changes remain live for programmatic DynamicResource expressions. The Avalonia runtime builder materializes keyed String, SolidColorBrush, Thickness, finite non-negative Double, Boolean, Point and Translate/Scale/Rotate/TransformGroup resources into backend-neutral values. StaticResource is resolved for Background, Foreground, Padding, Margin, Width, Height, Opacity, RenderTransform, RenderTransformOrigin, AccessKeyManager.AccessKey and Style through the current element and parent scopes. StaticResource values are fixed at build time; live updates use DynamicResource expressions. The XAML subset supports implicit styles by TargetType and explicit Style references, with literal setters for common FrameworkElement properties (including IsHitTestVisible and the shared Padding property), resource-backed transform/origin and AccessKey setters, and TextBlock Text/TextWrapping. TargetType and setter/property compatibility are validated before application; setter values are applied as style-source values, so local values and visual-state overlays retain higher precedence. StaticResource expressions remain fixed at build time; later dictionary mutations do not reapply those resolved values. XAML parsing and resource materialization never activate arbitrary CLR types.
 
@@ -97,9 +97,25 @@ The `BuildRuntimeWindow` XAML path preserves `x:Uid` on each parsed element and 
 
 Lookup uses the normal Runtime resource scope and precedence: the element's own resources, visual ancestors (including Window resources), then application resources. Theme dictionaries and merged dictionaries use the same precedence rules as other resources. A missing translation keeps the authored XAML value; when the resource is added, replaced, or removed, the property updates live and removal restores its original fallback. If the XAML property is supplied by a Binding, StaticResource, DynamicResource, or TemplateBinding, that explicit expression takes precedence over automatic `x:Uid` localization. When no literal is written, the fallback is the effective value already supplied by a Style where applicable. `AutomationProperties.AutomationId` is deliberately not localized because it is a stable identifier.
 
-Language switching is application-managed: update the active dictionary with `Set` / `Remove`, or replace a merged language dictionary. WCL observes those changes through the same live resource-expression lifecycle; it does not select a language from the operating system or load `.resw` / PRI resource packages. Resource entries must resolve to strings. A non-string entry falls back to the authored value and reports a DynamicResource type diagnostic. `x:Uid` localization is currently materialized by the Avalonia `BuildRuntimeWindow` path, not the legacy native `BuildWindow` path.
+Language switching is application-managed through `WclLocalizationManager`. Register each culture with `AddLanguage`, or load XML string dictionaries through `AddLanguageFromResx` / `AddLanguageFromResw`, then merge the manager's stable `Resources` dictionary into application resources once. Select a language with `SetLanguage`; existing `x:Uid` bindings refresh without rebuilding the window. Culture fallback proceeds from the exact culture to its parent cultures and then through the configured `defaultLanguage` parent chain. `LanguageChanged` reports completed selections, `RemoveLanguage` refreshes the active fallback chain, and `ClearLanguage` detaches all language dictionaries. The manager does not change `CultureInfo.CurrentCulture` or automatically follow the operating-system language.
+
+`WclLocalizationResourceLoader.LoadResx` / `LoadResw` read the XML string entries directly. The loader prohibits DTDs and external entities, has a 4 MiB XML character limit, and accepts only plain-text values with no custom object deserialization. `System.String`-typed entries are allowed; serialized `mimetype` entries and other resource types are rejected. This is direct `.resx` / `.resw` XML loading, not compiled PRI package support. The integration currently belongs to the Avalonia `BuildRuntimeWindow` path, not the legacy native `BuildWindow` path. A non-string entry supplied through a programmatic dictionary falls back to the authored value and reports a DynamicResource type diagnostic.
 
 `FrameworkElement.BindDynamicResourceWithFallback<T>` exposes the optional-resource behavior for programmatic Runtime consumers as well: the supplied fallback is applied while the key is absent and replaced automatically when that key becomes available.
+
+Example:
+
+```csharp
+var localization = new WclLocalizationManager(defaultLanguage: "en");
+localization.AddLanguageFromResx("en", "Resources/Strings.en.resx");
+localization.AddLanguageFromResw("ru", "Resources/Strings.ru.resw");
+
+var applicationResources = new WclResourceDictionary();
+applicationResources.AddMergedDictionary(localization.Resources);
+var builder = new WclAvaloniaBuilder(applicationResources: applicationResources);
+var window = builder.BuildRuntimeWindow(document);
+localization.SetLanguage("ru");
+```
 
 ## Data binding paths
 

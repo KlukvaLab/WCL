@@ -516,6 +516,42 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void LocalizationManagerSwitchesXamlLanguageWithoutRebuildingTheWindow()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <TextBlock x:Uid="Greeting" Text="Default greeting" />
+                </Grid>
+            </Window>
+            """;
+        var localization = new Wcl.Runtime.WclLocalizationManager("en");
+        var english = new Wcl.Runtime.WclResourceDictionary();
+        english.Add("Greeting.Text", "Hello");
+        var russian = new Wcl.Runtime.WclResourceDictionary();
+        russian.Add("Greeting.Text", "Привет");
+        localization.AddLanguage("en", english);
+        localization.AddLanguage("ru", russian);
+        var applicationResources = new Wcl.Runtime.WclResourceDictionary();
+        applicationResources.AddMergedDictionary(localization.Resources);
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var textBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
+
+        Assert.Equal("Default greeting", textBlock.Text);
+        localization.SetLanguage("en");
+        Assert.Equal("Hello", textBlock.Text);
+        localization.SetLanguage("ru");
+        Assert.Equal("Привет", textBlock.Text);
+        localization.SetLanguage("en");
+        Assert.Equal("Hello", textBlock.Text);
+
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeXamlUidTracksMergedLanguageDictionaryReplacement()
     {
         const string xaml = """
