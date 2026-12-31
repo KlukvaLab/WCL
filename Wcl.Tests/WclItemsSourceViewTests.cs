@@ -156,6 +156,102 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ReentrantItemsSourceReplacementFromDisplayGetterIsSerialized()
+    {
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name" };
+        var replacement = new object?[] { new DisplayModel("replacement") };
+        var model = new ReentrantDisplayGetter(() => view.SetStaticItems(replacement), "outer");
+        var transitions = new List<(string[] Previous, string[] Current)>();
+        view.Changed += (_, args) => transitions.Add((
+            args.PreviousItems.Select(item => item?.ToString() ?? "(null)").ToArray(),
+            args.CurrentItems.Select(item => item?.ToString() ?? "(null)").ToArray()));
+
+        view.ItemsSource = new object?[] { model };
+
+        Assert.Equal("replacement", Assert.Single(view.SourceItems)?.ToString());
+        Assert.Equal(new[] { "replacement" }, view.DisplayValues);
+        Assert.Equal(2, transitions.Count);
+        Assert.Equal(new[] { "outer" }, transitions[0].Current);
+        Assert.Equal(new[] { "outer" }, transitions[1].Previous);
+        Assert.Equal(new[] { "replacement" }, transitions[1].Current);
+        view.Dispose();
+    }
+
+    [Fact]
+    public void ReentrantSnapshotRefreshLoopIsBoundedAndViewCanRecover()
+    {
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name" };
+        AlwaysReentrantDisplayGetter? model = null;
+        model = new AlwaysReentrantDisplayGetter(
+            () => view.SetStaticItems(new object?[] { model! }), "cycle");
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            view.ItemsSource = new object?[] { model });
+
+        Assert.Contains("did not stabilize after 32 reentrant refreshes", exception.Message);
+        Assert.Equal(32, model.ReadCount);
+
+        view.SetStaticItems(new object?[] { new DisplayModel("recovered") });
+        Assert.Equal("recovered", Assert.Single(view.DisplayValues));
+        view.Dispose();
+    }
+
+    [Fact]
+    public void DisposeFromDisplayGetterDoesNotPublishAStaleSnapshot()
+    {
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name" };
+        var model = new ReentrantDisplayGetter(view.Dispose, "outer");
+
+        view.ItemsSource = new object?[] { model };
+
+        Assert.Empty(view.SourceItems);
+        Assert.Empty(view.DisplayValues);
+    }
+
+    [Fact]
+    public void DisposeDuringItemSubscriptionAddDetachesTheInFlightHandler()
+    {
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name" };
+        var item = new DisposeDuringSubscriptionAddModel(view.Dispose, "Ada");
+
+        view.ItemsSource = new object?[] { item };
+
+        Assert.Empty(view.SourceItems);
+        Assert.Empty(view.DisplayValues);
+        Assert.Equal(0, item.ActiveSubscriptions);
+        Assert.Equal(0, item.HandlerCount);
+    }
+
+    [Fact]
+    public void DisposeDuringCollectionSubscriptionAddDetachesTheInFlightHandler()
+    {
+        var view = new WclItemsSourceView();
+        var source = new DisposeDuringCollectionAddSource(view.Dispose, "Ada");
+
+        view.ItemsSource = source;
+
+        Assert.Empty(view.SourceItems);
+        Assert.Equal(0, source.HandlerCount);
+    }
+
+    [Fact]
+    public void ReentrantItemsSourceReplacementDuringCollectionSubscriptionAddDetachesOldHandler()
+    {
+        var view = new WclItemsSourceView();
+        var replacement = new ObservableCollection<string> { "replacement" };
+        var source = new DisposeDuringCollectionAddSource(() => view.ItemsSource = replacement, "outer");
+
+        view.ItemsSource = source;
+
+        Assert.Same(replacement, view.ItemsSource);
+        Assert.Equal(0, source.HandlerCount);
+        Assert.Equal(new[] { "replacement" }, view.DisplayValues);
+        replacement.Add("next");
+        Assert.Equal(new[] { "replacement", "next" }, view.DisplayValues);
+        view.Dispose();
+    }
+
+    [Fact]
     public void ReentrantChangedRefreshIsQueuedUntilCurrentSubscribersFinish()
     {
         var view = new WclItemsSourceView
@@ -585,6 +681,22 @@ public sealed class WclItemsSourceViewTests
         }
     }
 
+    private sealed class DisposeDuringCollectionAddSource(Action onAdd, string item) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
+    {
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _collectionChanged;
+        public int HandlerCount => _collectionChanged?.GetInvocationList().Length ?? 0;
+        public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged
+        {
+            add
+            {
+                onAdd();
+                _collectionChanged += value;
+            }
+            remove => _collectionChanged -= value;
+        }
+        public System.Collections.IEnumerator GetEnumerator() => new object?[] { item }.GetEnumerator();
+    }
+
     private sealed class TrackingCollection(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
     {
         private readonly List<object?> _items = [.. items];
@@ -635,6 +747,23 @@ public sealed class WclItemsSourceViewTests
         }
     }
 
+    private sealed class DisposeDuringSubscriptionAddModel(Action onAdd, string name) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private System.ComponentModel.PropertyChangedEventHandler? _propertyChanged;
+        public string Name { get; } = name;
+        public int HandlerCount => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public int ActiveSubscriptions => HandlerCount;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                onAdd();
+                _propertyChanged += value;
+            }
+            remove => _propertyChanged -= value;
+        }
+    }
+
     private sealed class ReentrantItemRemovalModel(string name) : System.ComponentModel.INotifyPropertyChanged
     {
         private System.ComponentModel.PropertyChangedEventHandler? _propertyChanged;
@@ -663,6 +792,47 @@ public sealed class WclItemsSourceViewTests
     }
 
     private sealed record ReentrantDisplayModel(string Name, string AlternateName);
+
+    private sealed class DisplayModel
+    {
+        private readonly string _name;
+        public DisplayModel(string name) => _name = name;
+        public string Name => _name;
+        public override string ToString() => _name;
+    }
+
+    private sealed class AlwaysReentrantDisplayGetter(Action onGet, string value)
+    {
+        public int ReadCount { get; private set; }
+        public string Name
+        {
+            get
+            {
+                ReadCount++;
+                onGet();
+                return value;
+            }
+        }
+    }
+
+    private sealed class ReentrantDisplayGetter(Action onGet, string value)
+    {
+        private bool _invoked;
+        public string Name
+        {
+            get
+            {
+                if (!_invoked)
+                {
+                    _invoked = true;
+                    onGet();
+                }
+                return value;
+            }
+        }
+
+        public override string ToString() => value;
+    }
 
     private sealed class ThrowingRemoveCollection(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
     {

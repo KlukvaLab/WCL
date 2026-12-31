@@ -37,9 +37,14 @@ public sealed class WclItemsSourceView : IDisposable
     private bool _refreshPending;
     private long _pendingRefreshRevision;
     private bool _updatingItemSubscriptions;
+    private bool _disposeItemSubscriptionsPending;
+    private bool _settingSnapshot;
+    private bool _hasPendingSnapshot;
+    private IEnumerable<object?>? _pendingSnapshotItems;
     private bool _raisingChanged;
     private readonly Queue<WclItemsSourceViewChangedEventArgs> _pendingChanged = new();
     private const int MaximumSnapshotItems = 100_000;
+    private const int MaximumReentrantSnapshotPasses = 32;
     private readonly Thread _ownerThread = Thread.CurrentThread;
 
     public WclItemsSourceView(IWclDispatcher? dispatcher = null)
@@ -83,15 +88,40 @@ public sealed class WclItemsSourceView : IDisposable
                 NotifyCollectionChangedEventHandler? handler = null;
                 handler = (sender, args) => OnCollectionChanged(notifying, handler!, sender, args);
                 _observedSourceHandler = handler;
+                var subscriptionFailed = false;
                 try
                 {
                     notifying.CollectionChanged += handler;
                 }
                 catch (Exception)
                 {
-                    // A custom collection can reject subscriptions. Keep the enumerable
-                    // snapshot usable, and ignore a partially attached stale handler.
-                    DetachObservedSource();
+                    // A custom collection can reject subscriptions after partially
+                    // attaching. Only detach this attempt; a reentrant source replacement
+                    // may already have installed a different active collection.
+                    if (ReferenceEquals(_observedSource, notifying) &&
+                        ReferenceEquals(_observedSourceHandler, handler))
+                    {
+                        DetachObservedSource();
+                        subscriptionFailed = true;
+                    }
+                    else
+                    {
+                        try { notifying.CollectionChanged -= handler; }
+                        catch (Exception) { /* Stale attachment tokens are ignored by the callback. */ }
+                        return;
+                    }
+                }
+
+                // The add accessor is application code and may synchronously dispose
+                // this view or replace ItemsSource before it actually stores the handler.
+                // Remove the just-completed stale attachment after control returns.
+                if (!subscriptionFailed && (_disposed ||
+                    !ReferenceEquals(_observedSource, notifying) ||
+                    !ReferenceEquals(_observedSourceHandler, handler)))
+                {
+                    try { notifying.CollectionChanged -= handler; }
+                    catch (Exception) { /* A rejected removal leaves an inert stale token. */ }
+                    return;
                 }
             }
             Refresh();
@@ -138,7 +168,10 @@ public sealed class WclItemsSourceView : IDisposable
             _refreshPending = false;
         }
         DetachObservedSource();
-        DetachObservedItems();
+        if (_updatingItemSubscriptions)
+            _disposeItemSubscriptionsPending = true;
+        else
+            DetachObservedItems();
         _itemsSource = null;
         _sourceItems = Array.Empty<object?>();
         _displayValues = Array.Empty<string>();
@@ -283,6 +316,47 @@ public sealed class WclItemsSourceView : IDisposable
     private void SetSnapshot(IEnumerable<object?> items)
     {
         VerifyAccess();
+        ArgumentNullException.ThrowIfNull(items);
+        if (_disposed) return;
+
+        // Display getters and custom event accessors are application code. If they
+        // synchronously replace the source, serialize that request after the current
+        // snapshot instead of allowing nested projection to overwrite half its state.
+        if (_settingSnapshot)
+        {
+            _pendingSnapshotItems = items;
+            _hasPendingSnapshot = true;
+            return;
+        }
+
+        _settingSnapshot = true;
+        try
+        {
+            var nextItems = items;
+            for (var pass = 0; ; pass++)
+            {
+                _hasPendingSnapshot = false;
+                ApplySnapshot(nextItems);
+                if (_disposed || !_hasPendingSnapshot) break;
+                if (pass + 1 >= MaximumReentrantSnapshotPasses)
+                    throw new InvalidOperationException(
+                        $"ItemsSource snapshot did not stabilize after {MaximumReentrantSnapshotPasses} reentrant refreshes.");
+                nextItems = _pendingSnapshotItems!;
+            }
+        }
+        finally
+        {
+            _settingSnapshot = false;
+            _hasPendingSnapshot = false;
+            _pendingSnapshotItems = null;
+        }
+    }
+
+    private void ApplySnapshot(IEnumerable<object?> items)
+    {
+        VerifyAccess();
+        if (_disposed) return;
+
         object?[] source;
         try
         {
@@ -302,6 +376,12 @@ public sealed class WclItemsSourceView : IDisposable
             return;
         }
 
+        // Compute display values before publishing either half of the new snapshot.
+        // A getter may re-enter SetSnapshot; its request is queued by the outer frame.
+        var displayMemberPath = _displayMemberPath;
+        var displayValues = source.Select(item => ResolveDisplayValue(item, displayMemberPath)).ToArray();
+        if (_disposed) return;
+
         // Event accessors are application code and may synchronously raise the event
         // while a handler is being detached or attached. The snapshot is about to be
         // rebuilt from the current source, so owner-thread notifications in this window
@@ -312,6 +392,7 @@ public sealed class WclItemsSourceView : IDisposable
             DetachObservedItems();
             foreach (var item in source.OfType<INotifyPropertyChanged>())
             {
+                if (_disposed) break;
                 if (!_observedItems.Add(item)) continue;
                 try
                 {
@@ -328,11 +409,17 @@ public sealed class WclItemsSourceView : IDisposable
         finally
         {
             _updatingItemSubscriptions = false;
+            if (_disposeItemSubscriptionsPending)
+            {
+                _disposeItemSubscriptionsPending = false;
+                DetachObservedItems();
+            }
         }
 
+        if (_disposed) return;
         var previous = _sourceItems;
         _sourceItems = Array.AsReadOnly(source);
-        _displayValues = Array.AsReadOnly(source.Select(ResolveDisplayValue).ToArray());
+        _displayValues = Array.AsReadOnly(displayValues);
         RaiseChanged(new WclItemsSourceViewChangedEventArgs(previous, _sourceItems));
     }
 
@@ -382,17 +469,17 @@ public sealed class WclItemsSourceView : IDisposable
         ScheduleRefresh();
     }
 
-    private string ResolveDisplayValue(object? item)
+    private string ResolveDisplayValue(object? item, string displayMemberPath)
     {
         if (item is null) return string.Empty;
-        if (string.IsNullOrWhiteSpace(_displayMemberPath))
+        if (string.IsNullOrWhiteSpace(displayMemberPath))
         {
             try { return item.ToString() ?? string.Empty; }
             catch (Exception) { return string.Empty; }
         }
 
-        var segments = _displayMemberPath.Split('.');
-        if (_displayMemberPath.Length > 2_048 || segments.Length > 32 ||
+        var segments = displayMemberPath.Split('.');
+        if (displayMemberPath.Length > 2_048 || segments.Length > 32 ||
             segments.Any(segment => segment.Length == 0))
             return string.Empty;
 
