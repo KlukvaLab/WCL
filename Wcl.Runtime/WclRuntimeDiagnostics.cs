@@ -71,6 +71,8 @@ public static class WclRuntimeDiagnosticCodes
     public const string BindingWriteBackFailed = "WCLBND003";
     /// <summary>A caller-supplied binding access policy threw; access was denied.</summary>
     public const string BindingAccessPolicyFailed = "WCLBND004";
+    /// <summary>A TwoWay binding repeatedly queued reentrant write-backs without stabilizing.</summary>
+    public const string BindingWriteBackDidNotStabilize = "WCLBND005";
     /// <summary>A required dynamic resource could not be resolved.</summary>
     public const string DynamicResourceMissing = "WCLRES001";
     /// <summary>A dynamic resource value did not match the requested type.</summary>

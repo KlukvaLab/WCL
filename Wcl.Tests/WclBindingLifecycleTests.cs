@@ -979,6 +979,37 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void ReentrantTwoWayWriteBackCycleStopsAtConfiguredPassLimit()
+    {
+        var source = new ReentrantTwoWayModel("initial");
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+        var callbacks = 0;
+        void QueueAnotherWriteBack()
+        {
+            callbacks++;
+            source.OnSet = QueueAnotherWriteBack;
+            target.UpdateTextFromPlatform($"loop-{callbacks}");
+        }
+        source.OnSet = QueueAnotherWriteBack;
+
+        target.UpdateTextFromPlatform("first");
+
+        Assert.Equal(32, callbacks);
+        Assert.Equal(1, source.MaximumSetterDepth);
+        Assert.Equal("loop-31", source.StoredValue);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingWriteBackDidNotStabilize, diagnostic.Code);
+        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+        Assert.Equal("Value", diagnostic.Path);
+        Assert.Equal(WclDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.IsType<InvalidOperationException>(diagnostic.Exception);
+    }
+
+    [Fact]
     public void ThrowingTwoWayGetterEmitsDiagnosticAndLaterWriteBackCanRecover()
     {
         var source = new ToggleThrowingTwoWayGetterModel();

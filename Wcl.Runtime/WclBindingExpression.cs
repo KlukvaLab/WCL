@@ -13,6 +13,7 @@ public sealed class WclBindingExpression : IDisposable
 {
     private const int MaximumPathLength = 2_048;
     private const int MaximumPathSegments = 32;
+    private const int MaximumReentrantWriteBackPasses = 32;
     private readonly FrameworkElement _target;
     private readonly IWclDispatcher _dispatcher;
     private readonly string[] _segments;
@@ -258,8 +259,25 @@ public sealed class WclBindingExpression : IDisposable
         _writingBack = true;
         try
         {
+            var passes = 0;
             while (!_disposed && _pendingWriteBacks.TryDequeue(out var pending))
+            {
+                if (++passes > MaximumReentrantWriteBackPasses)
+                {
+                    _pendingWriteBacks.Clear();
+                    var exception = new InvalidOperationException(
+                        $"TwoWay binding '{Path}' did not stabilize after {MaximumReentrantWriteBackPasses} reentrant write-back passes.");
+                    ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingWriteBackDidNotStabilize,
+                        WclDiagnosticSeverity.Error, exception.Message,
+                        "TwoWayWriteBack", Path, exception);
+                    // A host diagnostic sink is application code and may itself re-enter
+                    // the target. Do not leave any such event stranded in the queue.
+                    _pendingWriteBacks.Clear();
+                    break;
+                }
+
                 WriteTargetValueToSource(pending);
+            }
         }
         finally
         {
