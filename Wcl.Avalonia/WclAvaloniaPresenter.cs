@@ -1230,12 +1230,10 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
                 _nativeDisplayMemberPathSnapshot = DisplayMemberPath;
                 _nativeGridViewSnapshot = GridView;
             }
-            NativeControl.SelectionMode = SelectionMode switch
-            {
-                WclListViewSelectionMode.Single => global::Avalonia.Controls.SelectionMode.Single,
-                WclListViewSelectionMode.Multiple => global::Avalonia.Controls.SelectionMode.Multiple,
-                _ => throw new InvalidOperationException($"Unsupported WCL ListView selection mode '{SelectionMode}'.")
-            };
+            NativeControl.IsSelectionEnabled = SelectionMode != WclListViewSelectionMode.None;
+            NativeControl.SelectionMode = SelectionMode == WclListViewSelectionMode.Multiple
+                ? global::Avalonia.Controls.SelectionMode.Multiple
+                : global::Avalonia.Controls.SelectionMode.Single;
             if (SelectionMode == WclListViewSelectionMode.Multiple)
             {
                 var selectedItems = NativeControl.SelectedItems;
@@ -1251,7 +1249,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             }
             else
             {
-                NativeControl.SelectedIndex = SelectedIndex;
+                NativeControl.SelectedIndex = SelectionMode == WclListViewSelectionMode.None ? -1 : SelectedIndex;
             }
             WclAvaloniaControlSync.Sync(this, NativeControl);
         }

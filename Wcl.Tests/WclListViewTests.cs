@@ -160,6 +160,77 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeListViewNoneSelectionClearsAndRejectsRuntimeAndNativeChanges()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView ItemsSource="{Binding Entries}" DisplayMemberPath="Name"
+                              SelectionMode="None" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new DynamicListViewModel();
+        model.Entries.Add(new ListViewPerson("Ada"));
+        model.Entries.Add(new ListViewPerson("Grace"));
+        model.Entries.Add(new ListViewPerson("Linus"));
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Equal(WclListViewSelectionMode.None, runtime.SelectionMode);
+        Assert.Empty(runtime.SelectedIndices);
+        Assert.Equal(-1, runtime.SelectedIndex);
+        Assert.False(native.IsSelectionEnabled);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Single, native.SelectionMode);
+        Assert.Equal(-1, native.SelectedIndex);
+
+        native.SelectedIndex = 0;
+        Assert.Equal(-1, native.SelectedIndex);
+        runtime.SelectionMode = WclListViewSelectionMode.Multiple;
+        runtime.SetSelectedIndices(new[] { 0, 2 });
+        Assert.Equal(new[] { 0, 2 }, runtime.SelectedIndices);
+        runtime.SelectionMode = WclListViewSelectionMode.None;
+        runtime.SelectedIndex = 1;
+        runtime.UpdateSelectedIndicesFromPlatform(new[] { 0, 2 });
+        runtime.SetSelectedIndices(new[] { 1 });
+        Assert.Equal(-1, runtime.SelectedIndex);
+        Assert.Empty(runtime.SelectedIndices);
+        Assert.Equal(-1, native.SelectedIndex);
+
+        runtime.SelectionMode = WclListViewSelectionMode.Single;
+        Assert.True(native.IsSelectionEnabled);
+        runtime.SelectedIndex = 1;
+        Assert.Equal(1, runtime.SelectedIndex);
+        Assert.Equal(1, native.SelectedIndex);
+        window.Close();
+    }
+
+    [Fact]
+    public void DirectBuilderListViewNoneSelectionRejectsNativeSelection()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ListView SelectionMode="None" SelectedIndex="0">
+                    <ListViewItem Content="North" />
+                    <ListViewItem Content="South" />
+                </ListView>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
+
+        Assert.False(listView.IsSelectionEnabled);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Single, listView.SelectionMode);
+        Assert.Equal(-1, listView.SelectedIndex);
+        listView.SelectedIndex = 1;
+        Assert.Equal(-1, listView.SelectedIndex);
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeListViewRejectsUnsupportedSelectionMode()
     {
         const string xaml = """
@@ -171,6 +242,40 @@ public sealed class WclListViewTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("SelectionMode", exception.Message);
+    }
+
+    [Fact]
+    public void RuntimeListViewNoneSelectionClearsExistingSelectionAndIgnoresUpdates()
+    {
+        var listView = new WclListView();
+        listView.SetItems(new[]
+        {
+            new WclListViewItemData("Alpha"),
+            new WclListViewItemData("Beta"),
+            new WclListViewItemData("Gamma")
+        });
+        listView.SelectionMode = WclListViewSelectionMode.Multiple;
+        listView.SetSelectedIndices(new[] { 0, 2 });
+        var changes = new List<WclListViewSelectionChangedEventArgs>();
+        listView.AddHandler(WclListView.SelectionChangedEvent,
+            (_, args) => changes.Add(Assert.IsType<WclListViewSelectionChangedEventArgs>(args)));
+
+        listView.SelectionMode = WclListViewSelectionMode.None;
+
+        Assert.Empty(listView.SelectedIndices);
+        Assert.Equal(-1, listView.SelectedIndex);
+        var cleared = Assert.Single(changes);
+        Assert.Equal(new[] { 0, 2 }, cleared.RemovedIndices);
+        listView.SelectedIndex = 1;
+        listView.SetSelectedIndices(new[] { 1 });
+        listView.UpdateSelectedIndicesFromPlatform(new[] { 0, 2 });
+        Assert.Empty(listView.SelectedIndices);
+        Assert.Equal(-1, listView.SelectedIndex);
+        Assert.Single(changes);
+
+        listView.SelectionMode = WclListViewSelectionMode.Single;
+        listView.SelectedIndex = 1;
+        Assert.Equal(new[] { 1 }, listView.SelectedIndices);
     }
 
     [Fact]

@@ -2577,7 +2577,7 @@ public sealed class WclAvaloniaBuilder
                     case "SelectionMode" when runtimeElement is Wcl.Runtime.WclListView listView:
                         if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||
                             !Enum.IsDefined(selectionMode))
-                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are Single and Multiple.", property.Source);
+                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are None, Single and Multiple.", property.Source);
                         listView.SelectionMode = selectionMode;
                         break;
                     case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
@@ -3122,10 +3122,12 @@ public sealed class WclAvaloniaBuilder
                     case "SelectionMode" when control is ListBox listView:
                         if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||
                             !Enum.IsDefined(selectionMode))
-                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are Single and Multiple.", property.Source);
-                        listView.SelectionMode = selectionMode == WclListViewSelectionMode.Single
-                            ? global::Avalonia.Controls.SelectionMode.Single
-                            : global::Avalonia.Controls.SelectionMode.Multiple;
+                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are None, Single and Multiple.", property.Source);
+                        listView.SelectionMode = selectionMode == WclListViewSelectionMode.Multiple
+                            ? global::Avalonia.Controls.SelectionMode.Multiple
+                            : global::Avalonia.Controls.SelectionMode.Single;
+                        if (listView is Wcl.Controls.WclListView wclListView)
+                            wclListView.IsSelectionEnabled = selectionMode != WclListViewSelectionMode.None;
                         break;
                     case "HorizontalScrollBarVisibility" when control is global::Avalonia.Controls.ScrollViewer scrollViewer:
                         scrollViewer.HorizontalScrollBarVisibility = Enum.Parse<global::Avalonia.Controls.Primitives.ScrollBarVisibility>(value, true);

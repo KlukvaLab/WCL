@@ -15,8 +15,52 @@ namespace Wcl.Controls;
 public sealed class WclListView : ListBox
 {
     private ScrollViewer? _headerScrollViewer;
+    private bool _isSelectionEnabled = true;
+    private bool _clearingDisabledSelection;
 
-    public WclListView() => Classes.Add("wcl-list-view");
+    public WclListView()
+    {
+        Classes.Add("wcl-list-view");
+        SelectionChanged += OnSelectionChanged;
+    }
+
+    /// <summary>Gets or sets whether users and callers can select list items.</summary>
+    public bool IsSelectionEnabled
+    {
+        get
+        {
+            VerifyAccess();
+            return _isSelectionEnabled;
+        }
+        set
+        {
+            VerifyAccess();
+            if (_isSelectionEnabled == value) return;
+            _isSelectionEnabled = value;
+            if (!value) ClearSelection();
+        }
+    }
+
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (!_isSelectionEnabled && !_clearingDisabledSelection)
+            ClearSelection();
+    }
+
+    private void ClearSelection()
+    {
+        if (_clearingDisabledSelection) return;
+        _clearingDisabledSelection = true;
+        try
+        {
+            SelectedIndex = -1;
+            SelectedItems?.Clear();
+        }
+        finally
+        {
+            _clearingDisabledSelection = false;
+        }
+    }
 
     protected override Type StyleKeyOverride => typeof(ListBox);
 
