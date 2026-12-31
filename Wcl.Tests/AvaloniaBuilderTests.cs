@@ -1087,6 +1087,98 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderTracksTransformComponentBindingsAndRebuildsNestedGroups()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Content="Bound transform">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <TranslateTransform X="{Binding OffsetX}" Y="-7" />
+                                <ScaleTransform ScaleX="{Binding ScaleX}" ScaleY="0.5" />
+                                <RotateTransform Angle="{Binding Angle}" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var model = new TransformBindingModel { OffsetX = -25, ScaleX = 1.5, Angle = 30 };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
+
+        Assert.Equal(3, model.ActiveSubscriptions);
+        var initialGroup = Assert.IsType<WclTransformGroup>(button.RenderTransform);
+        Assert.Equal(new WclTranslateTransform(-25, -7), initialGroup.Children[0]);
+        Assert.Equal(new WclScaleTransform(1.5, 0.5), initialGroup.Children[1]);
+        Assert.Equal(new WclRotateTransform(30), initialGroup.Children[2]);
+
+        model.OffsetX = 42;
+        model.ScaleX = -2.25;
+        model.Angle = 270;
+
+        var updatedGroup = Assert.IsType<WclTransformGroup>(button.RenderTransform);
+        Assert.Equal(new WclTranslateTransform(42, -7), updatedGroup.Children[0]);
+        Assert.Equal(new WclScaleTransform(-2.25, 0.5), updatedGroup.Children[1]);
+        Assert.Equal(new WclRotateTransform(270), updatedGroup.Children[2]);
+        var nativeGroup = Assert.IsType<global::Avalonia.Media.TransformGroup>(nativeButton.RenderTransform);
+        Assert.Equal(42, Assert.IsType<global::Avalonia.Media.TranslateTransform>(nativeGroup.Children[0]).X);
+        Assert.Equal(-2.25, Assert.IsType<global::Avalonia.Media.ScaleTransform>(nativeGroup.Children[1]).ScaleX);
+        Assert.Equal(270, Assert.IsType<global::Avalonia.Media.RotateTransform>(nativeGroup.Children[2]).Angle);
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, model.ActiveSubscriptions);
+
+        model.OffsetX = 99;
+        Assert.Equal(updatedGroup, button.RenderTransform);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsOneTimeTransformComponentBindingsAndRejectsTwoWay()
+    {
+        const string oneTimeXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button>
+                    <Button.RenderTransform>
+                        <TranslateTransform X="{Binding OffsetX, Mode=OneTime}" Y="3" />
+                    </Button.RenderTransform>
+                </Button>
+            </Window>
+            """;
+        var model = new TransformBindingModel { OffsetX = 17 };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(oneTimeXaml), model);
+        var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
+
+        var oneTimeTransform = Assert.IsType<global::Avalonia.Media.TranslateTransform>(button.RenderTransform);
+        Assert.Equal(17, oneTimeTransform.X);
+        Assert.Equal(3, oneTimeTransform.Y);
+        Assert.Equal(0, model.ActiveSubscriptions);
+        model.OffsetX = 28;
+        Assert.Equal(17, Assert.IsType<global::Avalonia.Media.TranslateTransform>(button.RenderTransform).X);
+        window.Close();
+
+        const string twoWayXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button>
+                    <Button.RenderTransform>
+                        <TranslateTransform X="{Binding OffsetX}" Y="{Binding OffsetX, Mode=TwoWay}" />
+                    </Button.RenderTransform>
+                </Button>
+            </Window>
+            """;
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(twoWayXaml), model));
+        Assert.Contains("TwoWay Binding is not supported for transform component", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, model.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void RuntimeBuilderSupportsStaticAndDynamicRenderTransformResources()
     {
         const string xaml = """
@@ -4387,6 +4479,43 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Set("Greeting", "After close");
 
         Assert.Equal(new[] { "Initial" }, observed);
+    }
+
+    private sealed class TransformBindingModel : INotifyPropertyChanged
+    {
+        private double _offsetX;
+        private double _scaleX;
+        private double _angle;
+        private PropertyChangedEventHandler? _propertyChanged;
+
+        public double OffsetX
+        {
+            get => _offsetX;
+            set { if (_offsetX == value) return; _offsetX = value; OnPropertyChanged(nameof(OffsetX)); }
+        }
+
+        public double ScaleX
+        {
+            get => _scaleX;
+            set { if (_scaleX == value) return; _scaleX = value; OnPropertyChanged(nameof(ScaleX)); }
+        }
+
+        public double Angle
+        {
+            get => _angle;
+            set { if (_angle == value) return; _angle = value; OnPropertyChanged(nameof(Angle)); }
+        }
+
+        public int ActiveSubscriptions { get; private set; }
+
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add { _propertyChanged += value; ActiveSubscriptions++; }
+            remove { _propertyChanged -= value; ActiveSubscriptions--; }
+        }
+
+        private void OnPropertyChanged(string propertyName) =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
 }

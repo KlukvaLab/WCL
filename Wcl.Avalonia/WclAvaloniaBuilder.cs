@@ -1647,7 +1647,7 @@ public sealed class WclAvaloniaBuilder
         BindRuntimeValue(runtimeElement, property, binding, apply);
     }
 
-    private static void ApplyRuntimeRenderTransform(FrameworkElement runtimeElement, WclElement element)
+    private void ApplyRuntimeRenderTransform(FrameworkElement runtimeElement, WclElement element)
     {
         var declarations = element.PropertyElements.Where(property => property.Name == "RenderTransform").ToArray();
         if (declarations.Length > 1)
@@ -1658,7 +1658,183 @@ public sealed class WclAvaloniaBuilder
         var declaration = declarations[0];
         if (declaration.Items.Count != 1)
             throw new WclException("RenderTransform must contain exactly one transform element.", declaration.Source);
-        runtimeElement.RenderTransform = ParseRuntimeTransform(declaration.Items[0], 0);
+
+        // Validate the entire declaration before creating any source subscriptions.
+        // A bad later component must not leave an earlier component's Binding alive.
+        ValidateRuntimeTransformNode(declaration.Items[0], 0);
+
+        // Transform records are immutable. Rebuild the affected leaf and each parent
+        // TransformGroup when a component binding changes, then publish one new root.
+        // The initialization guard prevents an immediate Binding refresh from being
+        // overwritten by the initially parsed transform when this method returns.
+        var initialized = false;
+        WclTransform? latest = null;
+        var parsed = BuildRuntimeTransformNode(declaration.Items[0], 0, runtimeElement, updated =>
+        {
+            latest = updated;
+            if (initialized)
+                runtimeElement.RenderTransform = updated;
+        });
+        runtimeElement.RenderTransform = latest ?? parsed;
+        initialized = true;
+    }
+
+    private static void ValidateRuntimeTransformNode(WclElement transform, int depth)
+    {
+        if (depth > WclTransformGroup.MaximumDepth)
+            throw new WclException($"TransformGroup nesting exceeds the maximum depth of {WclTransformGroup.MaximumDepth}.", transform.Source);
+        if (transform.Events.Count != 0 || transform.PropertyElements.Count != 0)
+            throw new WclException("Transform declarations cannot contain events or property elements.", transform.Source);
+
+        void ValidateComponent(string name, double fallback)
+        {
+            var property = transform.FindProperty(name);
+            _ = ReadRuntimeTransformComponent(property, fallback);
+            if (property?.BindingReference?.Mode == WclBindingMode.TwoWay)
+                throw new WclException(
+                    $"TwoWay Binding is not supported for transform component property '{property.Name}'; use OneWay or OneTime.",
+                    property.Source);
+        }
+
+        switch (transform.TypeName)
+        {
+            case "TranslateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "X" or "Y"):
+                ValidateComponent("X", 0);
+                ValidateComponent("Y", 0);
+                return;
+            case "ScaleTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY"):
+                ValidateComponent("ScaleX", 1);
+                ValidateComponent("ScaleY", 1);
+                return;
+            case "RotateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name == "Angle"):
+                ValidateComponent("Angle", 0);
+                return;
+            case "TransformGroup" when transform.Properties.Count == 0:
+                if (transform.Children.Count == 0)
+                    throw new WclException("TransformGroup must contain at least one transform.", transform.Source);
+                foreach (var child in transform.Children)
+                    ValidateRuntimeTransformNode(child, depth + 1);
+                return;
+            case "TranslateTransform" or "ScaleTransform" or "RotateTransform" or "TransformGroup":
+                throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties or children.", transform.Source);
+            default:
+                throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform, TransformGroup.", transform.Source);
+        }
+    }
+
+    private WclTransform BuildRuntimeTransformNode(
+        WclElement transform,
+        int depth,
+        FrameworkElement bindingOwner,
+        Action<WclTransform> changed)
+    {
+        if (depth > WclTransformGroup.MaximumDepth)
+            throw new WclException($"TransformGroup nesting exceeds the maximum depth of {WclTransformGroup.MaximumDepth}.", transform.Source);
+        if (transform.Events.Count != 0 || transform.PropertyElements.Count != 0)
+            throw new WclException("Transform declarations cannot contain events or property elements.", transform.Source);
+
+        switch (transform.TypeName)
+        {
+            case "TranslateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "X" or "Y"):
+            {
+                var xProperty = transform.FindProperty("X");
+                var yProperty = transform.FindProperty("Y");
+                var x = ReadRuntimeTransformComponent(xProperty, 0);
+                var y = ReadRuntimeTransformComponent(yProperty, 0);
+                void Update() => changed(new WclTranslateTransform(x, y));
+                BindRuntimeTransformComponent(bindingOwner, xProperty, value => { x = BindingTransformComponent(value, xProperty!); Update(); });
+                BindRuntimeTransformComponent(bindingOwner, yProperty, value => { y = BindingTransformComponent(value, yProperty!); Update(); });
+                return new WclTranslateTransform(x, y);
+            }
+            case "ScaleTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY"):
+            {
+                var xProperty = transform.FindProperty("ScaleX");
+                var yProperty = transform.FindProperty("ScaleY");
+                var x = ReadRuntimeTransformComponent(xProperty, 1);
+                var y = ReadRuntimeTransformComponent(yProperty, 1);
+                void Update() => changed(new WclScaleTransform(x, y));
+                BindRuntimeTransformComponent(bindingOwner, xProperty, value => { x = BindingTransformComponent(value, xProperty!); Update(); });
+                BindRuntimeTransformComponent(bindingOwner, yProperty, value => { y = BindingTransformComponent(value, yProperty!); Update(); });
+                return new WclScaleTransform(x, y);
+            }
+            case "RotateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name == "Angle"):
+            {
+                var angleProperty = transform.FindProperty("Angle");
+                var angle = ReadRuntimeTransformComponent(angleProperty, 0);
+                BindRuntimeTransformComponent(bindingOwner, angleProperty, value =>
+                {
+                    angle = BindingTransformComponent(value, angleProperty!);
+                    changed(new WclRotateTransform(angle));
+                });
+                return new WclRotateTransform(angle);
+            }
+            case "TransformGroup" when transform.Properties.Count == 0:
+            {
+                if (transform.Children.Count == 0)
+                    throw new WclException("TransformGroup must contain at least one transform.", transform.Source);
+
+                var children = new WclTransform[transform.Children.Count];
+                var initialized = false;
+                for (var index = 0; index < transform.Children.Count; index++)
+                {
+                    var childIndex = index;
+                    var child = BuildRuntimeTransformNode(transform.Children[index], depth + 1, bindingOwner, updated =>
+                    {
+                        children[childIndex] = updated;
+                        if (initialized)
+                            changed(new WclTransformGroup(children));
+                    });
+                    children[index] = child;
+                }
+
+                initialized = true;
+                return new WclTransformGroup(children);
+            }
+            case "TranslateTransform" or "ScaleTransform" or "RotateTransform" or "TransformGroup":
+                throw new WclException($"Transform '{transform.TypeName}' contains unsupported properties or children.", transform.Source);
+            default:
+                throw new WclException($"RenderTransform type '{transform.TypeName}' is not supported. Supported types: TranslateTransform, ScaleTransform, RotateTransform, TransformGroup.", transform.Source);
+        }
+    }
+
+    private static double ReadRuntimeTransformComponent(WclProperty? property, double fallback)
+    {
+        if (property is null)
+            return fallback;
+        if (property.BindingReference is not null)
+            return fallback;
+        if (property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
+            property.TemplateBindingReference is not null)
+            throw new WclException(
+                $"Transform component property '{property.Name}' supports a literal or OneWay/OneTime Binding in this WCL subset.",
+                property.Source);
+        if (!double.TryParse(property.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+            !double.IsFinite(value))
+            throw new WclException($"Transform component property '{property.Name}' must be a finite number.", property.Source);
+        return value;
+    }
+
+    private void BindRuntimeTransformComponent(
+        FrameworkElement bindingOwner,
+        WclProperty? property,
+        Action<object?> apply)
+    {
+        if (property?.BindingReference is not { } binding)
+            return;
+        if (binding.Mode == WclBindingMode.TwoWay)
+            throw new WclException(
+                $"TwoWay Binding is not supported for transform component property '{property.Name}'; use OneWay or OneTime.",
+                property.Source);
+        BindRuntimeValue(bindingOwner, property, binding, apply);
+    }
+
+    private static double BindingTransformComponent(object? value, WclProperty property)
+    {
+        if (value is null)
+            return 0;
+        if (TryConvertBindingDouble(value, out var number) && double.IsFinite(number))
+            return number;
+        throw InvalidBindingValue(property, "a finite number");
     }
 
     private static WclTransform ParseRuntimeTransform(WclElement transform, int depth)
