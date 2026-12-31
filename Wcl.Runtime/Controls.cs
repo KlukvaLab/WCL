@@ -12,6 +12,10 @@ public class WclControl : WclContentControl
     public WclControlTemplate? Template { get => GetValue(TemplateProperty); set => SetValue(TemplateProperty, value); }
 
     private WclNameScope _templateNameScope = new();
+    private int _templateGeneration;
+    private bool _templateApplyPending;
+    private int _presentedTemplateGeneration = -1;
+    private (UIElement? Root, WclNameScope Scope, int Generation)? _pendingTemplateNameScope;
     private IReadOnlyList<WclTemplatePartValidationIssue> _templatePartValidationIssues =
         Array.Empty<WclTemplatePartValidationIssue>();
     private IReadOnlyList<WclRuntimeDiagnostic> _templateDiagnostics =
@@ -60,15 +64,65 @@ public class WclControl : WclContentControl
 
     protected override UIElement? CreatePresentedContent()
     {
-        if (Template is null)
+        var generation = _templateGeneration;
+        var template = Template;
+        if (template is null)
         {
-            _templateNameScope = new WclNameScope();
-            return base.CreatePresentedContent();
+            var content = base.CreatePresentedContent();
+            if (generation == _templateGeneration && Template is null)
+                _pendingTemplateNameScope = (content, new WclNameScope(), generation);
+            return content;
         }
 
-        var root = Template.Build(this);
-        _templateNameScope = WclNameScope.CreateFromVisualTree(root);
+        var root = template.Build(this);
+        if (generation == _templateGeneration && ReferenceEquals(template, Template))
+        {
+            var nameScope = WclNameScope.CreateFromVisualTree(root);
+            if (generation == _templateGeneration && ReferenceEquals(template, Template))
+                _pendingTemplateNameScope = (root, nameScope, generation);
+        }
         return root;
+    }
+
+    internal override void OnPresentedContentAbandoned(UIElement? candidate)
+    {
+        if (_pendingTemplateNameScope is { } pending && ReferenceEquals(pending.Root, candidate))
+            _pendingTemplateNameScope = null;
+    }
+
+    internal override void OnPresentedContentOwnershipChanged(UIElement? previous, UIElement? current)
+    {
+        if (_pendingTemplateNameScope is { } pending &&
+            ReferenceEquals(pending.Root, current) && pending.Generation == _templateGeneration)
+        {
+            _templateNameScope = pending.Scope;
+            _presentedTemplateGeneration = pending.Generation;
+            _pendingTemplateNameScope = null;
+        }
+        else if (current is null && Template is null)
+        {
+            _templateNameScope = new WclNameScope();
+            _presentedTemplateGeneration = _templateGeneration;
+            _pendingTemplateNameScope = null;
+        }
+    }
+
+    internal override void OnPresentedContentChanged(UIElement? previous, UIElement? current)
+    {
+        if (!_templateApplyPending || _presentedTemplateGeneration != _templateGeneration)
+            return;
+
+        _templateApplyPending = false;
+        ValidateTemplateParts();
+        if (_presentedTemplateGeneration == _templateGeneration)
+            OnApplyTemplate();
+    }
+
+    protected override void OnContentTemplateChanged()
+    {
+        // ContentTemplate is ignored while a ControlTemplate supplies the visual tree.
+        if (Template is null)
+            base.OnContentTemplateChanged();
     }
 
     protected override void OnContentChanged()
@@ -125,9 +179,18 @@ public class WclControl : WclContentControl
     private static void OnTemplateChanged(DependencyObject target, WclControlTemplate? oldValue, WclControlTemplate? newValue)
     {
         var control = (WclControl)target;
-        control.RefreshPresentedContent();
-        control.ValidateTemplateParts();
-        control.OnApplyTemplate();
+        var generation = ++control._templateGeneration;
+        control._templateApplyPending = true;
+        try
+        {
+            control.RefreshPresentedContent();
+        }
+        catch
+        {
+            if (generation == control._templateGeneration)
+                control._templateApplyPending = false;
+            throw;
+        }
     }
 }
 

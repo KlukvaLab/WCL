@@ -255,6 +255,39 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void ContentChangeFromNewChildParentCallbackIsAppliedAfterCurrentReplacement()
+    {
+        var presenter = new WclContentPresenter { DataContext = new object(), Content = "initial" };
+        var first = new WclTextBlock();
+        var second = new WclTextBlock();
+        var factoryCalls = 0;
+        first.DataContextChanged += (_, _) => presenter.Content = "updated";
+        presenter.ContentTemplate = new WclDataTemplate(_ => ++factoryCalls == 1 ? first : second);
+
+        Assert.Same(second, presenter.PresentedContent);
+        Assert.Null(first.Parent);
+        Assert.Same(presenter, second.Parent);
+        Assert.Same(second, Assert.Single(presenter.VisualChildren));
+    }
+
+    [Fact]
+    public void ContentTemplateChangeFromNewChildParentCallbackIsAppliedAfterCurrentReplacement()
+    {
+        var presenter = new WclContentPresenter { DataContext = new object() };
+        var first = new WclTextBlock { Name = "First" };
+        var second = new WclTextBlock { Name = "Second" };
+        first.DataContextChanged += (_, _) =>
+            presenter.ContentTemplate = new WclDataTemplate(_ => second);
+
+        presenter.Content = first;
+
+        Assert.Same(second, presenter.PresentedContent);
+        Assert.Null(first.Parent);
+        Assert.Same(presenter, second.Parent);
+        Assert.Same(second, Assert.Single(presenter.VisualChildren));
+    }
+
+    [Fact]
     public void DataContextFlowsThroughVisualTreeAndSupportsLocalOverrideAndClear()
     {
         var root=new TestPanel();var child=new TestPanel();var leaf=new FrameworkElement();root.AddChild(child);child.AddChild(leaf);

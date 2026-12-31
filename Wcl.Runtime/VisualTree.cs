@@ -158,7 +158,10 @@ public class UIElement : DependencyObject
     }
 
     /// <summary>Atomically replaces a visual child while maintaining parent links.</summary>
-    protected void ReplaceVisualChild(UIElement? oldChild, UIElement? newChild)
+    protected void ReplaceVisualChild(UIElement? oldChild, UIElement? newChild) =>
+        ReplaceVisualChild(oldChild, newChild, onOwnershipChanged: null);
+
+    private protected void ReplaceVisualChild(UIElement? oldChild, UIElement? newChild, Action? onOwnershipChanged)
     {
         VerifyAccess();
         oldChild?.VerifyAccess();
@@ -194,6 +197,11 @@ public class UIElement : DependencyObject
             _visualChildren.Add(newChild);
             newChild.Parent = this;
         }
+
+        // Publish the owner's current-child pointer before parent-change callbacks.
+        // Those callbacks are application-observable and may request another update.
+        onOwnershipChanged?.Invoke();
+
         oldChild?.OnVisualParentChanged();
         if (oldChild is not null)
             NotifyEffectiveEnabledStateChangedRecursively(oldChild);

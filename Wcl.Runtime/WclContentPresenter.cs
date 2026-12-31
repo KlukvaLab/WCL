@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Wcl.Runtime;
 
 /// <summary>A backend-neutral factory for a templated control's visual tree.</summary>
@@ -58,6 +60,9 @@ public class WclContentPresenter : FrameworkElement
             nameof(ContentTemplate), new PropertyMetadata<WclDataTemplate?>(null, propertyChanged: OnContentTemplateChanged));
 
     private UIElement? _presentedContent;
+    private int _presentationGeneration;
+    private bool _updatingPresentedContent;
+    private bool _presentedContentUpdatePending;
 
     /// <summary>Gets or sets the arbitrary data item or direct visual content.</summary>
     public object? Content { get => GetValue(ContentProperty); set => SetValue(ContentProperty, value); }
@@ -101,7 +106,9 @@ public class WclContentPresenter : FrameworkElement
 
     private static void OnContentTemplateChanged(
         DependencyObject target, WclDataTemplate? oldValue, WclDataTemplate? newValue) =>
-        ((WclContentPresenter)target).UpdatePresentedContent();
+        ((WclContentPresenter)target).OnContentTemplateChanged();
+
+    protected virtual void OnContentTemplateChanged() => UpdatePresentedContent();
 
     protected virtual UIElement? CreatePresentedContent() => ContentTemplate is not null
         ? ContentTemplate.Build(Content)
@@ -121,19 +128,108 @@ public class WclContentPresenter : FrameworkElement
     private void UpdatePresentedContent()
     {
         VerifyAccess();
-        var next = CreatePresentedContent();
-        var previous = _presentedContent;
+        _presentationGeneration++;
+        _presentedContentUpdatePending = true;
+        if (_updatingPresentedContent) return;
 
-        // Validate and commit visual ownership before disposing the previous subtree.
-        // ReplaceVisualChild rejects self-parenting, cycles, and already-parented visuals;
-        // those failures must leave the currently presented subtree fully functional.
-        ReplaceVisualChild(previous, next);
-        _presentedContent = next;
-        if (!ReferenceEquals(previous, next) && previous is FrameworkElement previousContent)
-            previousContent.DisposeBindingsRecursively();
-        InvalidateMeasure();
-        NotifyStateChanged();
+        _updatingPresentedContent = true;
+        ExceptionDispatchInfo? deferredFactoryFailure = null;
+        try
+        {
+            var passes = 0;
+            while (_presentedContentUpdatePending)
+            {
+                if (++passes > 32)
+                    throw new InvalidOperationException("WCL presented content did not stabilize after 32 re-entrant updates.");
+
+                _presentedContentUpdatePending = false;
+                var generation = _presentationGeneration;
+                UIElement? next;
+                try
+                {
+                    next = CreatePresentedContent();
+                }
+                catch (Exception exception)
+                {
+                    if (generation != _presentationGeneration || _presentedContentUpdatePending)
+                    {
+                        deferredFactoryFailure ??= ExceptionDispatchInfo.Capture(exception);
+                        continue;
+                    }
+                    throw;
+                }
+
+                // A factory can synchronously change Content / ContentTemplate / the
+                // owning Control.Template. Its nested update is newer; discard this
+                // candidate instead of publishing an obsolete visual tree.
+                if (generation != _presentationGeneration || _presentedContentUpdatePending)
+                {
+                    DisposeAbandonedPresentedContent(next);
+                    continue;
+                }
+
+                var previous = _presentedContent;
+                if (!ReferenceEquals(previous, next))
+                {
+                    try
+                    {
+                        // The callback publishes _presentedContent before visual-parent
+                        // notifications. Re-entrant requests are queued by this method,
+                        // so ReplaceVisualChild always completes one structural mutation.
+                        ReplaceVisualChild(previous, next, () =>
+                        {
+                            _presentedContent = next;
+                            OnPresentedContentOwnershipChanged(previous, next);
+                        });
+                    }
+                    catch
+                    {
+                        if (ReferenceEquals(_presentedContent, next))
+                        {
+                            if (previous is FrameworkElement committedPrevious)
+                                committedPrevious.DisposeBindingsRecursively();
+                        }
+                        else
+                        {
+                            DisposeAbandonedPresentedContent(next);
+                        }
+                        throw;
+                    }
+
+                    if (previous is FrameworkElement previousContent)
+                        previousContent.DisposeBindingsRecursively();
+                }
+                else
+                {
+                    OnPresentedContentOwnershipChanged(previous, next);
+                }
+
+                InvalidateMeasure();
+                NotifyStateChanged();
+                OnPresentedContentChanged(previous, next);
+            }
+
+            deferredFactoryFailure?.Throw();
+        }
+        finally
+        {
+            _updatingPresentedContent = false;
+        }
     }
+
+    private void DisposeAbandonedPresentedContent(UIElement? candidate)
+    {
+        OnPresentedContentAbandoned(candidate);
+        if (candidate is FrameworkElement element &&
+            !ReferenceEquals(candidate, _presentedContent) && candidate.Parent is null)
+            element.DisposeBindingsRecursively();
+    }
+
+    internal virtual void OnPresentedContentAbandoned(UIElement? candidate) { }
+
+    internal virtual void OnPresentedContentOwnershipChanged(UIElement? previous, UIElement? current) { }
+
+    internal virtual void OnPresentedContentChanged(UIElement? previous, UIElement? current) { }
 }
 
 

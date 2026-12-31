@@ -91,6 +91,71 @@ public sealed class TemplatePartTests
     }
 
     [Fact]
+    public void ControlTemplateReplacementDuringContentTemplateFactoryWinsOverStaleContentResult()
+    {
+        var control = new LabelControl { Content = "data" };
+        var finalRoot = new WclTextBlock { Name = "Final" };
+        var finalTemplate = new WclControlTemplate(_ => finalRoot);
+        var staleSource = new CountingTemplateSource();
+        var staleContentRoot = new WclTextBlock { Name = "StaleContent", DataContext = staleSource };
+        var contentTemplate = new WclDataTemplate(_ =>
+        {
+            _ = WclBindingExpression.Bind(staleContentRoot, "Value",
+                value => staleContentRoot.Text = value?.ToString() ?? string.Empty);
+            Assert.Equal(1, staleSource.ActiveSubscriptions);
+            control.Template = finalTemplate;
+            return staleContentRoot;
+        });
+
+        control.ContentTemplate = contentTemplate;
+
+        Assert.Same(finalTemplate, control.Template);
+        Assert.Same(finalRoot, control.PresentedContent);
+        Assert.Same(finalRoot, control.FindTemplateName("Final"));
+        Assert.Equal(1, control.ApplyCount);
+        Assert.Null(control.FindTemplateName("StaleContent"));
+        Assert.Null(staleContentRoot.Parent);
+        Assert.Equal(0, staleSource.ActiveSubscriptions);
+        Assert.Single(control.VisualChildren);
+    }
+
+    [Fact]
+    public void RejectedControlTemplateRootKeepsPreviousVisualAndNamescope()
+    {
+        var control = new LabelControl();
+        var originalRoot = new WclTextBlock { Name = "Original" };
+        var originalTemplate = new WclControlTemplate(_ => originalRoot);
+        control.Template = originalTemplate;
+        var externalParent = new WclStackPanel();
+        var externallyOwned = new WclTextBlock { Name = "External" };
+        externalParent.AddChild(externallyOwned);
+        var rejectedTemplate = new WclControlTemplate(_ => externallyOwned);
+
+        Assert.Throws<InvalidOperationException>(() => control.Template = rejectedTemplate);
+
+        Assert.Same(originalTemplate, control.Template);
+        Assert.Same(originalRoot, control.PresentedContent);
+        Assert.Same(originalRoot, control.FindTemplateName("Original"));
+        Assert.Null(control.FindTemplateName("External"));
+        Assert.Same(externalParent, externallyOwned.Parent);
+        Assert.Same(control, originalRoot.Parent);
+        Assert.Equal(1, control.ApplyCount);
+        Assert.Same(originalRoot, Assert.Single(control.VisualChildren));
+    }
+
+    private sealed class CountingTemplateSource : System.ComponentModel.INotifyPropertyChanged
+    {
+        private System.ComponentModel.PropertyChangedEventHandler? _propertyChanged;
+        public string Value => "value";
+        public int ActiveSubscriptions => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => _propertyChanged -= value;
+        }
+    }
+
+    [Fact]
     public void TemplatePartAttributeRejectsNonVisualTypes()
     {
         var exception = Assert.Throws<ArgumentException>(() =>
