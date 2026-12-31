@@ -471,7 +471,7 @@ public sealed class WclAvaloniaBuilder
             {
                 if (property.Name == "Style") continue;
                 var value = property.Value.Trim();
-                if (TryApplyRuntimeFocusScopeProperty(runtimeBorder, property) || TryApplyRuntimeAccessKeyProperty(runtimeBorder, property))
+                if (TryApplyRuntimeStackingProperty(runtimeBorder, property) || TryApplyRuntimeFocusScopeProperty(runtimeBorder, property) || TryApplyRuntimeAccessKeyProperty(runtimeBorder, property))
                     continue;
                 EnsureStaticResourcePropertySupported(property);
                 if (TryQueueDynamicResource(runtimeBorder, property))
@@ -1658,6 +1658,31 @@ public sealed class WclAvaloniaBuilder
         return true;
     }
 
+    private bool TryApplyRuntimeStackingProperty(FrameworkElement runtimeElement, WclProperty property)
+    {
+        if (property.Name == "WclPanel.ZIndex")
+        {
+            if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
+                !int.TryParse(property.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var zIndex))
+                throw new WclException("WclPanel.ZIndex accepts a literal 32-bit integer in this WCL subset.", property.Source);
+            WclPanel.SetZIndex(runtimeElement, zIndex);
+            return true;
+        }
+
+        if (property.Name == "FocusManager.IsSpatialNavigationOccluder")
+        {
+            if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
+                !bool.TryParse(property.Value.Trim(), out var isOccluder))
+                throw new WclException("FocusManager.IsSpatialNavigationOccluder accepts a Boolean literal in this WCL subset.", property.Source);
+            WclFocusManager.SetIsSpatialNavigationOccluder(runtimeElement, isOccluder);
+            return true;
+        }
+
+        return false;
+    }
+
     private bool TryApplyRuntimeFocusScopeProperty(FrameworkElement runtimeElement, WclProperty property)
     {
         if (property.Name != "FocusManager.IsFocusScope")
@@ -1690,7 +1715,7 @@ public sealed class WclAvaloniaBuilder
         {
             var value = property.Value.Trim();
             if (property.Name == "Style") continue;
-            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property) || TryApplyRuntimeAccessKeyProperty(runtimeElement, property))
+            if (TryApplyRuntimeStackingProperty(runtimeElement, property) || TryApplyRuntimeFocusScopeProperty(runtimeElement, property) || TryApplyRuntimeAccessKeyProperty(runtimeElement, property))
                 continue;
             EnsureStaticResourcePropertySupported(property);
             if (TryQueueDynamicResource(runtimeElement, property))
@@ -1831,7 +1856,7 @@ public sealed class WclAvaloniaBuilder
         {
             var value = property.Value.Trim();
             if (property.Name == "Style") continue;
-            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property) || TryApplyRuntimeAccessKeyProperty(runtimeElement, property))
+            if (TryApplyRuntimeStackingProperty(runtimeElement, property) || TryApplyRuntimeFocusScopeProperty(runtimeElement, property) || TryApplyRuntimeAccessKeyProperty(runtimeElement, property))
                 continue;
             EnsureStaticResourcePropertySupported(property);
             if (TryQueueDynamicResource(runtimeElement, property))
@@ -2389,6 +2414,12 @@ public sealed class WclAvaloniaBuilder
                 {
                     case "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan":
                         // Attached values are applied by the containing Grid, not to the child control.
+                        break;
+                    case "WclPanel.ZIndex":
+                        control.ZIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        break;
+                    case "FocusManager.IsSpatialNavigationOccluder":
+                        // Occlusion metadata is consumed by the WCL Runtime focus manager only.
                         break;
                     case "Title" when control is Window window:
                         window.Title = property.Value;

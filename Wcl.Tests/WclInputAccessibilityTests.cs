@@ -164,6 +164,50 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeBuilderMapsPanelZIndexToNativeVisualsAndKeepsItLive()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Content="Back" WclPanel.ZIndex="-2" />
+                    <Border WclPanel.ZIndex="4"
+                            FocusManager.IsSpatialNavigationOccluder="True" />
+                </Grid>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtimeBack = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var runtimeFront = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+        var nativeBack = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeFront = Assert.IsType<Border>(presenter.Children[1]);
+
+        Assert.Equal(-2, Wcl.Runtime.WclPanel.GetZIndex(runtimeBack));
+        Assert.Equal(4, Wcl.Runtime.WclPanel.GetZIndex(runtimeFront));
+        Assert.Equal(-2, nativeBack.ZIndex);
+        Assert.Equal(4, nativeFront.ZIndex);
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsSpatialNavigationOccluder(runtimeFront));
+
+        Wcl.Runtime.WclPanel.SetZIndex(runtimeBack, 7);
+        Assert.Equal(7, nativeBack.ZIndex);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsInvalidSpatialNavigationOccluderMetadata()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Border FocusManager.IsSpatialNavigationOccluder="maybe" />
+                </Grid>
+            </Window>
+            """;
+        Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+    }
+
+    [Fact]
     public void IsEnabledInheritanceSynchronizesEffectiveStateAcrossRuntimeAndNativeTrees()
     {
         const string xaml = """

@@ -1424,7 +1424,14 @@ internal static class WclAvaloniaControlSync
         NativeControls.Add(source, new NativeControlHolder(target));
         RuntimeElements.Add(target, new RuntimeElementHolder(source));
         if (source is FrameworkElement owner)
+        {
+            target.ZIndex = WclPanel.GetZIndex(owner);
+            WclAvaloniaRuntimeLifetime.Subscribe(owner,
+                (EventHandler)((_, _) => RunOnUiThread(owner, () => target.ZIndex = WclPanel.GetZIndex(owner))),
+                handler => owner.StateChanged += handler,
+                handler => owner.StateChanged -= handler);
             TrackDirectPointerEvents(owner, target);
+        }
     }
 
     private static void TrackDirectPointerEvents(FrameworkElement owner, Control target)
@@ -1540,6 +1547,7 @@ internal static class WclAvaloniaControlSync
 
     public static void Sync(FrameworkElement source, Control target)
     {
+        target.ZIndex = WclPanel.GetZIndex(source);
         target.IsEnabled = source.IsEnabled;
         target.IsHitTestVisible = source.IsHitTestVisible;
         // The root presenter is the window content viewport and must always clip

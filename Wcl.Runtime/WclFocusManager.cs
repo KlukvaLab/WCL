@@ -64,6 +64,16 @@ public sealed class WclFocusManager : IDisposable
         DependencyProperty<bool>.RegisterAttached<FrameworkElement>(
             "IsFocusScope", new PropertyMetadata<bool>(false, propertyChanged: OnIsFocusScopeChanged));
 
+    /// <summary>
+    /// Identifies an element whose entire arranged rectangle is guaranteed by the
+    /// application to be painted fully opaque. This explicit contract allows spatial
+    /// navigation to ignore candidates completely covered by that element.
+    /// </summary>
+    public static readonly DependencyProperty<bool> IsSpatialNavigationOccluderProperty =
+        DependencyProperty<bool>.RegisterAttached<FrameworkElement>(
+            "IsSpatialNavigationOccluder", new PropertyMetadata<bool>(false,
+                propertyChanged: OnSpatialNavigationOccluderChanged));
+
     private readonly FrameworkElement _root;
     private readonly IWclFocusHost? _focusHost;
     private readonly HashSet<FrameworkElement> _observed = new();
@@ -85,6 +95,27 @@ public sealed class WclFocusManager : IDisposable
     {
         ArgumentNullException.ThrowIfNull(element);
         element.SetValue(IsFocusScopeProperty, value);
+    }
+
+    /// <summary>Gets whether the element declares a fully opaque rectangular visual surface.</summary>
+    public static bool GetIsSpatialNavigationOccluder(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(IsSpatialNavigationOccluderProperty);
+    }
+
+    /// <summary>Declares whether the element's entire arranged rectangle is fully opaque.</summary>
+    /// <remarks>The caller is responsible for ensuring the element really paints every point in that rectangle opaquely.</remarks>
+    public static void SetIsSpatialNavigationOccluder(FrameworkElement element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(IsSpatialNavigationOccluderProperty, value);
+    }
+
+    private static void OnSpatialNavigationOccluderChanged(DependencyObject target, bool oldValue, bool newValue)
+    {
+        if (target is FrameworkElement element)
+            element.NotifyPresentationStateChanged();
     }
 
     private static void OnIsFocusScopeChanged(DependencyObject target, bool oldValue, bool newValue)
@@ -232,7 +263,7 @@ public sealed class WclFocusManager : IDisposable
     }
 
     /// <summary>Moves focus to the geometrically nearest eligible element in the requested direction.</summary>
-    /// <remarks>Directional navigation requires valid arranged geometry. It does not wrap and does not use transforms or clipping geometry.</remarks>
+    /// <remarks>Directional navigation requires valid arranged geometry. It maps RenderTransform and RenderTransformOrigin through ancestors, clips geometry against transformed ClipToBounds ancestors, and excludes fully covered candidates when a front element explicitly declares a fully opaque rectangular surface. It does not wrap.</remarks>
     public bool MoveFocus(WclFocusNavigationDirection direction)
     {
         VerifyUsable();
@@ -245,6 +276,9 @@ public sealed class WclFocusManager : IDisposable
 
         if (!TryGetVisibleGeometry(_focusedElement, out var origin))
             return false;
+        var occluders = GetSpatialOccluders();
+        if (IsFullyOccludedByFrontElement(_focusedElement, origin, occluders))
+            return false;
         FrameworkElement? best = null;
         var bestBeam = false;
         var bestPrimary = double.PositiveInfinity;
@@ -253,7 +287,8 @@ public sealed class WclFocusManager : IDisposable
         {
             if (ReferenceEquals(candidate, _focusedElement) || !candidate.IsArrangeValid)
                 continue;
-            if (!TryGetVisibleGeometry(candidate, out var bounds))
+            if (!TryGetVisibleGeometry(candidate, out var bounds) ||
+                IsFullyOccludedByFrontElement(candidate, bounds, occluders))
                 continue;
             var candidateBounds = bounds.Bounds;
             var originBounds = origin.Bounds;
@@ -309,6 +344,105 @@ public sealed class WclFocusManager : IDisposable
     }
 
     private readonly record struct FocusGeometry(WclRect Bounds, IReadOnlyList<WclPoint> Polygon);
+    private readonly record struct FocusOccluder(FrameworkElement Element, FocusGeometry Geometry);
+
+    private List<FocusOccluder> GetSpatialOccluders()
+    {
+        var result = new List<FocusOccluder>();
+        foreach (var element in EnumerateSubtree())
+        {
+            if (!GetIsSpatialNavigationOccluder(element) || !IsEffectivelyOpaque(element) ||
+                !element.IsArrangeValid || !TryGetVisibleGeometry(element, out var geometry))
+                continue;
+            result.Add(new FocusOccluder(element, geometry));
+        }
+        return result;
+    }
+
+    private static bool IsEffectivelyOpaque(FrameworkElement element)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is FrameworkElement framework &&
+                (framework.Visibility != WclVisibility.Visible || framework.Opacity < 1d - 1e-8))
+                return false;
+        }
+        return true;
+    }
+
+    private bool IsFullyOccludedByFrontElement(
+        FrameworkElement candidate,
+        FocusGeometry candidateGeometry,
+        IReadOnlyList<FocusOccluder> occluders)
+    {
+        var candidateArea = Math.Abs(GetPolygonArea(candidateGeometry.Polygon));
+        if (candidateArea < 1e-8)
+            return true;
+
+        foreach (var occluder in occluders)
+        {
+            if (ReferenceEquals(candidate, occluder.Element) ||
+                CompareVisualStackingOrder(occluder.Element, candidate) <= 0)
+                continue;
+
+            var intersection = ClipPolygon(candidateGeometry.Polygon, occluder.Geometry.Polygon);
+            if (intersection.Count < 3)
+                continue;
+
+            var intersectionArea = Math.Abs(GetPolygonArea(intersection));
+            var tolerance = Math.Max(1e-6, candidateArea * 1e-8);
+            if (candidateArea - intersectionArea <= tolerance)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns a positive value when left is rendered above right.</summary>
+    private int CompareVisualStackingOrder(UIElement left, UIElement right)
+    {
+        if (ReferenceEquals(left, right))
+            return 0;
+
+        var leftPath = GetPathFromRoot(left);
+        var rightPath = GetPathFromRoot(right);
+        var commonLength = 0;
+        while (commonLength < leftPath.Count && commonLength < rightPath.Count &&
+               ReferenceEquals(leftPath[commonLength], rightPath[commonLength]))
+            commonLength++;
+
+        if (commonLength == 0)
+            return 0;
+
+        // A descendant is drawn after its ancestor's own surface.
+        if (commonLength == leftPath.Count)
+            return -1;
+        if (commonLength == rightPath.Count)
+            return 1;
+
+        var commonAncestor = leftPath[commonLength - 1];
+        var leftBranch = leftPath[commonLength];
+        var rightBranch = rightPath[commonLength];
+        var zComparison = WclPanel.GetZIndex(leftBranch).CompareTo(WclPanel.GetZIndex(rightBranch));
+        if (zComparison != 0)
+            return zComparison;
+
+        var children = commonAncestor.VisualChildren;
+        return IndexOfReference(children, leftBranch).CompareTo(IndexOfReference(children, rightBranch));
+    }
+
+    private List<UIElement> GetPathFromRoot(UIElement element)
+    {
+        var path = new List<UIElement>();
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            path.Add(current);
+            if (ReferenceEquals(current, _root))
+                break;
+        }
+        path.Reverse();
+        return path;
+    }
 
     private static bool TryGetVisibleGeometry(FrameworkElement element, out FocusGeometry geometry)
     {
@@ -662,6 +796,16 @@ public sealed class WclFocusManager : IDisposable
         element is WclButton or WclCheckBox or WclTextBox or WclComboBox or WclListView;
 
     private static int IndexOfReference(IReadOnlyList<FrameworkElement> elements, FrameworkElement target)
+    {
+        for (var index = 0; index < elements.Count; index++)
+        {
+            if (ReferenceEquals(elements[index], target))
+                return index;
+        }
+        return -1;
+    }
+
+    private static int IndexOfReference(IReadOnlyList<UIElement> elements, UIElement target)
     {
         for (var index = 0; index < elements.Count; index++)
         {

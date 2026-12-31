@@ -678,6 +678,7 @@ public partial class FrameworkElement : UIElement
 
     internal void NotifyInheritedEnabledStateChanged() => NotifyStateChanged();
     internal void NotifyFocusScopeChanged() => NotifyStateChanged();
+    internal void NotifyPresentationStateChanged() => NotifyStateChanged();
 
     private static void OnPresentationPropertyChanged<T>(DependencyObject target, T oldValue, T newValue) =>
         ((FrameworkElement)target).NotifyStateChanged();
@@ -691,6 +692,31 @@ public partial class FrameworkElement : UIElement
 /// <summary>Base for elements that own an ordered collection of visual children.</summary>
 public abstract class WclPanel : FrameworkElement
 {
+    /// <summary>Identifies the attached sibling-rendering order property.</summary>
+    public static readonly DependencyProperty<int> ZIndexProperty =
+        DependencyProperty<int>.RegisterAttached<WclPanel>(
+            "ZIndex", new PropertyMetadata<int>(0, propertyChanged: OnZIndexChanged));
+
+    /// <summary>Gets the attached rendering order of an element; larger values render in front.</summary>
+    public static int GetZIndex(UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(ZIndexProperty);
+    }
+
+    /// <summary>Sets the attached rendering order of an element; larger values render in front.</summary>
+    public static void SetZIndex(UIElement element, int value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(ZIndexProperty, value);
+    }
+
+    private static void OnZIndexChanged(DependencyObject target, int oldValue, int newValue)
+    {
+        if (target is FrameworkElement element)
+            element.NotifyPresentationStateChanged();
+    }
+
     /// <summary>Gets the panel's ordered visual children.</summary>
     public IReadOnlyList<UIElement> Children => VisualChildren;
 

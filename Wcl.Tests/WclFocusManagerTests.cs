@@ -501,6 +501,91 @@ public sealed class WclFocusManagerTests
         Assert.Equal("🧭", WclAccessKeyManager.GetAccessKey(button));
     }
 
+    [Fact]
+    public void SpatialNavigationSkipsFullyOccludedCandidatesUsingZIndexAndStableSiblingOrder()
+    {
+        var root = new SpatialOverlayPanel();
+        var origin = new WclButton { Width = 20, Height = 20 };
+        var near = new WclButton { Width = 20, Height = 20 };
+        var far = new WclButton { Width = 20, Height = 20 };
+        var overlay = new WclBorder
+        {
+            Width = 20,
+            Height = 20,
+            RenderTransform = new WclTranslateTransform(-5, 0)
+        };
+        WclFocusManager.SetIsSpatialNavigationOccluder(overlay, true);
+        root.AddPlaced(origin, new WclRect(0, 0, 20, 20));
+        root.AddPlaced(near, new WclRect(40, 0, 20, 20));
+        root.AddPlaced(far, new WclRect(100, 0, 20, 20));
+        // Its translated rectangle covers the candidate; equal ZIndex puts the later sibling on top.
+        root.AddPlaced(overlay, new WclRect(45, 0, 20, 20));
+        root.Measure(new WclSize(140, 30));
+        root.Arrange(new WclRect(0, 0, 140, 30));
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.Equal(new FrameworkElement[] { origin, near, far }, focusManager.GetTabStops());
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(far, focusManager.FocusedElement);
+
+        // A larger ZIndex brings the candidate above the later overlay immediately.
+        WclPanel.SetZIndex(near, 1);
+        Assert.Equal(new FrameworkElement[] { origin, near, far }, focusManager.GetTabStops());
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(near, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void SpatialNavigationKeepsPartiallyCoveredCandidatesAndIgnoresTransparentOccluders()
+    {
+        var root = new SpatialOverlayPanel();
+        var origin = new WclButton { Width = 20, Height = 20 };
+        var near = new WclButton { Width = 20, Height = 20 };
+        var overlay = new WclBorder { Width = 10, Height = 20 };
+        WclFocusManager.SetIsSpatialNavigationOccluder(overlay, true);
+        root.AddPlaced(origin, new WclRect(0, 0, 20, 20));
+        root.AddPlaced(near, new WclRect(40, 0, 20, 20));
+        root.AddPlaced(overlay, new WclRect(40, 0, 10, 20));
+        root.Measure(new WclSize(80, 30));
+        root.Arrange(new WclRect(0, 0, 80, 30));
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(near, focusManager.FocusedElement);
+
+        root.Opacity = 0.5;
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(near, focusManager.FocusedElement);
+    }
+
+    private sealed class SpatialOverlayPanel : WclPanel
+    {
+        private readonly Dictionary<FrameworkElement, WclRect> _placements = new();
+
+        public void AddPlaced(FrameworkElement element, WclRect rect)
+        {
+            AddChild(element);
+            _placements.Add(element, rect);
+        }
+
+        protected override WclSize MeasureOverride(WclSize availableSize)
+        {
+            foreach (var child in Children.OfType<FrameworkElement>())
+                child.Measure(availableSize);
+            return availableSize;
+        }
+
+        protected override void ArrangeOverride(WclSize finalSize)
+        {
+            foreach (var child in Children.OfType<FrameworkElement>())
+                child.Arrange(_placements[child]);
+        }
+    }
+
     private sealed class AcceptingFocusHost : IWclFocusHost
     {
         public List<WclFocusNavigationMethod> Methods { get; } = new();
