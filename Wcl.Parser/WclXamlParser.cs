@@ -345,7 +345,7 @@ public static class WclXamlParser
                 }
                 else if (propertyName is "ContentTemplate" or "ItemTemplate")
                 {
-                    if (propertyName == "ContentTemplate" && ownerType is not ("Button" or "ContentControl" or "ContentPresenter") ||
+                    if (propertyName == "ContentTemplate" && ownerType is not ("Button" or "ContentControl" or "ContentPresenter" or "Border" or "ScrollViewer") ||
                         propertyName == "ItemTemplate" && ownerType is not ("ItemsControl" or "ListView" or "ComboBox"))
                         throw new WclException($"ContentTemplate is not supported on '{ownerType}'.", GetLocation(child));
 

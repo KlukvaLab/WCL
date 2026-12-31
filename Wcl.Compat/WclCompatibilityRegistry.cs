@@ -151,7 +151,7 @@ public static class WclCompatibilityRegistry
             var isButtonFlyout = descriptor.Kind == WclControlKind.Button &&
                 propertyElement.OwnerType == "Button" && propertyElement.Name == "Flyout" &&
                 propertyElement.Items.Count > 0;
-            var isContentTemplate = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter) &&
+            var isContentTemplate = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter or WclControlKind.Border or WclControlKind.ScrollViewer) &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ContentTemplate" &&
                 propertyElement.DataTemplate is not null;

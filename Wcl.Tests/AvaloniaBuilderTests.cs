@@ -4346,6 +4346,48 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBorderAndScrollViewerMaterializeContentTemplates()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Border Content="placeholder">
+                        <Border.ContentTemplate><DataTemplate><TextBlock Text="{Binding Title}" /></DataTemplate></Border.ContentTemplate>
+                    </Border>
+                    <ScrollViewer Content="placeholder">
+                        <ScrollViewer.ContentTemplate><DataTemplate><TextBlock Text="{Binding Title}" /></DataTemplate></ScrollViewer.ContentTemplate>
+                    </ScrollViewer>
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var border = Assert.IsAssignableFrom<WclBorder>(stack.VisualChildren[0]);
+        var scrollViewer = Assert.IsAssignableFrom<Wcl.Runtime.WclScrollViewer>(stack.VisualChildren[1]);
+
+        var borderItem = new TemplateItem("Border content");
+        var scrollItem = new TemplateItem("ScrollViewer content");
+        border.Content = borderItem;
+        scrollViewer.Content = scrollItem;
+
+        Assert.Equal("Border content", Assert.IsAssignableFrom<WclTextBlock>(border.PresentedContent).Text);
+        Assert.Equal("ScrollViewer content", Assert.IsAssignableFrom<WclTextBlock>(scrollViewer.PresentedContent).Text);
+        var nativeBorder = Assert.Single(presenter.Children.OfType<Border>());
+        var nativeScrollViewer = Assert.Single(presenter.Children.OfType<Wcl.Controls.WclScrollViewer>());
+        Assert.Equal("Border content", Assert.IsType<TextBlock>(nativeBorder.Child).Text);
+        Assert.Equal("ScrollViewer content", Assert.IsType<TextBlock>(nativeScrollViewer.Content).Text);
+
+        borderItem.Title = "Updated Border";
+        scrollItem.Title = "Updated ScrollViewer";
+        Assert.Equal("Updated Border", Assert.IsAssignableFrom<WclTextBlock>(border.PresentedContent).Text);
+        Assert.Equal("Updated ScrollViewer", Assert.IsAssignableFrom<WclTextBlock>(scrollViewer.PresentedContent).Text);
+        Assert.Equal("Updated Border", Assert.IsType<TextBlock>(nativeBorder.Child).Text);
+        Assert.Equal("Updated ScrollViewer", Assert.IsType<TextBlock>(nativeScrollViewer.Content).Text);
+    }
+
+    [Fact]
     public void RuntimeButtonAndTextBoxSynchronizeWithAvaloniaAndRouteClick()
     {
         const string xaml = """

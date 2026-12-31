@@ -549,7 +549,11 @@ public sealed class WclAvaloniaBuilder
                 throw new WclException("ScrollViewer can contain at most one content element.", element.Source);
             if (element.Children.Count == 1 && element.FindProperty("Content") is not null)
                 throw new WclException("ScrollViewer Content cannot be set both as an attribute and as a child element.", element.Source);
+            var dataTemplate = CreateRuntimeDataTemplate(element, runtimeScrollViewer);
+            if (dataTemplate is not null && element.Children.Count == 1)
+                throw new WclException("ScrollViewer cannot combine visual child content with ContentTemplate in this WCL subset.", element.Source);
             ApplyRuntimeLeafProperties(runtimeScrollViewer, element);
+            if (dataTemplate is not null) runtimeScrollViewer.ContentTemplate = dataTemplate;
             if (element.Children.Count == 1)
             {
                 var runtimeChild = BuildRuntimeChild(element.Children[0], out var nativeChild);
@@ -582,6 +586,11 @@ public sealed class WclAvaloniaBuilder
             if (!string.IsNullOrWhiteSpace(element.Name)) nativeBorder.Name = element.Name;
             if (element.Children.Count > 1)
                 throw new WclException("Border can contain only one child element.", element.Source);
+            if (element.Children.Count == 1 && element.FindProperty("Content") is not null)
+                throw new WclException("Border Content cannot be set both as an attribute and as a child element.", element.Source);
+            var dataTemplate = CreateRuntimeDataTemplate(element, runtimeBorder);
+            if (dataTemplate is not null && element.Children.Count == 1)
+                throw new WclException("Border cannot combine visual child content with ContentTemplate in this WCL subset.", element.Source);
 
             // Border has a dedicated Runtime construction path, so apply the shared
             // FrameworkElement transform parser explicitly before its property loop.
@@ -625,6 +634,11 @@ public sealed class WclAvaloniaBuilder
                         case "Background":
                             nativeBorder.Background = ParseBrushProperty(property);
                             break;
+                        case "Content":
+                            runtimeBorder.Content = property.StaticResourceReference is null
+                                ? property.Value
+                                : ResolveResourceValue(property);
+                            break;
                         case "Width": runtimeBorder.Width = ParseSize(value); break;
                         case "Height": runtimeBorder.Height = ParseSize(value); break;
                         case "Margin": runtimeBorder.Margin = ParseRuntimeThicknessProperty(property); break;
@@ -649,6 +663,7 @@ public sealed class WclAvaloniaBuilder
                 }
             }
 
+            if (dataTemplate is not null) runtimeBorder.ContentTemplate = dataTemplate;
             if (element.Children.Count == 1)
             {
                 var runtimeChild = BuildRuntimeChild(element.Children[0], out var nativeChild);
