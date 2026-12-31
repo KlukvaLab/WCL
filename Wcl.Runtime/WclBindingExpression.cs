@@ -313,7 +313,7 @@ public sealed class WclBindingExpression : IDisposable
             if (!IsRefreshCurrent(writeGeneration) || finalProperty?.SetMethod is not { IsPublic: true } ||
                 finalProperty.GetIndexParameters().Length != 0 || !IsPropertyAllowed(finalProperty) ||
                 !IsRefreshCurrent(writeGeneration)) return;
-            if (!TryConvertSourceValue(args.Value, finalProperty.PropertyType, out var value))
+            if (!TryConvertSourceValue(args.Value, finalProperty.PropertyType, writeGeneration, out var value))
             {
                 if (!IsRefreshCurrent(writeGeneration)) return;
                 ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingConversionFailed,
@@ -322,6 +322,9 @@ public sealed class WclBindingExpression : IDisposable
                     "TwoWayWriteBack", finalProperty.PropertyType.Name);
                 return;
             }
+            // Conversion can execute application code (for example an IEnumerable
+            // enumerator or IConvertible implementation) and may dispose this binding.
+            if (!IsRefreshCurrent(writeGeneration)) return;
             var existingValue = finalProperty.GetValue(current);
             if (!IsRefreshCurrent(writeGeneration)) return;
             var valueChanged = !Equals(existingValue, value);
@@ -341,8 +344,14 @@ public sealed class WclBindingExpression : IDisposable
         }
     }
 
-    private static bool TryConvertSourceValue(object? value, Type targetType, out object? result)
+    private bool TryConvertSourceValue(object? value, Type targetType, int writeGeneration, out object? result)
     {
+        if (!IsRefreshCurrent(writeGeneration))
+        {
+            result = null;
+            return false;
+        }
+
         var nullableType = Nullable.GetUnderlyingType(targetType);
         var effectiveType = nullableType ?? targetType;
         if (nullableType is not null && value is string emptyText && string.IsNullOrWhiteSpace(emptyText))
@@ -365,9 +374,16 @@ public sealed class WclBindingExpression : IDisposable
             result = value;
             return true;
         }
-        if (value is IEnumerable enumerable && value is not string &&
-            TryConvertCollectionValue(enumerable, effectiveType, out result))
-            return true;
+        if (value is IEnumerable enumerable && value is not string)
+        {
+            if (TryConvertCollectionValue(enumerable, effectiveType, writeGeneration, out result))
+                return IsRefreshCurrent(writeGeneration);
+            if (!IsRefreshCurrent(writeGeneration))
+            {
+                result = null;
+                return false;
+            }
+        }
         try
         {
             if (effectiveType.IsEnum)
@@ -417,6 +433,11 @@ public sealed class WclBindingExpression : IDisposable
             {
                 result = Convert.ChangeType(value, effectiveType, System.Globalization.CultureInfo.InvariantCulture);
             }
+            if (!IsRefreshCurrent(writeGeneration))
+            {
+                result = null;
+                return false;
+            }
             return result is null || IsFiniteFloatingPointValue(effectiveType, result);
         }
         catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException or ArgumentException)
@@ -426,18 +447,21 @@ public sealed class WclBindingExpression : IDisposable
         }
     }
 
-    private static bool TryConvertCollectionValue(IEnumerable values, Type targetType, out object? result)
+    private bool TryConvertCollectionValue(IEnumerable values, Type targetType, int writeGeneration, out object? result)
     {
         result = null;
         if (targetType.IsArray)
         {
-            if (targetType.GetArrayRank() != 1) return false;
+            if (targetType.GetArrayRank() != 1 ||
+                !TryReadCollectionValues(values, writeGeneration, out var arrayItems) ||
+                !IsRefreshCurrent(writeGeneration))
+                return false;
+
             var elementType = targetType.GetElementType()!;
-            var items = values.Cast<object?>().ToArray();
-            var array = Array.CreateInstance(elementType, items.Length);
-            for (var index = 0; index < items.Length; index++)
+            var array = Array.CreateInstance(elementType, arrayItems.Count);
+            for (var index = 0; index < arrayItems.Count; index++)
             {
-                var item = items[index];
+                var item = arrayItems[index];
                 if (item is null ? elementType.IsValueType && Nullable.GetUnderlyingType(elementType) is null
                     : !elementType.IsInstanceOfType(item)) return false;
                 array.SetValue(item, index);
@@ -451,10 +475,12 @@ public sealed class WclBindingExpression : IDisposable
                 ? targetType
                 : targetType.GetInterfaces().FirstOrDefault(type => type.IsGenericType &&
                     type.GetGenericTypeDefinition() == typeof(IEnumerable<>));
-        if (enumerableType is null) return false;
+        if (enumerableType is null ||
+            !TryReadCollectionValues(values, writeGeneration, out var itemValues) ||
+            !IsRefreshCurrent(writeGeneration))
+            return false;
 
         var itemType = enumerableType.GetGenericArguments()[0];
-        var itemValues = values.Cast<object?>().ToArray();
         foreach (var item in itemValues)
         {
             if (item is null ? itemType.IsValueType && Nullable.GetUnderlyingType(itemType) is null
@@ -480,6 +506,36 @@ public sealed class WclBindingExpression : IDisposable
         }
 
         return false;
+    }
+
+    private bool TryReadCollectionValues(IEnumerable values, int writeGeneration, out List<object?> items)
+    {
+        items = new List<object?>();
+        IEnumerator? enumerator = null;
+        try
+        {
+            if (!IsRefreshCurrent(writeGeneration)) return false;
+            enumerator = values.GetEnumerator();
+            if (!IsRefreshCurrent(writeGeneration)) return false;
+
+            while (true)
+            {
+                if (!IsRefreshCurrent(writeGeneration)) return false;
+                var hasNext = enumerator.MoveNext();
+                if (!IsRefreshCurrent(writeGeneration)) return false;
+                if (!hasNext) return true;
+
+                var item = enumerator.Current;
+                if (!IsRefreshCurrent(writeGeneration)) return false;
+                items.Add(item);
+            }
+        }
+        finally
+        {
+            // Enumerator disposal is cleanup and must run even when a callback disposed
+            // the binding while MoveNext / Current was executing.
+            (enumerator as IDisposable)?.Dispose();
+        }
     }
 
     private static bool IsNumericType(Type type) => Type.GetTypeCode(type) is
@@ -669,7 +725,7 @@ public sealed class WclBindingExpression : IDisposable
         var failingSegment = changedSegment;
         try
         {
-            object? current = changedSegment == 0 ? _sourceResolver() : GetValueAt(changedSegment - 1);
+            object? current = changedSegment == 0 ? _sourceResolver() : GetValueAt(changedSegment - 1, refreshGeneration);
             if (!IsRefreshCurrent(refreshGeneration)) return;
             if (current is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
             for (var index = changedSegment; index < _segments.Length; index++)
@@ -819,14 +875,19 @@ public sealed class WclBindingExpression : IDisposable
         if (IsRefreshCurrent(generation)) _apply(_hasFallbackValue ? _fallbackValue : null);
     }
 
-    private object? GetValueAt(int segmentIndex)
+    private object? GetValueAt(int segmentIndex, int refreshGeneration)
     {
+        if (!IsRefreshCurrent(refreshGeneration)) return null;
         object? current = _sourceResolver();
+        if (!IsRefreshCurrent(refreshGeneration)) return null;
+
         for (var index = 0; index <= segmentIndex && current is not null; index++)
         {
+            if (!IsRefreshCurrent(refreshGeneration)) return null;
             var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
-            if (property is null) return null;
+            if (!IsRefreshCurrent(refreshGeneration) || property is null) return null;
             current = property.GetValue(current);
+            if (!IsRefreshCurrent(refreshGeneration)) return null;
         }
         return current;
     }

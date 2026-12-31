@@ -554,6 +554,25 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void ReentrantDataContextChangeStopsResolvingStaleIntermediatePath()
+    {
+        var oldLeaf = new NestedBindingLeaf("old");
+        var oldMiddle = new NestedBindingMiddle(oldLeaf);
+        var oldRoot = new NestedBindingRoot(oldMiddle);
+        var target = new WclTextBlock { DataContext = oldRoot };
+        var newRoot = new NestedBindingRoot(new NestedBindingMiddle(new NestedBindingLeaf("new")));
+        using var binding = WclBindingExpression.Bind(target, "First.Second.Value",
+            value => target.Text = value?.ToString() ?? string.Empty);
+        var staleReadsBeforeNotification = oldMiddle.SecondReads;
+        oldRoot.OnFirstRead = () => target.DataContext = newRoot;
+
+        oldLeaf.NotifyValueChanged();
+
+        Assert.Equal("new", target.Text);
+        Assert.Equal(staleReadsBeforeNotification, oldMiddle.SecondReads);
+    }
+
+    [Fact]
     public void ReentrantDataContextChangeDuringGetterPreventsStaleOuterApply()
     {
         var source = new ReentrantDataContextGetterModel("stale");
@@ -1002,6 +1021,36 @@ public sealed class WclBindingLifecycleTests
         Assert.Equal(0, source.SetterCalls);
         Assert.Equal("prior", source.Value.ToString());
         binding.Dispose();
+    }
+
+    [Fact]
+    public void TwoWayWriteBackDoesNotReadSourceAfterCollectionConversionDisposesBinding()
+    {
+        var target = new NumericPayloadTextBox();
+        var source = new CollectionWriteBackModel();
+        target.DataContext = source;
+        using var binding = WclBindingExpression.Bind(target, "Value", _ => { },
+            twoWay: true, twoWayTargetPropertyName: nameof(WclTextBox.Text));
+
+        target.EmitTargetValue(new ReentrantEnumerable(() => target.DisposeBindings()));
+
+        Assert.Equal(1, source.GetterCalls);
+        Assert.Equal(0, source.SetterCalls);
+    }
+
+    [Fact]
+    public void TwoWayWriteBackDoesNotReadSourceAfterConvertibleDisposesBinding()
+    {
+        var target = new NumericPayloadTextBox();
+        var source = new ConvertibleWriteBackModel();
+        target.DataContext = source;
+        using var binding = WclBindingExpression.Bind(target, "Value", _ => { },
+            twoWay: true, twoWayTargetPropertyName: nameof(WclTextBox.Text));
+
+        target.EmitTargetValue(new DisposingConvertible(() => target.DisposeBindings()));
+
+        Assert.Equal(1, source.GetterCalls);
+        Assert.Equal(0, source.SetterCalls);
     }
 
     [Fact]
@@ -1806,6 +1855,140 @@ public sealed class WclBindingLifecycleTests
         }
         public void NotifyValueChanged() =>
             _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class NestedBindingRoot(NestedBindingMiddle middle) : INotifyPropertyChanged
+    {
+        public Action? OnFirstRead { get; set; }
+        public NestedBindingMiddle First
+        {
+            get
+            {
+                var callback = OnFirstRead;
+                OnFirstRead = null;
+                callback?.Invoke();
+                return middle;
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    private sealed class NestedBindingMiddle(NestedBindingLeaf leaf) : INotifyPropertyChanged
+    {
+        public int SecondReads { get; private set; }
+        public NestedBindingLeaf Second
+        {
+            get
+            {
+                SecondReads++;
+                return leaf;
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    private sealed class NestedBindingLeaf(string value) : INotifyPropertyChanged
+    {
+        public string Value => value;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void NotifyValueChanged() =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class CollectionWriteBackModel
+    {
+        private IEnumerable<int> _value = new[] { 1 };
+        public int GetterCalls { get; private set; }
+        public int SetterCalls { get; private set; }
+        public IEnumerable<int> Value
+        {
+            get
+            {
+                GetterCalls++;
+                return _value;
+            }
+            set
+            {
+                SetterCalls++;
+                _value = value;
+            }
+        }
+    }
+
+    private sealed class ReentrantEnumerable(Action onFirstMove) : System.Collections.IEnumerable
+    {
+        public System.Collections.IEnumerator GetEnumerator() => new ReentrantEnumerator(onFirstMove);
+    }
+
+    private sealed class ReentrantEnumerator(Action onFirstMove) : System.Collections.IEnumerator, IDisposable
+    {
+        private bool _yielded;
+        public object Current => 2;
+        public bool MoveNext()
+        {
+            if (_yielded) return false;
+            _yielded = true;
+            onFirstMove();
+            return true;
+        }
+        public void Reset() => _yielded = false;
+        public void Dispose() { }
+    }
+
+    private sealed class ConvertibleWriteBackModel
+    {
+        private ConvertibleWriteBackValue _value = new();
+        public int GetterCalls { get; private set; }
+        public int SetterCalls { get; private set; }
+        public ConvertibleWriteBackValue Value
+        {
+            get
+            {
+                GetterCalls++;
+                return _value;
+            }
+            set
+            {
+                SetterCalls++;
+                _value = value;
+            }
+        }
+    }
+
+    private sealed class ConvertibleWriteBackValue { }
+
+    private sealed class DisposingConvertible(Action onConvert) : IConvertible
+    {
+        public TypeCode GetTypeCode() => TypeCode.Object;
+        public bool ToBoolean(IFormatProvider? provider) => throw new InvalidCastException();
+        public byte ToByte(IFormatProvider? provider) => throw new InvalidCastException();
+        public char ToChar(IFormatProvider? provider) => throw new InvalidCastException();
+        public DateTime ToDateTime(IFormatProvider? provider) => throw new InvalidCastException();
+        public decimal ToDecimal(IFormatProvider? provider) => throw new InvalidCastException();
+        public double ToDouble(IFormatProvider? provider) => throw new InvalidCastException();
+        public short ToInt16(IFormatProvider? provider) => throw new InvalidCastException();
+        public int ToInt32(IFormatProvider? provider) => throw new InvalidCastException();
+        public long ToInt64(IFormatProvider? provider) => throw new InvalidCastException();
+        public sbyte ToSByte(IFormatProvider? provider) => throw new InvalidCastException();
+        public float ToSingle(IFormatProvider? provider) => throw new InvalidCastException();
+        public string ToString(IFormatProvider? provider) => throw new InvalidCastException();
+        public object ToType(Type conversionType, IFormatProvider? provider)
+        {
+            onConvert();
+            if (conversionType != typeof(ConvertibleWriteBackValue)) throw new InvalidCastException();
+            return new ConvertibleWriteBackValue();
+        }
+        public ushort ToUInt16(IFormatProvider? provider) => throw new InvalidCastException();
+        public uint ToUInt32(IFormatProvider? provider) => throw new InvalidCastException();
+        public ulong ToUInt64(IFormatProvider? provider) => throw new InvalidCastException();
     }
 
     private sealed class MultiTwoWayModel : INotifyPropertyChanged
