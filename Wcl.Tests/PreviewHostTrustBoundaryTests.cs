@@ -92,6 +92,31 @@ public sealed class PreviewHostTrustBoundaryTests
     }
 
     [Fact]
+    public void UntrustedDocumentsCannotInstallReflectiveGroupMemberPaths()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ListView GroupMemberPath="DangerousKey">
+                    <ListViewItem Content="A" />
+                    <ListViewItem Content="B" />
+                </ListView>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
+            Assert.Equal(string.Empty, listView.GroupMemberPath);
+            Assert.Equal(2, listView.Items.Count);
+            Assert.DoesNotContain(listView.Items, item => item is Wcl.Controls.WclListViewGroupHeader);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void PreviewHostOptInStillRejectsUnknownHandlerNames()
     {
         const string xaml = """
