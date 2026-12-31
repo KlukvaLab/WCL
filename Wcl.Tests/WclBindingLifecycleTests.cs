@@ -194,6 +194,50 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void InheritedDataContextBindingTracksParentChangesAndVisualReparenting()
+    {
+        var firstSource = new ObservableValue("first");
+        var replacementSource = new ObservableValue("replacement");
+        var secondTreeSource = new ObservableValue("second-tree");
+        var finalSource = new ObservableValue("final");
+        var firstRoot = new TestPanel { DataContext = firstSource };
+        var secondRoot = new TestPanel { DataContext = secondTreeSource };
+        var target = new WclTextBlock();
+        firstRoot.AddChild(target);
+
+        using var binding = WclBindingExpression.Bind(target, "Value", value =>
+            target.Text = value?.ToString() ?? string.Empty);
+
+        Assert.Equal("first", target.Text);
+        Assert.Equal(1, firstSource.ActiveSubscriptions);
+
+        firstRoot.DataContext = replacementSource;
+        Assert.Equal("replacement", target.Text);
+        Assert.Equal(0, firstSource.ActiveSubscriptions);
+        Assert.Equal(1, replacementSource.ActiveSubscriptions);
+
+        firstRoot.RemoveChild(target);
+        secondRoot.AddChild(target);
+        Assert.Equal("second-tree", target.Text);
+        Assert.Equal(0, replacementSource.ActiveSubscriptions);
+        Assert.Equal(1, secondTreeSource.ActiveSubscriptions);
+
+        firstRoot.DataContext = new ObservableValue("detached-parent-update");
+        Assert.Equal("second-tree", target.Text);
+        Assert.Equal(0, replacementSource.ActiveSubscriptions);
+
+        secondRoot.DataContext = finalSource;
+        Assert.Equal("final", target.Text);
+        Assert.Equal(0, secondTreeSource.ActiveSubscriptions);
+        Assert.Equal(1, finalSource.ActiveSubscriptions);
+
+        binding.Dispose();
+        Assert.Equal(0, finalSource.ActiveSubscriptions);
+        secondRoot.DataContext = new ObservableValue("after-dispose");
+        Assert.Equal("final", target.Text);
+    }
+
+    [Fact]
     public void RepeatedDataContextReplacementKeepsOnlyCurrentSourceSubscribed()
     {
         var first = new ObservableValue("first");

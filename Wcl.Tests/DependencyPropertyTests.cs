@@ -249,6 +249,20 @@ public sealed class DependencyPropertyTests
     }
 
     [Fact]
+    public void FailedOuterCallbackRollsBackOnlyItsPropertyAndKeepsCompletedCrossPropertyMutation()
+    {
+        var owner = new ThrowingCascadeOwner();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            owner.SetValue(ThrowingCascadeOwner.SourceProperty, 4));
+
+        Assert.Equal(0, owner.GetValue(ThrowingCascadeOwner.SourceProperty));
+        Assert.False(owner.HasLocalValue(ThrowingCascadeOwner.SourceProperty));
+        Assert.Equal(5, owner.GetValue(ThrowingCascadeOwner.DerivedProperty));
+        Assert.True(owner.HasLocalValue(ThrowingCascadeOwner.DerivedProperty));
+    }
+
+    [Fact]
     public void PropertyChangedCallbackCanMutateADifferentProperty()
     {
         var owner = new CascadingOwner();
@@ -268,6 +282,23 @@ public sealed class DependencyPropertyTests
 
         private static void OnValueChanged(DependencyObject owner, int _, int newValue) =>
             ((ReentrantOwner)owner).SetValue(ValueProperty, newValue + 1);
+    }
+
+    private sealed class ThrowingCascadeOwner : DependencyObject
+    {
+        public static readonly DependencyProperty<int> SourceProperty =
+            DependencyProperty<int>.Register<ThrowingCascadeOwner>(
+                "Source",
+                new PropertyMetadata<int>(0, propertyChanged: OnSourceChanged));
+
+        public static readonly DependencyProperty<int> DerivedProperty =
+            DependencyProperty<int>.Register<ThrowingCascadeOwner>("Derived", new PropertyMetadata<int>());
+
+        private static void OnSourceChanged(DependencyObject owner, int _, int newValue)
+        {
+            ((ThrowingCascadeOwner)owner).SetValue(DerivedProperty, newValue + 1);
+            throw new InvalidOperationException("Outer callback failed after updating a different property.");
+        }
     }
 
     private sealed class CascadingOwner : DependencyObject
