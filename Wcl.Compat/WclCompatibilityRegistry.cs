@@ -200,7 +200,8 @@ public static class WclCompatibilityRegistry
         "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan";
 
     private static bool IsSupportedFocusManagerAttachedProperty(string name, WclControlKind kind) =>
-        name is "FocusManager.IsFocusScope" or "FocusManager.IsSpatialNavigationOccluder" or "AccessKeyManager.AccessKey" && kind is
+        name is "FocusManager.IsFocusScope" or "FocusManager.IsSpatialNavigationOccluder" or
+            "AccessKeyManager.AccessKey" or "IsAccessKeyScope" or "AccessKeyScopeOwner" && kind is
             WclControlKind.Grid or WclControlKind.StackPanel or WclControlKind.Border or
             WclControlKind.ContentPresenter or WclControlKind.TextBlock or WclControlKind.Button or
             WclControlKind.CheckBox or WclControlKind.ComboBox or WclControlKind.ItemsControl or

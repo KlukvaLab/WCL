@@ -208,8 +208,8 @@ public sealed class WclFocusManager : IDisposable
 
     /// <summary>
     /// Selects the next duplicate access-key target in visual order. A different key,
-    /// a different active scope, or a target that is no longer eligible restarts at
-    /// the first current match.
+    /// a different active access-key scope, or a target that is no longer eligible
+    /// restarts at the first current match. The scope may be an external ScopeOwner.
     /// </summary>
     internal FrameworkElement? SelectNextAccessKeyTarget(
         string key,
@@ -218,7 +218,7 @@ public sealed class WclFocusManager : IDisposable
     {
         VerifyUsable();
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        ValidateFocusScope(scope);
+        scope.VerifyAccess();
         ArgumentNullException.ThrowIfNull(matches);
         if (matches.Count == 0)
         {

@@ -301,13 +301,19 @@ public sealed class WclAvaloniaPresenter : Panel
     private void SetRuntimeAccessKeyCuesVisible(bool visible)
     {
         _showingRuntimeAccessKeyCues = visible;
-        var activeScope = _runtimeFocusManager?.ActiveFocusScope ?? _runtimeRoot;
+        var focusManager = _runtimeFocusManager;
+        var activeScope = focusManager is null
+            ? _runtimeRoot
+            : WclAccessKeyManager.GetActiveAccessKeyScope(_runtimeRoot, focusManager);
+        var activeFocusScope = focusManager?.ActiveFocusScope ?? _runtimeRoot;
         foreach (var accessText in this.GetVisualDescendants().OfType<global::Avalonia.Controls.Primitives.AccessText>())
         {
             var runtimeText = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(accessText);
             var accessKeyOwner = FindAccessKeyOwner(runtimeText);
-            var isInActiveScope = accessKeyOwner is not null &&
-                IsWithinFocusScope(accessKeyOwner, activeScope);
+            var elementScope = accessKeyOwner is null
+                ? null
+                : WclAccessKeyManager.GetAccessKeyScopeForElement(accessKeyOwner, activeFocusScope);
+            var isInActiveScope = accessKeyOwner is not null && ReferenceEquals(elementScope, activeScope);
             accessText.ShowAccessKey = visible && isInActiveScope &&
                 accessKeyOwner is not null && IsEligibleAccessKeyOwner(accessKeyOwner);
         }
@@ -323,16 +329,6 @@ public sealed class WclAvaloniaPresenter : Panel
                 return frameworkElement;
         }
         return null;
-    }
-
-    private static bool IsWithinFocusScope(FrameworkElement element, FrameworkElement scope)
-    {
-        for (UIElement? current = element; current is not null; current = current.Parent)
-        {
-            if (ReferenceEquals(current, scope))
-                return true;
-        }
-        return false;
     }
 
     private static bool IsEligibleAccessKeyOwner(FrameworkElement element)

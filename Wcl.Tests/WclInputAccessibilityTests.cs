@@ -245,6 +245,83 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeBuilderBindsAccessKeyScopeOwnerAcrossBranchesAndShowsSharedCues()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <StackPanel IsAccessKeyScope="True">
+                        <Button Content="Shared action" AccessKeyManager.AccessKey="x" />
+                    </StackPanel>
+                    <StackPanel AccessKeyScopeOwner="{Binding ScopeOwner}">
+                        <Button Content="Flyout action" AccessKeyManager.AccessKey="x" />
+                    </StackPanel>
+                    <Button Content="Unrelated action" AccessKeyManager.AccessKey="x" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new AccessKeyScopeOwnerModel();
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var scopePresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[0]);
+        var popupPresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[1]);
+        var sharedNative = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[0]);
+        var popupNative = Assert.IsType<Wcl.Controls.WclButton>(popupPresenter.Children[0]);
+        var unrelatedNative = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
+        var scope = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var sharedButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(scope.VisualChildren[0]);
+        var popupBranch = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+        var popupButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(popupBranch.VisualChildren[0]);
+        var unrelatedButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[2]);
+        model.ScopeOwner = scope;
+        Assert.Same(scope, Wcl.Runtime.WclAccessKeyManager.GetAccessKeyScopeOwner(popupBranch));
+
+        var activations = new List<string>();
+        sharedButton.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("shared"));
+        popupButton.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("popup"));
+        unrelatedButton.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("unrelated"));
+
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(focusManager.TryFocus(popupButton));
+            var sharedCue = Assert.Single(sharedNative.GetVisualDescendants().OfType<AccessText>());
+            var popupCue = Assert.Single(popupNative.GetVisualDescendants().OfType<AccessText>());
+            var unrelatedCue = Assert.Single(unrelatedNative.GetVisualDescendants().OfType<AccessText>());
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.True(sharedCue.ShowAccessKey);
+            Assert.True(popupCue.ShowAccessKey);
+            Assert.False(unrelatedCue.ShowAccessKey);
+
+            Assert.True(Wcl.Runtime.WclAccessKeyManager.TryInvokeAccessKey(
+                presenter.RuntimeRoot, "x", focusManager));
+            Assert.True(Wcl.Runtime.WclAccessKeyManager.TryInvokeAccessKey(
+                presenter.RuntimeRoot, "x", focusManager));
+            Assert.Equal(new[] { "shared", "popup" }, activations);
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.False(sharedCue.ShowAccessKey);
+            Assert.False(popupCue.ShowAccessKey);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeFocusScopeSupportsLiveOneWayBinding()
     {
         const string xaml = """
@@ -986,6 +1063,24 @@ public sealed class WclInputAccessibilityTests
         Assert.Equal(4, button.TabIndex);
         Assert.Equal("Continue action", AutomationProperties.GetName(button));
         Assert.Equal("continue", AutomationProperties.GetAutomationId(button));
+    }
+
+    private sealed class AccessKeyScopeOwnerModel : System.ComponentModel.INotifyPropertyChanged
+    {
+        private Wcl.Runtime.FrameworkElement? _scopeOwner;
+
+        public Wcl.Runtime.FrameworkElement? ScopeOwner
+        {
+            get => _scopeOwner;
+            set
+            {
+                if (ReferenceEquals(_scopeOwner, value)) return;
+                _scopeOwner = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ScopeOwner)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
 
     private sealed class FocusMetadataModel : System.ComponentModel.INotifyPropertyChanged

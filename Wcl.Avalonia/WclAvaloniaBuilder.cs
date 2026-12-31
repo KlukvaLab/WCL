@@ -1642,20 +1642,58 @@ public sealed class WclAvaloniaBuilder
 
     private bool TryApplyRuntimeAccessKeyProperty(FrameworkElement runtimeElement, WclProperty property)
     {
-        if (property.Name != "AccessKeyManager.AccessKey")
-            return false;
-        if (property.BindingReference is not null || property.StaticResourceReference is not null ||
-            property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
-            throw new WclException("AccessKeyManager.AccessKey accepts a literal single character in this WCL subset.", property.Source);
-        try
+        switch (property.Name)
         {
-            WclAccessKeyManager.SetAccessKey(runtimeElement, property.Value);
+            case "AccessKeyManager.AccessKey":
+                if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                    property.DynamicResourceReference is not null || property.TemplateBindingReference is not null)
+                    throw new WclException("AccessKeyManager.AccessKey accepts a literal single character in this WCL subset.", property.Source);
+                try
+                {
+                    WclAccessKeyManager.SetAccessKey(runtimeElement, property.Value);
+                }
+                catch (ArgumentException exception)
+                {
+                    throw new WclException("AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.", property.Source, exception);
+                }
+                return true;
+
+            case "IsAccessKeyScope":
+                if (property.BindingReference is { } scopeBinding)
+                {
+                    BindRuntimeValue(runtimeElement, property, scopeBinding,
+                        value => WclAccessKeyManager.SetIsAccessKeyScope(runtimeElement, BindingBoolean(value, property)));
+                    return true;
+                }
+                if (property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
+                    property.TemplateBindingReference is not null || !bool.TryParse(property.Value.Trim(), out var isScope))
+                    throw new WclException("IsAccessKeyScope supports a Boolean literal or OneWay/OneTime Binding in this WCL subset.", property.Source);
+                WclAccessKeyManager.SetIsAccessKeyScope(runtimeElement, isScope);
+                return true;
+
+            case "AccessKeyScopeOwner":
+                if (property.BindingReference is not { } ownerBinding ||
+                    property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
+                    property.TemplateBindingReference is not null)
+                    throw new WclException("AccessKeyScopeOwner requires a OneWay/OneTime Binding that resolves to a FrameworkElement access-key scope.", property.Source);
+                BindRuntimeValue(runtimeElement, property, ownerBinding, value =>
+                {
+                    if (value is not null && value is not FrameworkElement)
+                        throw new WclException("AccessKeyScopeOwner binding must resolve to a FrameworkElement or null.", property.Source);
+                    try
+                    {
+                        WclAccessKeyManager.SetAccessKeyScopeOwner(runtimeElement, (FrameworkElement?)value);
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        throw new WclException("AccessKeyScopeOwner must reference an element with IsAccessKeyScope=True.", property.Source, exception);
+                    }
+                });
+                return true;
+
+            default:
+                return false;
         }
-        catch (ArgumentException exception)
-        {
-            throw new WclException("AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.", property.Source, exception);
-        }
-        return true;
     }
 
     private bool TryApplyRuntimeStackingProperty(FrameworkElement runtimeElement, WclProperty property)
@@ -2393,7 +2431,8 @@ public sealed class WclAvaloniaBuilder
                 "IsEnabled" or "Opacity" or "Visibility")
                 continue; // The WCL runtime root owns layout and common framework properties.
 
-            if (control is WclAvaloniaPresenter && property.Name == "FocusManager.IsFocusScope")
+            if (control is WclAvaloniaPresenter && property.Name is
+                "FocusManager.IsFocusScope" or "IsAccessKeyScope" or "AccessKeyScopeOwner")
                 continue; // Already applied to the Runtime root by its FrameworkElement property pass.
 
             if (property.Name == "Style")

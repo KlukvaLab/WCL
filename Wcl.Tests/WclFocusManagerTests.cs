@@ -668,6 +668,66 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void AccessKeyScopeOwnerSharesKeysAcrossBranchesAndExcludesNestedScopes()
+    {
+        var root = new WclStackPanel();
+        var sharedScopeOwner = new WclStackPanel();
+        var firstBranch = new WclStackPanel();
+        var popupBranch = new WclStackPanel();
+        var nestedScope = new WclStackPanel();
+        var first = new WclButton();
+        var popup = new WclButton();
+        var nested = new WclButton();
+        var outside = new WclButton();
+
+        WclAccessKeyManager.SetIsAccessKeyScope(sharedScopeOwner, true);
+        WclAccessKeyManager.SetIsAccessKeyScope(nestedScope, true);
+        WclAccessKeyManager.SetAccessKey(first, "x");
+        WclAccessKeyManager.SetAccessKey(popup, "x");
+        WclAccessKeyManager.SetAccessKey(nested, "x");
+        WclAccessKeyManager.SetAccessKey(outside, "x");
+        WclAccessKeyManager.SetAccessKeyScopeOwner(firstBranch, sharedScopeOwner);
+        WclAccessKeyManager.SetAccessKeyScopeOwner(popupBranch, sharedScopeOwner);
+        firstBranch.AddChild(first);
+        popupBranch.AddChild(popup);
+        nestedScope.AddChild(nested);
+        root.AddChild(firstBranch);
+        root.AddChild(popupBranch);
+        root.AddChild(nestedScope);
+        root.AddChild(outside);
+
+        using var focusManager = new WclFocusManager(root);
+        var activations = new List<string>();
+        first.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("scope"));
+        popup.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("popup"));
+        nested.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("nested"));
+        outside.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("outside"));
+
+        Assert.True(focusManager.TryFocus(popup));
+        Assert.Same(sharedScopeOwner, WclAccessKeyManager.GetActiveAccessKeyScope(root, focusManager));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+
+        Assert.Equal(new[] { "scope", "popup" }, activations);
+        Assert.Same(root, WclAccessKeyManager.GetAccessKeyScopeForElement(outside, root));
+    }
+
+    [Fact]
+    public void AccessKeyScopeOwnerRequiresAnExplicitScopeAndStopsApplyingWhenOwnerFlagIsCleared()
+    {
+        var element = new WclStackPanel();
+        var owner = new WclStackPanel();
+        Assert.Throws<ArgumentException>(() => WclAccessKeyManager.SetAccessKeyScopeOwner(element, owner));
+
+        WclAccessKeyManager.SetIsAccessKeyScope(owner, true);
+        WclAccessKeyManager.SetAccessKeyScopeOwner(element, owner);
+        Assert.Same(owner, WclAccessKeyManager.GetAccessKeyScopeOwner(element));
+
+        WclAccessKeyManager.SetIsAccessKeyScope(owner, false);
+        Assert.Null(WclAccessKeyManager.GetAccessKeyScopeOwner(element));
+    }
+
+    [Fact]
     public void AccessKeyRejectsInvalidValuesAndSkipsDisabledAncestors()
     {
         var root = new WclStackPanel { IsEnabled = false };
