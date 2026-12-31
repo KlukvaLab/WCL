@@ -495,12 +495,13 @@ public sealed class WclBindingExpression : IDisposable
                 int segment;
                 lock (_dispatchGate)
                 {
-                    if (_disposed || generation != _dispatchGeneration) return;
+                    if (_disposed || generation != _dispatchGeneration || !_refreshPending) return;
                     segment = _pendingRefreshSegment;
-                    _pendingRefreshSegment = int.MaxValue;
-                    _refreshPending = false;
                 }
-                RefreshPath(segment);
+                // Leave the pending segment in the shared slot until RefreshPath claims
+                // it under the same gate. A concurrent owner-thread or worker notification
+                // can then lower the segment instead of being erased in this gap.
+                RefreshPath(segment, generation);
             });
         }
         catch
@@ -517,15 +518,24 @@ public sealed class WclBindingExpression : IDisposable
         }
     }
 
-    private void RefreshPath(int changedSegment = 0)
+    private void RefreshPath(int changedSegment = 0, int? expectedDispatchGeneration = null)
     {
         _target.VerifyAccess();
         int refreshGeneration;
         lock (_dispatchGate)
         {
-            if (_disposed) return;
-            // An owner-thread refresh supersedes any queued worker notification and
-            // any older refresh currently executing user-controlled getters/accessors.
+            if (_disposed ||
+                (expectedDispatchGeneration is int expected && expected != _dispatchGeneration))
+                return;
+
+            // A direct owner-thread refresh must not discard an earlier queued worker
+            // change. Rebuild from the earliest segment observed by either notification.
+            if (_refreshPending)
+                changedSegment = Math.Min(changedSegment, _pendingRefreshSegment);
+
+            // Claim any queued work atomically with advancing the generation. A worker
+            // notification arriving after this point receives the new generation and
+            // remains queued for a later pass instead of being invalidated by this one.
             refreshGeneration = ++_dispatchGeneration;
             _refreshPending = false;
             _pendingRefreshSegment = int.MaxValue;

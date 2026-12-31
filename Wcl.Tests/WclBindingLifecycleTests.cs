@@ -167,6 +167,38 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void OwnerThreadPartialRefreshPreservesEarlierQueuedWorkerSegment()
+    {
+        var dispatcher = new OwnerThreadQueuedBindingDispatcher();
+        var oldLeaf = new ObservableValue("old");
+        var oldNode = new ObservablePath(oldLeaf);
+        var root = new ObservableBindingRoot(oldNode);
+        var target = new WclTextBlock { DataContext = root };
+        using var binding = WclBindingExpression.Bind(target, "Node.Nested.Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            dispatcher: dispatcher);
+
+        var replacementLeaf = new ObservableValue("replacement");
+        var replacementNode = new ObservablePath(replacementLeaf);
+        var worker = new Thread(() => root.Node = replacementNode);
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, dispatcher.PendingCount);
+
+        // This notification comes from the old leaf on the owner thread. Its partial
+        // refresh must also consume the queued root replacement, not keep oldNode bound.
+        oldLeaf.Value = "owner-thread-change";
+        Assert.Equal("replacement", target.Text);
+
+        var finalLeaf = new ObservableValue("final");
+        replacementNode.Nested = finalLeaf;
+        Assert.Equal("final", target.Text);
+
+        dispatcher.Drain();
+        Assert.Equal("final", target.Text);
+    }
+
+    [Fact]
     public void DisposeInvalidatesQueuedWorkerNotification()
     {
         var dispatcher = new QueuedBindingDispatcher();
@@ -1742,6 +1774,29 @@ public sealed class WclBindingLifecycleTests
         }
     }
 
+    private sealed class ObservableBindingRoot(ObservablePath node) : INotifyPropertyChanged
+    {
+        private ObservablePath _node = node;
+        private PropertyChangedEventHandler? _propertyChanged;
+
+        public ObservablePath Node
+        {
+            get => _node;
+            set
+            {
+                if (ReferenceEquals(_node, value)) return;
+                _node = value;
+                _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Node)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => _propertyChanged -= value;
+        }
+    }
+
     private sealed class ObservablePath(ObservableValue nested) : INotifyPropertyChanged
     {
         private ObservableValue _nested = nested;
@@ -1882,6 +1937,32 @@ public sealed class WclBindingLifecycleTests
 
         target.Text = "attempted";
         Assert.Equal("unchanged", source.Secret);
+    }
+
+    private sealed class OwnerThreadQueuedBindingDispatcher : IWclDispatcher
+    {
+        private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+        private readonly Queue<Action> _pending = new();
+        public int PendingCount
+        {
+            get { lock (_pending) return _pending.Count; }
+        }
+        public bool CheckAccess() => Environment.CurrentManagedThreadId == _ownerThreadId;
+        public void Post(Action action)
+        {
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            if (!CheckAccess()) throw new InvalidOperationException("Drain must run on the owner thread.");
+            Action[] actions;
+            lock (_pending)
+            {
+                actions = _pending.ToArray();
+                _pending.Clear();
+            }
+            foreach (var action in actions) action();
+        }
     }
 
     private sealed class QueuedBindingDispatcher : IWclDispatcher
