@@ -53,6 +53,8 @@ public sealed class WclTemplateBindingExpression : IDisposable
         Func<object?> read = path switch
         {
             nameof(WclContentPresenter.Content) => () => source.Content,
+            nameof(WclCheckBox.IsChecked) when source is WclCheckBox checkBox => () => checkBox.IsChecked,
+            nameof(WclCheckBox.IsThreeState) when source is WclCheckBox checkBox => () => checkBox.IsThreeState,
             nameof(FrameworkElement.Padding) => () => source.Padding,
             nameof(FrameworkElement.RenderTransform) => () => source.RenderTransform,
             nameof(FrameworkElement.RenderTransformOrigin) => () => source.RenderTransformOrigin,

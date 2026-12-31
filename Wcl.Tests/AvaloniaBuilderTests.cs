@@ -3955,6 +3955,43 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeCheckBoxControlTemplateBindsCheckStateToNestedCheckBox()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <CheckBox IsChecked="True" IsThreeState="True">
+                        <CheckBox.Template>
+                            <ControlTemplate>
+                                <CheckBox IsChecked="{TemplateBinding IsChecked}" IsThreeState="{TemplateBinding IsThreeState}" />
+                            </ControlTemplate>
+                        </CheckBox.Template>
+                    </CheckBox>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var parent = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(presenter.RuntimeRoot.VisualChildren[0]);
+        var nativeParent = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[0]);
+        var nested = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(parent.PresentedContent);
+        var nativeNested = Assert.IsType<Wcl.Controls.WclCheckBox>(nativeParent.Content);
+
+        Assert.True(nested.IsChecked);
+        Assert.True(nested.IsThreeState);
+        Assert.True(nativeNested.IsChecked);
+        Assert.True(nativeNested.IsThreeState);
+
+        parent.IsChecked = false;
+        parent.IsThreeState = false;
+        Assert.False(nested.IsChecked);
+        Assert.False(nested.IsThreeState);
+        Assert.False(nativeNested.IsChecked);
+        Assert.False(nativeNested.IsThreeState);
+    }
+
+    [Fact]
     public void RuntimeContentControlAppliesControlTemplateAndTemplateBinding()
     {
         const string xaml = """

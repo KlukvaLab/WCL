@@ -500,3 +500,10 @@ Regression coverage verifies parser acceptance of both template property element
 Extended the supported `ControlTemplate` owner subset to `ScrollViewer`. The backend-neutral `WclScrollViewer` now derives from `WclControl`, so it shares the existing template-root generation, namescope, `TemplateBinding`, replacement and cleanup lifecycle. The parser and compatibility registry accept `ScrollViewer.Template`; the Avalonia runtime builder materializes the template through the common control-template factory and rejects combining `ContentTemplate` with `ControlTemplate`, or either template with a direct visual child. Scrollbar settings and native ScrollViewer synchronization remain unchanged.
 
 Regression coverage verifies typed parser IR, initial native template projection, live Content and Padding TemplateBinding updates, and rejection of simultaneous ContentTemplate and ControlTemplate. Verification on 2027-01-01: Release solution build completed with 0 warnings / 0 errors; `Wcl.Tests` passed 765/765 and `Wcl.SkiaTests` passed 21/21; `git diff --check` passed. Local verification only; GitHub-hosted Actions was not checked.
+
+
+### CheckBox state TemplateBinding (2027-01-01)
+
+Extended the allow-listed `TemplateBinding` source paths with `CheckBox.IsChecked` and `CheckBox.IsThreeState`. These paths are available only when the templated parent is a WCL CheckBox, and update matching CheckBox properties in the generated template visual through the existing state-change subscription and visual-lifetime cleanup. Added a Runtime integration regression that checks initial state and subsequent changes on both the generated WCL child and its native Avalonia control.
+
+Verification on 2027-01-01: Release solution build completed with 0 warnings / 0 errors; `Wcl.Tests` passed 766/766 and `Wcl.SkiaTests` passed 21/21; `git diff --check` passed. Local verification only; GitHub-hosted Actions was not checked.

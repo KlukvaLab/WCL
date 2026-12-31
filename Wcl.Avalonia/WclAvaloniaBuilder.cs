@@ -1668,6 +1668,14 @@ public sealed class WclAvaloniaBuilder
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
                     value => contentPresenter.Content = value);
                 return true;
+            case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
+                _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
+                    value => checkBox.IsChecked = (bool?)value);
+                return true;
+            case "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
+                _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
+                    value => checkBox.IsThreeState = (bool)value!);
+                return true;
             case "Padding":
                 _ = WclTemplateBindingExpression.Bind(templatedParent, runtimeElement, templateBinding.Path,
                     value => runtimeElement.Padding = (WclThickness)value!);
