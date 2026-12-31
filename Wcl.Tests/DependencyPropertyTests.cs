@@ -236,6 +236,28 @@ public sealed class DependencyPropertyTests
     }
 
     [Fact]
+    public void FailedVisualStateUpdateRestoresThePreviousValueAndPrecedence()
+    {
+        var owner = new ThrowingOwner();
+        var firstGroup = new object();
+        var secondGroup = new object();
+
+        owner.SetValueFromVisualState(ThrowingOwner.ValueProperty, firstGroup, 6);
+        owner.SetValueFromVisualState(ThrowingOwner.ValueProperty, secondGroup, 7);
+        Assert.Equal(7, owner.GetValue(ThrowingOwner.ValueProperty));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            owner.SetValueFromVisualState(ThrowingOwner.ValueProperty, firstGroup, 9));
+
+        Assert.True(owner.HasVisualStateValue(ThrowingOwner.ValueProperty, firstGroup));
+        Assert.True(owner.HasVisualStateValue(ThrowingOwner.ValueProperty, secondGroup));
+        Assert.Equal(7, owner.GetValue(ThrowingOwner.ValueProperty));
+
+        owner.ClearValueFromVisualState(ThrowingOwner.ValueProperty, secondGroup);
+        Assert.Equal(6, owner.GetValue(ThrowingOwner.ValueProperty));
+    }
+
+    [Fact]
     public void PropertyChangedCallbackCannotReenterMutationOfTheSameProperty()
     {
         var owner = new ReentrantOwner();
