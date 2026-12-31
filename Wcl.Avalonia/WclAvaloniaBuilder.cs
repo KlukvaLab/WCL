@@ -1926,11 +1926,27 @@ public sealed class WclAvaloniaBuilder
             return true;
         }
 
-        if (property.StaticResourceReference is not null ||
-            property.DynamicResourceReference is not null ||
-            property.TemplateBindingReference is not null)
+        if (property.StaticResourceReference is { } staticResource)
+        {
+            var resource = ResolveResourceValue(staticResource.Key, property.Source);
+            if (resource is not bool staticValue)
+                throw new WclException($"StaticResource '{staticResource.Key}' must resolve to a Boolean for FocusManager.IsFocusScope.", property.Source);
+            WclFocusManager.SetIsFocusScope(runtimeElement, staticValue);
+            return true;
+        }
+
+        if (property.DynamicResourceReference is { } dynamicResource)
+        {
+            pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                dynamicResource.Key,
+                value => WclFocusManager.SetIsFocusScope(runtimeElement, value),
+                runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+            return true;
+        }
+
+        if (property.TemplateBindingReference is not null)
             throw new WclException(
-                "FocusManager.IsFocusScope supports a Boolean literal or OneWay/OneTime Binding in this WCL subset.",
+                "FocusManager.IsFocusScope supports a Boolean literal, resource or OneWay/OneTime Binding in this WCL subset.",
                 property.Source);
 
         if (!bool.TryParse(property.Value.Trim(), out var isFocusScope))
@@ -3356,6 +3372,7 @@ public sealed class WclAvaloniaBuilder
                         "SelectedIndex" when resource is int selectedIndex => selectedIndex,
                         "IsThreeState" when resource is bool isThreeState => isThreeState,
                         "BringIntoViewOnFocusChange" when resource is bool bringIntoView => bringIntoView,
+                        "FocusManager.IsFocusScope" when resource is bool isFocusScope => isFocusScope,
                         "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" when resource is WclScrollBarVisibility scrollVisibility => scrollVisibility,
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
                     };
@@ -3598,6 +3615,11 @@ public sealed class WclAvaloniaBuilder
                     target.SetValueFromStyle(FrameworkElement.FocusableProperty, setter, focusable); break;
                 case "TabIndex" when setter.Value is int tabIndex:
                     target.SetValueFromStyle(FrameworkElement.TabIndexProperty, setter, tabIndex); break;
+                case "FocusManager.IsFocusScope" when setter.Value is WclDynamicResourceReference focusScopeResource:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        focusScopeResource.Key,
+                        value => target.SetValueFromStyle(WclFocusManager.IsFocusScopeProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "FocusManager.IsFocusScope" when setter.Value is bool isFocusScope:
                     target.SetValueFromStyle(WclFocusManager.IsFocusScopeProperty, setter, isFocusScope); break;
                 case "AccessKeyManager.AccessKey" when setter.Value is string accessKey:
@@ -4046,7 +4068,7 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
                 $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",

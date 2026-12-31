@@ -797,6 +797,50 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeFocusScopeSupportsStaticAndDynamicResourcesAndDynamicStyleSetters()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Window.Resources>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="FocusManager.IsFocusScope" Value="{DynamicResource StyledScope}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <StackPanel FocusManager.IsFocusScope="{StaticResource StaticScope}" />
+                    <StackPanel FocusManager.IsFocusScope="{DynamicResource LiveScope}" />
+                    <StackPanel />
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new Wcl.Runtime.WclResourceDictionary();
+        resources.Add("StaticScope", true);
+        resources.Add("LiveScope", false);
+        resources.Add("StyledScope", false);
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var scopes = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot).VisualChildren
+            .Cast<Wcl.Runtime.WclStackPanel>().ToArray();
+
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[0]));
+        Assert.False(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[1]));
+        Assert.False(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[2]));
+
+        resources.Set("LiveScope", true);
+        resources.Set("StyledScope", true);
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[1]));
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[2]));
+
+        window.Show();
+        window.Close();
+        resources.Set("LiveScope", false);
+        resources.Set("StyledScope", false);
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[1]));
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scopes[2]));
+    }
+
+    [Fact]
     public void RuntimeFocusScopeSupportsLiteralStyleSetters()
     {
         const string xaml = """
