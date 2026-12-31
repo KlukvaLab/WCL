@@ -717,3 +717,117 @@ public sealed class ThemeLookupRegressionTests
     }
 
 }
+
+public sealed class ResourceGraphRegressionTests
+{
+    [Fact]
+    public void NestedThemeAndDefaultBranchesKeepTheirPrecedenceOverOuterMergedDictionaries()
+    {
+        var root = new WclResourceDictionary();
+        var dark = new WclResourceDictionary();
+        var darkMerged = new WclResourceDictionary();
+        var defaults = new WclResourceDictionary();
+        var outerMerged = new WclResourceDictionary();
+
+        dark.AddMergedDictionary(darkMerged);
+        root.SetThemeDictionary(WclTheme.Dark, dark);
+        root.SetThemeDictionary(WclTheme.Default, defaults);
+        root.AddMergedDictionary(outerMerged);
+
+        darkMerged.Add("Accent", "dark-merged");
+        defaults.Add("Accent", "default");
+        outerMerged.Add("Accent", "outer-merged");
+
+        Assert.Equal("dark-merged", root.Get("Accent", WclTheme.Dark));
+
+        dark.RemoveMergedDictionary(darkMerged);
+        Assert.Equal("default", root.Get("Accent", WclTheme.Dark));
+
+        root.RemoveThemeDictionary(WclTheme.Default);
+        Assert.Equal("outer-merged", root.Get("Accent", WclTheme.Dark));
+    }
+
+    [Fact]
+    public void DynamicResourceTracksNestedMergedReplacementAndDetachesRemovedBranches()
+    {
+        var root = new WclStackPanel();
+        var fallback = new WclResourceDictionary();
+        var branch = new WclResourceDictionary();
+        var initial = new WclResourceDictionary();
+        var replacement = new WclResourceDictionary();
+        fallback.Add("Accent", "fallback-1");
+        initial.Add("Accent", "nested-1");
+        replacement.Add("Accent", "nested-2");
+        branch.AddMergedDictionary(initial);
+        root.Resources.AddMergedDictionary(fallback);
+        root.Resources.AddMergedDictionary(branch);
+
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add);
+        Assert.Equal(new[] { "nested-1" }, observed);
+
+        branch.ReplaceMergedDictionaries(new[] { replacement });
+        Assert.Equal(new[] { "nested-1", "nested-2" }, observed);
+
+        initial.Set("Accent", "stale-initial");
+        Assert.Equal("nested-2", observed[^1]);
+        replacement.Set("Accent", "nested-3");
+        Assert.Equal("nested-3", observed[^1]);
+
+        Assert.True(branch.RemoveMergedDictionary(replacement));
+        Assert.Equal("fallback-1", observed[^1]);
+        replacement.Set("Accent", "stale-replacement");
+        Assert.Equal("fallback-1", observed[^1]);
+
+        fallback.Set("Accent", "fallback-2");
+        Assert.Equal("fallback-2", observed[^1]);
+        Assert.True(root.Resources.RemoveMergedDictionary(branch));
+        branch.AddMergedDictionary(new WclResourceDictionary());
+        Assert.Equal("fallback-2", observed[^1]);
+
+        Assert.True(root.Resources.RemoveMergedDictionary(fallback));
+        fallback.Set("Accent", "stale-fallback");
+        Assert.Equal("fallback-2", observed[^1]);
+    }
+
+    [Fact]
+    public void DynamicResourceTracksThemeDictionaryReplacementRemovalAndFallback()
+    {
+        var root = new WclStackPanel { RequestedTheme = WclTheme.Dark };
+        var defaults = new WclResourceDictionary();
+        var firstDark = new WclResourceDictionary();
+        var firstDarkNested = new WclResourceDictionary();
+        var replacementDark = new WclResourceDictionary();
+        var replacementDarkNested = new WclResourceDictionary();
+        defaults.Add("Accent", "default-1");
+        firstDark.AddMergedDictionary(firstDarkNested);
+        replacementDark.AddMergedDictionary(replacementDarkNested);
+        firstDarkNested.Add("Accent", "dark-1");
+        replacementDarkNested.Add("Accent", "dark-2");
+        root.Resources.SetThemeDictionary(WclTheme.Default, defaults);
+        root.Resources.SetThemeDictionary(WclTheme.Dark, firstDark);
+
+        var observed = new List<string>();
+        using var binding = root.BindDynamicResource<string>("Accent", observed.Add);
+        Assert.Equal(new[] { "dark-1" }, observed);
+
+        root.Resources.SetThemeDictionary(WclTheme.Dark, replacementDark);
+        Assert.Equal("dark-2", observed[^1]);
+        firstDarkNested.Set("Accent", "stale-dark-1");
+        Assert.Equal("dark-2", observed[^1]);
+        replacementDarkNested.Set("Accent", "dark-3");
+        Assert.Equal("dark-3", observed[^1]);
+
+        Assert.True(root.Resources.RemoveThemeDictionary(WclTheme.Dark));
+        Assert.Equal("default-1", observed[^1]);
+        replacementDarkNested.Set("Accent", "stale-dark-3");
+        Assert.Equal("default-1", observed[^1]);
+        defaults.Set("Accent", "default-2");
+        Assert.Equal("default-2", observed[^1]);
+
+        Assert.True(root.Resources.RemoveThemeDictionary(WclTheme.Default));
+        defaults.Set("Accent", "stale-default");
+        Assert.Equal("default-2", observed[^1]);
+        Assert.Equal(new[] { "dark-1", "dark-2", "dark-3", "default-1", "default-2" }, observed);
+    }
+}
