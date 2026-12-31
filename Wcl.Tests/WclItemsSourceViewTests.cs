@@ -252,6 +252,25 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ReentrantSourceReplacementDuringCollectionSubscriptionRemoveWins()
+    {
+        var view = new WclItemsSourceView();
+        var replacement = new ObservableCollection<string> { "replacement" };
+        var source = new ReentrantCollectionRemoveSource("initial");
+        view.ItemsSource = source;
+        source.ReplaceOnNextRemove = () => view.ItemsSource = replacement;
+
+        view.ItemsSource = new ObservableCollection<string> { "outer" };
+
+        Assert.Same(replacement, view.ItemsSource);
+        Assert.Equal(0, source.HandlerCount);
+        Assert.Equal(new[] { "replacement" }, view.DisplayValues);
+        replacement.Add("next");
+        Assert.Equal(new[] { "replacement", "next" }, view.DisplayValues);
+        view.Dispose();
+    }
+
+    [Fact]
     public void ReentrantChangedRefreshIsQueuedUntilCurrentSubscribersFinish()
     {
         var view = new WclItemsSourceView
@@ -695,6 +714,26 @@ public sealed class WclItemsSourceViewTests
             remove => _collectionChanged -= value;
         }
         public System.Collections.IEnumerator GetEnumerator() => new object?[] { item }.GetEnumerator();
+    }
+
+    private sealed class ReentrantCollectionRemoveSource(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged
+    {
+        private readonly object?[] _items = items;
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _collectionChanged;
+        public int HandlerCount => _collectionChanged?.GetInvocationList().Length ?? 0;
+        public Action? ReplaceOnNextRemove { get; set; }
+        public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged
+        {
+            add => _collectionChanged += value;
+            remove
+            {
+                _collectionChanged -= value;
+                var callback = ReplaceOnNextRemove;
+                ReplaceOnNextRemove = null;
+                callback?.Invoke();
+            }
+        }
+        public System.Collections.IEnumerator GetEnumerator() => _items.GetEnumerator();
     }
 
     private sealed class TrackingCollection(params object?[] items) : System.Collections.IEnumerable, System.Collections.Specialized.INotifyCollectionChanged

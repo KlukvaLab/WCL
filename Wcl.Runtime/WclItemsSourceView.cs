@@ -34,6 +34,7 @@ public sealed class WclItemsSourceView : IDisposable
     private readonly IWclDispatcher _dispatcher;
     private readonly object _dispatchGate = new();
     private int _generation;
+    private long _sourceMutationVersion;
     private bool _refreshPending;
     private long _pendingRefreshRevision;
     private bool _updatingItemSubscriptions;
@@ -79,8 +80,12 @@ public sealed class WclItemsSourceView : IDisposable
             VerifyAccess();
             ThrowIfDisposed();
             if (ReferenceEquals(_itemsSource, value)) return;
+            var requestVersion = ++_sourceMutationVersion;
             InvalidatePendingRefresh();
             DetachObservedSource();
+            // A custom remove accessor may synchronously install another source.
+            // The re-entrant (later) request wins; do not overwrite its subscription.
+            if (_disposed || requestVersion != _sourceMutationVersion) return;
             _itemsSource = value;
             if (value is INotifyCollectionChanged notifying)
             {
@@ -115,7 +120,7 @@ public sealed class WclItemsSourceView : IDisposable
                 // The add accessor is application code and may synchronously dispose
                 // this view or replace ItemsSource before it actually stores the handler.
                 // Remove the just-completed stale attachment after control returns.
-                if (!subscriptionFailed && (_disposed ||
+                if (!subscriptionFailed && (_disposed || requestVersion != _sourceMutationVersion ||
                     !ReferenceEquals(_observedSource, notifying) ||
                     !ReferenceEquals(_observedSourceHandler, handler)))
                 {
@@ -151,8 +156,10 @@ public sealed class WclItemsSourceView : IDisposable
         ArgumentNullException.ThrowIfNull(items);
         VerifyAccess();
         ThrowIfDisposed();
+        var requestVersion = ++_sourceMutationVersion;
         InvalidatePendingRefresh();
         DetachObservedSource();
+        if (_disposed || requestVersion != _sourceMutationVersion) return;
         _itemsSource = null;
         SetSnapshot(items);
     }
@@ -164,6 +171,7 @@ public sealed class WclItemsSourceView : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            _sourceMutationVersion++;
             _generation++;
             _refreshPending = false;
         }
