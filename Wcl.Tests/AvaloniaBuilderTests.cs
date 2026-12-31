@@ -3551,6 +3551,43 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeContentPresenterSupportsStaticAndDynamicContentResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ContentPresenter Content="{StaticResource StaticPresenterContent}" />
+                    <ContentPresenter Content="{DynamicResource LivePresenterContent}" />
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("StaticPresenterContent", "Static resource content");
+        resources.Add("LivePresenterContent", "Initial dynamic content");
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var contentPresenters = root.VisualChildren.OfType<WclContentPresenter>().ToArray();
+        var nativeHosts = presenter.Children.OfType<Border>().ToArray();
+
+        Assert.Equal("Static resource content", contentPresenters[0].Content);
+        Assert.Equal("Static resource content", Assert.IsType<TextBlock>(nativeHosts[0].Child).Text);
+        Assert.Equal("Initial dynamic content", contentPresenters[1].Content);
+        Assert.Equal("Initial dynamic content", Assert.IsType<TextBlock>(nativeHosts[1].Child).Text);
+
+        resources.Set("LivePresenterContent", "Updated dynamic content");
+        Assert.Equal("Updated dynamic content", contentPresenters[1].Content);
+        Assert.Equal("Updated dynamic content", Assert.IsType<TextBlock>(nativeHosts[1].Child).Text);
+
+        window.Show();
+        window.Close();
+        resources.Set("LivePresenterContent", "After close");
+        Assert.Equal("Updated dynamic content", contentPresenters[1].Content);
+    }
+
+    [Fact]
     public void RuntimeContentPresenterMaterializesTemplateWithDataContextAndParentResources()
     {
         const string xaml = """

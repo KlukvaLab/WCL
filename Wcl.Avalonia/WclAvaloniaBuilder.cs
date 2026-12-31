@@ -2236,7 +2236,9 @@ public sealed class WclAvaloniaBuilder
                         comboBox.DisplayMemberPath = property.Value;
                         break;
                     case "Content" when runtimeElement is WclContentPresenter contentPresenter:
-                        contentPresenter.Content = property.Value;
+                        contentPresenter.Content = property.StaticResourceReference is null
+                            ? property.Value
+                            : ResolveResourceValue(property);
                         break;
                     case "Text" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
                         textBox.Text = property.Value;
@@ -3852,6 +3854,10 @@ public sealed class WclAvaloniaBuilder
                 }, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             }
+            case "Content" when runtimeElement is WclContentPresenter contentPresenter:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<object>(
+                    key, value => contentPresenter.Content = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "Padding":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(
                     key, value => runtimeElement.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -3945,7 +3951,7 @@ public sealed class WclAvaloniaBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Content, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -4040,7 +4046,7 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
                 $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
