@@ -206,9 +206,22 @@ public sealed class WclAvaloniaBuilder
         if (!string.IsNullOrWhiteSpace(root.Name)) window.Name = root.Name;
 
         FrameworkElement? runtimeRootForCleanup = null;
-        var rootResources = CreateResourceScope(root);
         if (applicationResources is not null)
             resourceScopes.Push(applicationResources);
+
+        ResourceScope rootResources;
+        try
+        {
+            // Application resources are the fallback scope for StaticResource values
+            // materialized while Window.Resources (including Styles) is being created.
+            rootResources = CreateResourceScope(root);
+        }
+        catch
+        {
+            if (applicationResources is not null)
+                resourceScopes.Pop();
+            throw;
+        }
         resourceScopes.Push(rootResources.Dictionary);
         try
         {
@@ -3619,7 +3632,8 @@ public sealed class WclAvaloniaBuilder
                     value = setter.Property switch
                     {
                         "RenderTransform" when resource is WclTransform transform => transform,
-                        "RenderTransformOrigin" when resource is WclPoint point => point,
+                        "RenderTransformOrigin" when resource is WclPoint point =>
+                            ValidatePointResourceValue(point, setter.Property, setter.Source),
                         "AccessKeyManager.AccessKey" when resource is string accessKey => accessKey.Trim(),
                         "PlaceholderText" when resource is string placeholderText => placeholderText,
                         "MaxLength" when resource is int maxLength => ParseTextBoxMaxLength(maxLength, setter.Source),
@@ -3774,7 +3788,8 @@ public sealed class WclAvaloniaBuilder
                 case "RenderTransform" when setter.Value is WclTransform transform:
                     target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter, transform); break;
                 case "RenderTransformOrigin" when setter.Value is WclPoint transformOrigin:
-                    target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter, transformOrigin); break;
+                    target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter,
+                        ValidatePointResourceValue(transformOrigin, setter.PropertyName, source)); break;
                 case "RenderTransform" when setter.Value is WclDynamicResourceReference transformResource:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclTransform>(
                         transformResource.Key,
@@ -3783,7 +3798,8 @@ public sealed class WclAvaloniaBuilder
                 case "RenderTransformOrigin" when setter.Value is WclDynamicResourceReference originResource:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclPoint>(
                         originResource.Key,
-                        value => target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter, value),
+                        value => target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter,
+                            ValidatePointResourceValue(value, setter.PropertyName, source)),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "AccessKeyManager.AccessKey" when setter.Value is WclDynamicResourceReference accessKeyResource:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<string>(
@@ -4285,12 +4301,18 @@ public sealed class WclAvaloniaBuilder
         return value;
     }
 
-    private static WclPoint ValidatePointResourceValue(WclPoint value, WclProperty property)
+    private static WclPoint ValidatePointResourceValue(WclPoint value, WclProperty property) =>
+        ValidatePointResourceValue(value, property.Name, property.Source);
+
+    private static WclPoint ValidatePointResourceValue(
+        WclPoint value,
+        string propertyName,
+        WclSourceLocation source)
     {
         if (!double.IsFinite(value.X) || !double.IsFinite(value.Y))
             throw new WclException(
-                $"Resource value for '{property.Name}' must contain finite Point coordinates.",
-                property.Source);
+                $"Resource value for '{propertyName}' must contain finite Point coordinates.",
+                source);
         return value;
     }
 

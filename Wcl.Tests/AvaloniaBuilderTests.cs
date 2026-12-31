@@ -1664,6 +1664,7 @@ public sealed class AvaloniaBuilderTests
                     </Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="RenderTransform" Value="{DynamicResource LiveStyleShift}" />
+                        <Setter Property="RenderTransformOrigin" Value="{DynamicResource LiveStyleOrigin}" />
                     </Style>
                 </Window.Resources>
                 <Grid>
@@ -1674,6 +1675,7 @@ public sealed class AvaloniaBuilderTests
             """;
         var resources = new WclResourceDictionary();
         resources.Add("LiveStyleShift", new WclScaleTransform(1.5, 2));
+        resources.Add("LiveStyleOrigin", new WclPoint(0.15, 0.85));
 
         var window = new WclAvaloniaBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
@@ -1685,8 +1687,54 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(new WclTranslateTransform(5, 9), button.RenderTransform);
         Assert.Equal(new WclPoint(0.3, 0.7), button.RenderTransformOrigin);
         Assert.Equal(new WclScaleTransform(1.5, 2), text.RenderTransform);
+        Assert.Equal(new WclPoint(0.15, 0.85), text.RenderTransformOrigin);
         resources.Set("LiveStyleShift", new WclRotateTransform(18));
+        resources.Set("LiveStyleOrigin", new WclPoint(0.25, 0.75));
         Assert.Equal(new WclRotateTransform(18), text.RenderTransform);
+        Assert.Equal(new WclPoint(0.25, 0.75), text.RenderTransformOrigin);
+
+        var invalidOrigin = Assert.Throws<WclException>(() =>
+            resources.Set("LiveStyleOrigin", new WclPoint(double.NaN, 0.5)));
+        Assert.Contains("finite Point coordinates", invalidOrigin.Message, StringComparison.Ordinal);
+        Assert.True(invalidOrigin.Location.Line > 0);
+        Assert.Equal(new WclPoint(0.25, 0.75), text.RenderTransformOrigin);
+        resources.Set("LiveStyleOrigin", new WclPoint(0.25, 0.75));
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeStyleSetterResolvesApplicationPointResourcesAndRejectsNonFiniteValues()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="Button">
+                        <Setter Property="RenderTransformOrigin" Value="{StaticResource InvalidOrigin}" />
+                    </Style>
+                </Window.Resources>
+                <Grid>
+                    <Button />
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("InvalidOrigin", new WclPoint(0.5, double.PositiveInfinity));
+        var builder = new WclAvaloniaBuilder(applicationResources: resources);
+
+        var exception = Assert.Throws<WclException>(() =>
+            builder.BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("finite Point coordinates", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+
+        // A failed Window resource materialization must pop the application scope.
+        resources.Set("InvalidOrigin", new WclPoint(0.25, 0.75));
+        var window = builder.BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(grid.VisualChildren));
+        Assert.Equal(new WclPoint(0.25, 0.75), button.RenderTransformOrigin);
+        window.Close();
     }
 
     [Fact]
