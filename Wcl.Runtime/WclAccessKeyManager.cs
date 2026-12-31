@@ -22,8 +22,8 @@ public static class WclAccessKeyManager
         element.SetValue(AccessKeyProperty, value?.Trim() ?? string.Empty);
     }
 
-    /// <summary>Finds and activates the first eligible matching element in the active focus scope.</summary>
-    /// <remarks>Buttons raise Click; check boxes toggle and raise Click; other focusable controls receive focus.</remarks>
+    /// <summary>Finds and activates the next eligible matching element in the active focus scope.</summary>
+    /// <remarks>Duplicate keys cycle in visual order. Buttons raise Click; check boxes toggle and raise Click; other focusable controls receive focus.</remarks>
     public static bool TryInvokeAccessKey(FrameworkElement root, string key, WclFocusManager focusManager)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -36,8 +36,10 @@ public static class WclAccessKeyManager
         var normalizedKey = key.Trim();
         if (!ValidateAccessKey(normalizedKey)) return false;
         var scope = focusManager.ActiveFocusScope ?? root;
-        FrameworkElement? match = null;
+        var tabStops = focusManager.GetTabStops().ToHashSet();
+        var matches = new List<FrameworkElement>();
         Visit(scope);
+        var match = focusManager.SelectNextAccessKeyTarget(normalizedKey, scope, matches);
         if (match is null) return false;
 
         match.RaiseEvent(new WclRoutedEventArgs(UIElement.AccessKeyInvokedEvent));
@@ -56,17 +58,15 @@ public static class WclAccessKeyManager
 
         void Visit(UIElement element)
         {
-            if (match is not null) return;
             if (element is FrameworkElement candidate &&
                 string.Equals(GetAccessKey(candidate), normalizedKey, StringComparison.OrdinalIgnoreCase) &&
                 candidate.IsEnabled && candidate.Visibility == WclVisibility.Visible &&
                 IsEnabledThroughAncestors(candidate) &&
-                (candidate is WclButton or WclCheckBox || focusManager.GetTabStops().Contains(candidate)))
-            {
-                match = candidate;
-                return;
-            }
-            foreach (var child in element.VisualChildren) Visit(child);
+                (candidate is WclButton or WclCheckBox || tabStops.Contains(candidate)))
+                matches.Add(candidate);
+
+            foreach (var child in element.VisualChildren)
+                Visit(child);
         }
     }
 

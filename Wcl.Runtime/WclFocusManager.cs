@@ -79,6 +79,9 @@ public sealed class WclFocusManager : IDisposable
     private readonly HashSet<FrameworkElement> _observed = new();
     private readonly Dictionary<FrameworkElement, FrameworkElement> _focusedElementsByScope = new();
     private FrameworkElement? _focusedElement;
+    private string? _lastInvokedAccessKey;
+    private WeakReference<FrameworkElement>? _lastAccessKeyScope;
+    private WeakReference<FrameworkElement>? _lastAccessKeyTarget;
     private bool _synchronizingFocusState;
     private bool _disposed;
     private EventHandler<WclFocusedElementChangedEventArgs>? _focusedElementChanged;
@@ -201,6 +204,52 @@ public sealed class WclFocusManager : IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Selects the next duplicate access-key target in visual order. A different key,
+    /// a different active scope, or a target that is no longer eligible restarts at
+    /// the first current match.
+    /// </summary>
+    internal FrameworkElement? SelectNextAccessKeyTarget(
+        string key,
+        FrameworkElement scope,
+        IReadOnlyList<FrameworkElement> matches)
+    {
+        VerifyUsable();
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ValidateFocusScope(scope);
+        ArgumentNullException.ThrowIfNull(matches);
+        if (matches.Count == 0)
+        {
+            ResetAccessKeyCycle();
+            return null;
+        }
+
+        var previousIndex = -1;
+        if (string.Equals(_lastInvokedAccessKey, key, StringComparison.OrdinalIgnoreCase) &&
+            _lastAccessKeyScope is not null &&
+            _lastAccessKeyScope.TryGetTarget(out var previousScope) &&
+            ReferenceEquals(previousScope, scope) &&
+            _lastAccessKeyTarget is not null &&
+            _lastAccessKeyTarget.TryGetTarget(out var previousTarget))
+        {
+            previousIndex = IndexOfReference(matches, previousTarget);
+        }
+
+        var nextIndex = (previousIndex + 1) % matches.Count;
+        var selected = matches[nextIndex];
+        _lastInvokedAccessKey = key;
+        _lastAccessKeyScope = new WeakReference<FrameworkElement>(scope);
+        _lastAccessKeyTarget = new WeakReference<FrameworkElement>(selected);
+        return selected;
+    }
+
+    private void ResetAccessKeyCycle()
+    {
+        _lastInvokedAccessKey = null;
+        _lastAccessKeyScope = null;
+        _lastAccessKeyTarget = null;
     }
 
     /// <summary>Raised whenever <see cref="FocusedElement"/> changes.</summary>

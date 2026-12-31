@@ -1019,6 +1019,54 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void NativeAltAccessKeyDispatchCyclesDuplicateButtons()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="First" AccessKeyManager.AccessKey="o" />
+                    <Button Content="Second" AccessKeyManager.AccessKey="o" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var first = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
+        var second = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
+        var activations = new List<string>();
+        first.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("first"));
+        second.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("second"));
+
+        window.Show();
+        try
+        {
+            var firstKey = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.Alt
+            };
+            window.RaiseEvent(firstKey);
+            Assert.True(firstKey.Handled);
+
+            var secondKey = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.Alt
+            };
+            window.RaiseEvent(secondKey);
+            Assert.True(secondKey.Handled);
+
+            Assert.Equal(new[] { "first", "second" }, activations);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeInputHandledStateStopsBubblingAndMarksNativeKeyEventHandled()
     {
         const string xaml = """

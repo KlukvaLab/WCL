@@ -485,6 +485,66 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void AccessKeyCyclesDuplicateMatchesInVisualOrderAndRestartsForDifferentKeys()
+    {
+        var root = new WclStackPanel();
+        var first = new WclButton();
+        var second = new WclButton();
+        var third = new WclButton();
+        WclAccessKeyManager.SetAccessKey(first, "x");
+        WclAccessKeyManager.SetAccessKey(second, "x");
+        WclAccessKeyManager.SetAccessKey(third, "y");
+        root.AddChild(first);
+        root.AddChild(second);
+        root.AddChild(third);
+        using var focusManager = new WclFocusManager(root);
+        var activations = new List<string>();
+        first.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("first"));
+        second.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("second"));
+        third.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("third"));
+
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "X", focusManager));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "y", focusManager));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+
+        Assert.Equal(new[] { "first", "second", "first", "third", "first" }, activations);
+    }
+
+    [Fact]
+    public void AccessKeyCyclingUsesActiveScopeAndRebuildsEligibleMatches()
+    {
+        var root = new WclStackPanel();
+        var outside = new WclButton();
+        var scope = new WclStackPanel();
+        var first = new WclButton { IsEnabled = false };
+        var second = new WclButton();
+        WclFocusManager.SetIsFocusScope(scope, true);
+        WclAccessKeyManager.SetAccessKey(outside, "x");
+        WclAccessKeyManager.SetAccessKey(first, "x");
+        WclAccessKeyManager.SetAccessKey(second, "x");
+        scope.AddChild(first);
+        scope.AddChild(second);
+        root.AddChild(outside);
+        root.AddChild(scope);
+        using var focusManager = new WclFocusManager(root);
+        var activations = new List<string>();
+        outside.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("outside"));
+        first.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("first"));
+        second.AddHandler(WclButton.ClickEvent, (_, _) => activations.Add("second"));
+        Assert.True(focusManager.TryFocus(second));
+
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+        first.IsEnabled = true;
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+        Assert.True(focusManager.TryFocus(outside));
+        Assert.True(WclAccessKeyManager.TryInvokeAccessKey(root, "x", focusManager));
+
+        Assert.Equal(new[] { "second", "first", "outside" }, activations);
+    }
+
+    [Fact]
     public void AccessKeyRejectsInvalidValuesAndSkipsDisabledAncestors()
     {
         var root = new WclStackPanel { IsEnabled = false };
