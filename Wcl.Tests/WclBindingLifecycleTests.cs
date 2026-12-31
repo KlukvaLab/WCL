@@ -637,6 +637,38 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void StaleNotificationFromSubscriptionWithRejectedRemovalIsIgnored()
+    {
+        var oldNested = new ThrowingRemoveObservableValue("old");
+        var root = new ObservableNestedRoot(oldNested);
+        var target = new WclTextBlock { DataContext = root };
+        var appliedValues = new List<string?>();
+        using var binding = WclBindingExpression.Bind(target, "Nested.Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        });
+
+        var replacement = new ObservableValue("new");
+        root.Nested = replacement;
+        Assert.Equal("new", target.Text);
+        Assert.Equal(1, oldNested.ActiveSubscriptions); // Its custom remove accessor rejected removal.
+
+        var readsAfterReplacement = root.NestedReads;
+        var appliesAfterReplacement = appliedValues.Count;
+        oldNested.NotifyValueChanged();
+
+        Assert.Equal(readsAfterReplacement, root.NestedReads);
+        Assert.Equal(appliesAfterReplacement, appliedValues.Count);
+        Assert.Equal("new", target.Text);
+
+        replacement.Value = "updated";
+        Assert.Equal("updated", target.Text);
+        Assert.Equal("updated", appliedValues[^1]);
+    }
+
+    [Fact]
     public void ThrowingSubscriptionRemovalDoesNotPreventLaterPathCleanup()
     {
         var nested = new ObservableValue("value");
@@ -1888,6 +1920,37 @@ public sealed class WclBindingLifecycleTests
             }
         }
         public void NotifyValueChanged() => _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+    }
+
+    private sealed class ObservableNestedRoot(INotifyPropertyChanged nested) : INotifyPropertyChanged
+    {
+        private INotifyPropertyChanged _nested = nested;
+        public int NestedReads { get; private set; }
+        public INotifyPropertyChanged Nested
+        {
+            get { NestedReads++; return _nested; }
+            set
+            {
+                if (ReferenceEquals(_nested, value)) return;
+                _nested = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Nested)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class ThrowingRemoveObservableValue(string value) : INotifyPropertyChanged
+    {
+        private PropertyChangedEventHandler? _propertyChanged;
+        public int ActiveSubscriptions => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public string Value => value;
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => throw new InvalidOperationException("custom event remove failed");
+        }
+        public void NotifyValueChanged() =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
     }
 
     private sealed class ThrowingRemovePath(ObservableValue nested) : INotifyPropertyChanged

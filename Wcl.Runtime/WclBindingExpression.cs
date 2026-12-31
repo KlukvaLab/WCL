@@ -863,6 +863,15 @@ public sealed class WclBindingExpression : IDisposable
                     return;
                 }
             }
+
+            // A custom remove accessor may throw and leave this delegate physically
+            // attached. Once this subscription is disposed it must become inert, just
+            // like an old attachment token, even while the owning binding stays active.
+            lock (_lifecycleGate)
+            {
+                if (_subscriptionDisposed) return;
+            }
+
             _propertyCallback?.Invoke(args);
         }
 
