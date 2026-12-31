@@ -217,9 +217,13 @@ public sealed class WclAvaloniaBuilder
                 var unsupported = root.Properties.First(property => property.DynamicResourceReference is not null);
                 throw new WclException("DynamicResource is not supported on the Window root; apply it to a child FrameworkElement instead.", unsupported.Source);
             }
+            if (root.FindProperty("Title") is { TemplateBindingReference: not null } templateBoundTitle)
+                throw new WclException("Window.Title does not support TemplateBinding.", templateBoundTitle.Source);
             ApplyProperties(window, root);
             if (root.Children.Count > 1)
                 throw new WclException("Window can contain only one root visual element.", root.Source);
+            if (root.Children.Count == 0 && root.FindProperty("Title") is { BindingReference: not null } titleBindingProperty)
+                throw new WclException("Window.Title Binding requires a Runtime root visual element.", titleBindingProperty.Source);
             if (root.Children.Count == 1 && root.FindProperty("Content") is not null)
                 throw new WclException("Window Content cannot be set both as an attribute and as a child element.", root.FindProperty("Content")!.Source);
             if (root.Children.Count == 1)
@@ -228,12 +232,30 @@ public sealed class WclAvaloniaBuilder
                     throw new WclException($"ElementName binding cannot target the Window root '{root.Name}' because Window is not part of the WCL runtime visual tree.", root.Source);
                 bindingNameScopes.Push(new WclNameScope());
                 object builtRoot;
-                try { builtRoot = BuildRuntimeControl(root.Children[0]); }
+                try
+                {
+                    builtRoot = BuildRuntimeControl(root.Children[0]);
+                    if (GetRuntimeElement(builtRoot) is { } builtRuntimeRoot)
+                        runtimeRootForCleanup = builtRuntimeRoot;
+                    if (dataContext is not null && runtimeRootForCleanup is { } dataContextRoot)
+                        dataContextRoot.DataContext = dataContext;
+
+                    if (root.FindProperty("Title") is { BindingReference: { } titleBinding } titleProperty)
+                    {
+                        if (titleBinding.AncestorType is not null)
+                            throw new WclException("Window.Title Binding supports DataContext or ElementName sources, not RelativeSource FindAncestor.", titleProperty.Source);
+                        if (titleBinding.ElementName is { } titleElementName &&
+                            !string.IsNullOrWhiteSpace(root.Name) &&
+                            string.Equals(titleElementName, root.Name, StringComparison.Ordinal))
+                            throw new WclException($"ElementName binding cannot target the Window root '{root.Name}' because Window is not part of the WCL runtime visual tree.", titleProperty.Source);
+
+                        var bindingTarget = runtimeRootForCleanup
+                            ?? throw new WclException("Window.Title Binding requires a Runtime root visual element.", titleProperty.Source);
+                        BindRuntimeValue(bindingTarget, titleProperty, titleBinding,
+                            value => window.Title = BindingString(value) ?? string.Empty);
+                    }
+                }
                 finally { bindingNameScopes.Pop(); }
-                if (GetRuntimeElement(builtRoot) is { } builtRuntimeRoot)
-                    runtimeRootForCleanup = builtRuntimeRoot;
-                if (dataContext is not null && runtimeRootForCleanup is { } dataContextRoot)
-                    dataContextRoot.DataContext = dataContext;
                 window.Content = GetNativeControl(builtRoot);
                 if (runtimeRootForCleanup is { } runtimeRoot)
                 {

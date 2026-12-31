@@ -2124,6 +2124,129 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderBindsWindowTitleAndDetachesOnClose()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Title="{Binding Title}">
+                <Grid>
+                    <TextBlock Text="Window title binding" />
+                </Grid>
+            </Window>
+            """;
+        var model = new BindingTestModel("Initial window title");
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+
+        Assert.Equal("Initial window title", window.Title);
+        model.Title = "Updated window title";
+        Assert.Equal("Updated window title", window.Title);
+
+        window.Close();
+        model.Title = "Changed after close";
+        Assert.Equal("Updated window title", window.Title);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsOneTimeWindowTitleBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Title="{Binding Title, Mode=OneTime}">
+                <Grid />
+            </Window>
+            """;
+        var model = new BindingTestModel("Initial snapshot title");
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+
+        Assert.Equal("Initial snapshot title", window.Title);
+        model.Title = "Changed after snapshot";
+        Assert.Equal("Initial snapshot title", window.Title);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsWindowTitleTwoWayBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Title="{Binding Title, Mode=TwoWay}">
+                <Grid />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new BindingTestModel("Title")));
+        Assert.Contains("TwoWay binding is not supported", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsWindowTitleBindingWithoutRootVisual()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Title="{Binding Title}" />
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new BindingTestModel("Title")));
+        Assert.Contains("requires a Runtime root visual element", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsWindowRootElementNameAsWindowTitleBindingSource()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Name="RootWindow"
+                    Title="{Binding Title, ElementName=RootWindow}">
+                <Grid />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("cannot target the Window root", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsRelativeSourceWindowTitleBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Title="{Binding Opacity, RelativeSource={RelativeSource FindAncestor, AncestorType=Grid}}">
+                <Grid />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("not RelativeSource FindAncestor", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsElementNameWindowTitleBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    Title="{Binding Text, ElementName=TitleSource}">
+                <Grid>
+                    <TextBlock x:Name="TitleSource" Text="Initial element title" />
+                </Grid>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var textBlock = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
+
+        Assert.Equal("Initial element title", window.Title);
+        textBlock.Text = "Updated element title";
+        Assert.Equal("Updated element title", window.Title);
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeBuilderBindsButtonContentAndTracksSourceChanges()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Button Content="{Binding Title}" /></Window>""";
