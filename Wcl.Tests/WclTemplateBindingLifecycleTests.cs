@@ -39,6 +39,74 @@ public sealed class WclTemplateBindingLifecycleTests
     }
 
     [Fact]
+    public void BindRejectsSourceOwnedByAnotherThreadBeforeSubscribing()
+    {
+        WclControl? source = null;
+        var creation = new Thread(() => source = new WclControl());
+        creation.Start();
+        Assert.True(creation.Join(TimeSpan.FromSeconds(5)));
+
+        var target = new WclTextBlock();
+        var applyCalls = 0;
+        Assert.Throws<InvalidOperationException>(() =>
+            WclTemplateBindingExpression.Bind(source!, target,
+                nameof(FrameworkElement.Opacity), _ => applyCalls++));
+
+        Assert.Equal(0, applyCalls);
+    }
+
+    [Fact]
+    public void BindRejectsTargetOwnedByAnotherThreadBeforeSubscribing()
+    {
+        WclTextBlock? target = null;
+        var creation = new Thread(() => target = new WclTextBlock());
+        creation.Start();
+        Assert.True(creation.Join(TimeSpan.FromSeconds(5)));
+
+        var source = new WclControl();
+        var applyCalls = 0;
+        Assert.Throws<InvalidOperationException>(() =>
+            WclTemplateBindingExpression.Bind(source, target!,
+                nameof(FrameworkElement.Opacity), _ => applyCalls++));
+
+        Assert.Equal(0, applyCalls);
+    }
+
+    [Fact]
+    public void FailedCrossThreadDisposeLeavesTemplateBindingIntact()
+    {
+        var source = new WclControl();
+        var target = new WclTextBlock();
+        var observed = new List<double>();
+        var binding = WclTemplateBindingExpression.Bind(source, target,
+            nameof(FrameworkElement.Opacity), value =>
+            {
+                var opacity = Assert.IsType<double>(value);
+                observed.Add(opacity);
+                target.Opacity = opacity;
+            });
+
+        Exception? disposeError = null;
+        var dispose = new Thread(() =>
+        {
+            try { binding.Dispose(); }
+            catch (Exception exception) { disposeError = exception; }
+        });
+        dispose.Start();
+        Assert.True(dispose.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(disposeError);
+        source.Opacity = 0.5;
+        Assert.Equal(0.5, target.Opacity);
+        Assert.Equal(new[] { 1.0, 0.5 }, observed);
+
+        binding.Dispose();
+        source.Opacity = 0.75;
+        Assert.Equal(0.5, target.Opacity);
+        Assert.Equal(new[] { 1.0, 0.5 }, observed);
+    }
+
+    [Fact]
     public void FailedInitialApplyDetachesSourceStateSubscription()
     {
         var source = new WclControl();

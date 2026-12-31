@@ -39,6 +39,8 @@ public sealed class WclTemplateBindingExpression : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
+        source.VerifyAccess();
+        target.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(apply);
 
@@ -75,6 +77,8 @@ public sealed class WclTemplateBindingExpression : IDisposable
 
     public void Dispose()
     {
+        _source.VerifyAccess();
+        _target.VerifyAccess();
         if (_disposed) return;
         _disposed = true;
         _source.StateChanged -= OnSourceChanged;
