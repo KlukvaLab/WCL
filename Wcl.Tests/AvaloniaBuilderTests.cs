@@ -4346,6 +4346,51 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeDataTemplateResourcesSupportStaticDynamicAndLocalPrecedence()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <ContentPresenter Content="item">
+                        <ContentPresenter.ContentTemplate>
+                            <DataTemplate>
+                                <DataTemplate.Resources>
+                                    <x:Double x:Key="ActionWidth">123</x:Double>
+                                </DataTemplate.Resources>
+                                <StackPanel>
+                                    <Button Width="{DynamicResource ActionWidth}" />
+                                    <Button Width="{StaticResource ActionWidth}" />
+                                    <Button Width="{StaticResource ActionWidth}">
+                                        <Button.Resources>
+                                            <x:Double x:Key="ActionWidth">77</x:Double>
+                                        </Button.Resources>
+                                    </Button>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ContentPresenter.ContentTemplate>
+                    </ContentPresenter>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var templateRoot = Assert.IsType<WclStackPanel>(contentPresenter.PresentedContent);
+        var buttons = templateRoot.VisualChildren.Cast<FrameworkElement>().ToArray();
+
+        Assert.Equal(new[] { 123d, 123d, 77d }, buttons.Select(button => button.Width));
+
+        var templateResources = Assert.Single(templateRoot.Resources.MergedDictionaries);
+        templateResources.Set("ActionWidth", 150d);
+
+        Assert.Equal(150d, buttons[0].Width);
+        Assert.Equal(123d, buttons[1].Width);
+        Assert.Equal(77d, buttons[2].Width);
+    }
+
+    [Fact]
     public void RuntimeBorderAndScrollViewerMaterializeContentTemplates()
     {
         const string xaml = """

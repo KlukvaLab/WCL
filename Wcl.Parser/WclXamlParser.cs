@@ -358,15 +358,28 @@ public static class WclXamlParser
                             GetLocation(child));
 
                     var parsedTemplate = ParseElement(templateElements[0]);
-                    if (parsedTemplate.Properties.Count != 0 || parsedTemplate.PropertyElements.Count != 0 ||
+                    var templateResourceDeclarations = parsedTemplate.PropertyElements
+                        .Where(property => property.Name == "Resources")
+                        .ToArray();
+                    if (templateResourceDeclarations.Length > 1)
+                        throw new WclException("DataTemplate.Resources can be declared only once.", parsedTemplate.Source);
+                    if (parsedTemplate.Properties.Count != 0 ||
+                        parsedTemplate.PropertyElements.Any(property => property.Name != "Resources") ||
                         parsedTemplate.Events.Count != 0 || parsedTemplate.Name is not null || parsedTemplate.ResourceKey is not null)
-                        throw new WclException("DataTemplate attributes, resources, and events are not supported in this WCL subset.", parsedTemplate.Source);
+                        throw new WclException(
+                            "DataTemplate attributes, events, and property elements other than Resources are not supported in this WCL subset.",
+                            parsedTemplate.Source);
                     if (parsedTemplate.Children.Count == 0)
                         throw new WclException(
                             "DataTemplate must contain at least one root visual element.",
                             parsedTemplate.Source);
 
-                    dataTemplate = new WclDataTemplateDefinition(parsedTemplate.Children, parsedTemplate.Source);
+                    dataTemplate = new WclDataTemplateDefinition(parsedTemplate.Children, parsedTemplate.Source)
+                    {
+                        Resources = templateResourceDeclarations.Length == 0
+                            ? Array.Empty<WclElement>()
+                            : templateResourceDeclarations[0].Items
+                    };
                     items = Array.Empty<WclElement>();
                 }
                 else if (propertyName == "Template")

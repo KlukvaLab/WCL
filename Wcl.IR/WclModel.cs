@@ -60,6 +60,9 @@ public sealed record WclEvent(
 /// <summary>Property-element syntax and its contained collection items.</summary>
 public sealed record WclDataTemplateDefinition(IReadOnlyList<WclElement> VisualRoots, WclSourceLocation Source)
 {
+    /// <summary>Gets the resource entries declared by the template.</summary>
+    public IReadOnlyList<WclElement> Resources { get; init; } = Array.Empty<WclElement>();
+
     /// <summary>Gets the sole root when the template contains exactly one visual element.</summary>
     public WclElement VisualRoot => VisualRoots.Count == 1
         ? VisualRoots[0]

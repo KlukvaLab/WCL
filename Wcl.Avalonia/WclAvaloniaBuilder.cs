@@ -1116,6 +1116,20 @@ public sealed class WclAvaloniaBuilder
             "StackPanel", visualRoots[0].NamespaceUri, null, Array.Empty<WclProperty>(),
             Array.Empty<WclEvent>(), visualRoots, declaration.DataTemplate.Source);
         var inheritedScopes = resourceScopes.ToArray();
+        var templateResourceOwner = new WclElement(
+            "DataTemplate", visualRoot.NamespaceUri, null, Array.Empty<WclProperty>(),
+            Array.Empty<WclEvent>(), Array.Empty<WclElement>(), declaration.DataTemplate.Source)
+        {
+            PropertyElements = declaration.DataTemplate.Resources.Count == 0
+                ? Array.Empty<WclPropertyElement>()
+                : new[]
+                {
+                    new WclPropertyElement(
+                        "DataTemplate", "Resources", declaration.DataTemplate.Resources,
+                        declaration.DataTemplate.Source)
+                }
+        };
+        var templateResources = CreateResourceScope(templateResourceOwner).Dictionary;
         return new WclDataTemplate(content =>
         {
             var bindingStart = pendingDynamicResourceBindings.Count;
@@ -1128,6 +1142,8 @@ public sealed class WclAvaloniaBuilder
                     resourceScopes.Push(inheritedScopes[index]);
                     pushedScopes++;
                 }
+                resourceScopes.Push(templateResources);
+                pushedScopes++;
                 bindingNameScopes.Push(new WclNameScope());
                 object built;
                 try { built = BuildRuntimeControl(visualRoot); }
@@ -1135,6 +1151,8 @@ public sealed class WclAvaloniaBuilder
                 var runtimeRoot = GetRuntimeElement(built)
                     ?? throw new WclException("The DataTemplate visual root did not produce a WCL FrameworkElement.", visualRoot.Source);
                 WclAvaloniaControlSync.RegisterNativeControl(runtimeRoot, GetNativeControl(built));
+                if (templateResources.Count > 0)
+                    runtimeRoot.Resources.AddMergedDictionary(templateResources);
                 runtimeRoot.DataContext = content;
                 if (trackItemInstances)
                     WclAvaloniaRuntimeLifetime.RegisterTemplateInstance(runtimeOwner, runtimeRoot);

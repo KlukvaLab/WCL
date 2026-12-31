@@ -177,6 +177,57 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParsesDataTemplateResourcesIntoTypedIr()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Button>
+                    <Button.ContentTemplate>
+                        <DataTemplate>
+                            <DataTemplate.Resources>
+                                <SolidColorBrush x:Key="Accent" Color="#FF123456" />
+                            </DataTemplate.Resources>
+                            <TextBlock Text="{Binding Title}" Foreground="{StaticResource Accent}" />
+                        </DataTemplate>
+                    </Button.ContentTemplate>
+                </Button>
+            </Window>
+            """;
+
+        var button = WclXamlParser.Parse(xaml).Root.Children[0];
+        var template = Assert.IsType<WclDataTemplateDefinition>(Assert.Single(button.PropertyElements).DataTemplate);
+
+        var resource = Assert.Single(template.Resources);
+        Assert.Equal("SolidColorBrush", resource.TypeName);
+        Assert.Equal("Accent", resource.ResourceKey);
+        Assert.Equal("TextBlock", template.VisualRoot.TypeName);
+        Assert.Equal("Accent", template.VisualRoot.FindProperty("Foreground")?.StaticResourceReference?.Key);
+    }
+
+    [Fact]
+    public void RejectsDuplicateDataTemplateResourcesProperty()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button>
+                    <Button.ContentTemplate>
+                        <DataTemplate>
+                            <DataTemplate.Resources />
+                            <DataTemplate.Resources />
+                            <TextBlock />
+                        </DataTemplate>
+                    </Button.ContentTemplate>
+                </Button>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+
+        Assert.Contains("DataTemplate.Resources can be declared only once", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ParsesContentTemplateForBorderAndScrollViewer()
     {
         const string xaml = """
