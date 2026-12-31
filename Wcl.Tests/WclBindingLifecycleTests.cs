@@ -1014,6 +1014,118 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWayIntegralToFloatingPointWriteBackRejectsValuesBeyondBinaryPrecision()
+    {
+        var source = new NumericBoundaryWriteBackModel();
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, nameof(NumericBoundaryWriteBackModel.DoubleValue),
+            _ => { }, twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(9_007_199_254_740_992L);
+        Assert.Equal(9_007_199_254_740_992d, source.DoubleValue);
+
+        target.EmitTargetValue(9_007_199_254_740_993L);
+        Assert.Equal(9_007_199_254_740_992d, source.DoubleValue);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(sink.Diagnostics).Code);
+
+        var unsignedSource = new NumericBoundaryWriteBackModel();
+        var unsignedTarget = new NumericPayloadTextBox { DataContext = unsignedSource };
+        var unsignedSink = new RecordingDiagnosticSink();
+        using var unsignedBinding = WclBindingExpression.Bind(unsignedTarget,
+            nameof(NumericBoundaryWriteBackModel.DoubleValue), _ => { },
+            twoWay: true, diagnosticSink: unsignedSink);
+
+        unsignedTarget.EmitTargetValue(9_007_199_254_740_993UL);
+        Assert.Equal(0d, unsignedSource.DoubleValue);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(unsignedSink.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void TwoWaySinglePrecisionWriteBackRejectsValuesBeyondBinaryPrecision()
+    {
+        var source = new SinglePrecisionWriteBackModel { Value = 0f };
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, nameof(SinglePrecisionWriteBackModel.Value),
+            _ => { }, twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(16_777_216d);
+        Assert.Equal(16_777_216f, source.Value);
+
+        target.EmitTargetValue(16_777_217d);
+        Assert.Equal(16_777_216f, source.Value);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(sink.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void TwoWayIntegerWriteBackRejectsFractionalAndOutOfRangeValues()
+    {
+        var source = new NumericWriteBackModel { Count = 7 };
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, nameof(NumericWriteBackModel.Count),
+            _ => { }, twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(12d);
+        Assert.Equal(12, source.Count);
+
+        target.EmitTargetValue(12.5d);
+        Assert.Equal(12, source.Count);
+
+        target.EmitTargetValue(ulong.MaxValue);
+        Assert.Equal(12, source.Count);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic =>
+            Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code));
+    }
+
+    [Fact]
+    public void TwoWayUnsignedIntegerWriteBackRejectsNegativeSignedInput()
+    {
+        var source = new UnsignedIntegerWriteBackModel { Count = 5 };
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, nameof(UnsignedIntegerWriteBackModel.Count),
+            _ => { }, twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(-1L);
+
+        Assert.Equal(5UL, source.Count);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(sink.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void TwoWayDecimalAndDoubleWriteBackRejectsOverflowAtTypeBoundaries()
+    {
+        var decimalSource = new NullableDecimalWriteBackModel { Amount = 0m };
+        var decimalTarget = new NumericPayloadTextBox { DataContext = decimalSource };
+        var decimalSink = new RecordingDiagnosticSink();
+        using var decimalBinding = WclBindingExpression.Bind(decimalTarget, nameof(NullableDecimalWriteBackModel.Amount),
+            _ => { }, twoWay: true, diagnosticSink: decimalSink);
+
+        decimalTarget.EmitTargetValue(1e29d);
+        Assert.Equal(0m, decimalSource.Amount);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(decimalSink.Diagnostics).Code);
+
+        var doubleSource = new FloatingPointWriteBackModel { Value = 0d };
+        var doubleTarget = new NumericPayloadTextBox { DataContext = doubleSource };
+        var doubleSink = new RecordingDiagnosticSink();
+        using var doubleBinding = WclBindingExpression.Bind(doubleTarget, nameof(FloatingPointWriteBackModel.Value),
+            _ => { }, twoWay: true, diagnosticSink: doubleSink);
+
+        doubleTarget.EmitTargetValue(decimal.MaxValue);
+        Assert.Equal(0d, doubleSource.Value);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed,
+            Assert.Single(doubleSink.Diagnostics).Code);
+    }
+
+    [Fact]
     public void TwoWaySetterFailureEmitsDiagnosticAndDoesNotEscapeInputCallback()
     {
         var source = new ThrowingSetterModel();
@@ -1174,6 +1286,16 @@ public sealed class WclBindingLifecycleTests
     private sealed class NumericWriteBackModel
     {
         public int Count { get; set; } = 7;
+    }
+
+    private sealed class NumericBoundaryWriteBackModel
+    {
+        public double DoubleValue { get; set; }
+    }
+
+    private sealed class UnsignedIntegerWriteBackModel
+    {
+        public ulong Count { get; set; }
     }
 
     private sealed class NumericPayloadTextBox : WclTextBox
