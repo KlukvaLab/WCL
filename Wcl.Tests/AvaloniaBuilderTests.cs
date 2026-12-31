@@ -861,7 +861,7 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, IsReadOnly, MaxLength, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2843,6 +2843,68 @@ public sealed class AvaloniaBuilderTests
         window.Close();
         applicationResources.Set("LiveReadOnly", true);
         Assert.False(boxes[2].IsReadOnly);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicTextBoxEditingResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Boolean x:Key="StaticAcceptsReturn">True</x:Boolean>
+                    <Style TargetType="TextBox">
+                        <Setter Property="AcceptsReturn" Value="{StaticResource StaticAcceptsReturn}" />
+                        <Setter Property="TextWrapping" Value="{DynamicResource StyleWrapping}" />
+                    </Style>
+                    <Style x:Key="DynamicStyle" TargetType="TextBox">
+                        <Setter Property="AcceptsReturn" Value="{DynamicResource StyleAcceptsReturn}" />
+                        <Setter Property="TextWrapping" Value="{DynamicResource StyleWrapping}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <TextBox AcceptsReturn="{StaticResource StaticAcceptsReturn}" TextWrapping="{StaticResource StaticWrapping}" />
+                    <TextBox AcceptsReturn="{DynamicResource LiveAcceptsReturn}" TextWrapping="{DynamicResource LiveWrapping}" />
+                    <TextBox Style="{StaticResource DynamicStyle}" />
+                </StackPanel>
+            </Window>
+            """;
+        var applicationResources = new WclResourceDictionary();
+        applicationResources.Add("StaticWrapping", WclTextWrapping.Wrap);
+        applicationResources.Add("LiveAcceptsReturn", false);
+        applicationResources.Add("LiveWrapping", WclTextWrapping.NoWrap);
+        applicationResources.Add("StyleAcceptsReturn", true);
+        applicationResources.Add("StyleWrapping", WclTextWrapping.Wrap);
+
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var boxes = root.VisualChildren
+            .Select(child => Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(child))
+            .ToArray();
+        var nativeBoxes = boxes.Select(box => Assert.IsType<Wcl.Controls.WclTextBox>(
+            box.GetType().GetProperty("NativeControl")!.GetValue(box))).ToArray();
+
+        Assert.Equal(new[] { true, false, true }, boxes.Select(box => box.AcceptsReturn));
+        Assert.Equal(new[] { WclTextWrapping.Wrap, WclTextWrapping.NoWrap, WclTextWrapping.Wrap }, boxes.Select(box => box.TextWrapping));
+        Assert.Equal(boxes.Select(box => box.AcceptsReturn), nativeBoxes.Select(box => box.AcceptsReturn));
+        Assert.Equal(boxes.Select(box => box.TextWrapping == WclTextWrapping.Wrap
+            ? global::Avalonia.Media.TextWrapping.Wrap : global::Avalonia.Media.TextWrapping.NoWrap), nativeBoxes.Select(box => box.TextWrapping));
+
+        applicationResources.Set("LiveAcceptsReturn", true);
+        applicationResources.Set("LiveWrapping", WclTextWrapping.Wrap);
+        applicationResources.Set("StyleAcceptsReturn", false);
+        applicationResources.Set("StyleWrapping", WclTextWrapping.NoWrap);
+        Assert.Equal(new[] { true, true, false }, boxes.Select(box => box.AcceptsReturn));
+        Assert.Equal(new[] { WclTextWrapping.Wrap, WclTextWrapping.Wrap, WclTextWrapping.NoWrap }, boxes.Select(box => box.TextWrapping));
+
+        window.Show();
+        window.Close();
+        applicationResources.Set("LiveAcceptsReturn", false);
+        applicationResources.Set("LiveWrapping", WclTextWrapping.NoWrap);
+        Assert.True(boxes[1].AcceptsReturn);
+        Assert.Equal(WclTextWrapping.Wrap, boxes[1].TextWrapping);
     }
 
     [Fact]

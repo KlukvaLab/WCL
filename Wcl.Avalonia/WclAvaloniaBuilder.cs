@@ -2248,10 +2248,18 @@ public sealed class WclAvaloniaBuilder
                                 ?? throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a String for PlaceholderText.", property.Source);
                         break;
                     case "TextWrapping" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
-                        textBox.TextWrapping = Enum.Parse<WclTextWrapping>(value, true);
+                        textBox.TextWrapping = property.StaticResourceReference is null
+                            ? Enum.Parse<WclTextWrapping>(value, true)
+                            : ResolveResourceValue(property) is WclTextWrapping wrapping
+                                ? wrapping
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to WclTextWrapping for TextBox.TextWrapping.", property.Source);
                         break;
                     case "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
-                        textBox.AcceptsReturn = bool.Parse(value);
+                        textBox.AcceptsReturn = property.StaticResourceReference is null
+                            ? bool.Parse(value)
+                            : ResolveResourceValue(property) is bool acceptsReturn
+                                ? acceptsReturn
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean for TextBox.AcceptsReturn.", property.Source);
                         break;
                     case "IsReadOnly" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
                         textBox.IsReadOnly = property.StaticResourceReference is null
@@ -3275,7 +3283,7 @@ public sealed class WclAvaloniaBuilder
             "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "PlaceholderText", "IsReadOnly", "MaxLength", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "AcceptsReturn", "PlaceholderText", "IsReadOnly", "MaxLength", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
@@ -3312,6 +3320,8 @@ public sealed class WclAvaloniaBuilder
                         "PlaceholderText" when resource is string placeholderText => placeholderText,
                         "MaxLength" when resource is int maxLength => ParseTextBoxMaxLength(maxLength, setter.Source),
                         "IsReadOnly" when resource is bool isReadOnly => isReadOnly,
+                        "AcceptsReturn" when resource is bool acceptsReturn => acceptsReturn,
+                        "TextWrapping" when resource is WclTextWrapping wrapping => wrapping,
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
                     };
                 }
@@ -3328,7 +3338,7 @@ public sealed class WclAvaloniaBuilder
                         "HorizontalAlignment" => ParseStyleEnum<WclHorizontalAlignment>(setter.Value),
                         "VerticalAlignment" => ParseStyleEnum<WclVerticalAlignment>(setter.Value),
                         "Visibility" => ParseStyleEnum<WclVisibility>(setter.Value),
-                        "IsEnabled" or "IsHitTestVisible" or "IsReadOnly" => bool.Parse(setter.Value),
+                        "IsEnabled" or "IsHitTestVisible" or "IsReadOnly" or "AcceptsReturn" => bool.Parse(setter.Value),
                         "MaxLength" => ParseTextBoxMaxLength(setter.Value, setter.Source),
                         "IsChecked" or "IsThreeState" => bool.Parse(setter.Value),
                         "SelectedIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
@@ -3476,6 +3486,16 @@ public sealed class WclAvaloniaBuilder
                         accessKeyResource.Key,
                         value => target.SetValueFromStyle(WclAccessKeyManager.AccessKeyProperty, setter, value.Trim()),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "AcceptsReturn" when setter.Value is WclDynamicResourceReference acceptsReturnResource && target is Wcl.Runtime.WclTextBox dynamicAcceptsReturnTextBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        acceptsReturnResource.Key,
+                        value => dynamicAcceptsReturnTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.AcceptsReturnProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "TextWrapping" when setter.Value is WclDynamicResourceReference wrappingResource && target is Wcl.Runtime.WclTextBox dynamicWrappingTextBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclTextWrapping>(
+                        wrappingResource.Key,
+                        value => dynamicWrappingTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.TextWrappingProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "PlaceholderText" when setter.Value is WclDynamicResourceReference placeholderResource && target is Wcl.Runtime.WclTextBox dynamicTextBox:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<string>(
                         placeholderResource.Key,
@@ -3532,6 +3552,8 @@ public sealed class WclAvaloniaBuilder
                     verticalViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.VerticalScrollBarVisibilityProperty, setter, verticalVisibility); break;
                 case "BringIntoViewOnFocusChange" when setter.Value is bool bringIntoView && target is Wcl.Runtime.WclScrollViewer scrollViewer:
                     scrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.BringIntoViewOnFocusChangeProperty, setter, bringIntoView); break;
+                case "AcceptsReturn" when setter.Value is bool acceptsReturn && target is Wcl.Runtime.WclTextBox acceptsReturnTextBox:
+                    acceptsReturnTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.AcceptsReturnProperty, setter, acceptsReturn); break;
                 case "TextWrapping" when setter.Value is WclTextWrapping wrapping && target is Wcl.Runtime.WclTextBox textBox:
                     textBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.TextWrappingProperty, setter, wrapping); break;
                 case "PlaceholderText" when setter.Value is string placeholderText && target is Wcl.Runtime.WclTextBox placeholderTextBox:
@@ -3766,6 +3788,14 @@ public sealed class WclAvaloniaBuilder
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(
                     key, value => runtimeElement.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox acceptsReturnTextBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => acceptsReturnTextBox.AcceptsReturn = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "TextWrapping" when runtimeElement is Wcl.Runtime.WclTextBox wrappingTextBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclTextWrapping>(
+                    key, value => wrappingTextBox.TextWrapping = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "PlaceholderText" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<string>(
                     key, value => textBox.PlaceholderText = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -3807,7 +3837,7 @@ public sealed class WclAvaloniaBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, IsReadOnly, MaxLength, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -3902,10 +3932,10 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "IsReadOnly" or "MaxLength" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, IsReadOnly, MaxLength, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }

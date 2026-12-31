@@ -471,9 +471,9 @@ public static class WclXamlParser
                 if (string.IsNullOrWhiteSpace(property.Value) || string.IsNullOrWhiteSpace(value.Value))
                     throw new WclException("Style Setter Property and Value must be non-empty.", setter.Source);
                 var supportsResourceReference = property.Value is
-                    "RenderTransform" or "RenderTransformOrigin" or "AccessKeyManager.AccessKey" or "PlaceholderText" or "IsReadOnly" or "MaxLength";
+                    "RenderTransform" or "RenderTransformOrigin" or "AccessKeyManager.AccessKey" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength";
                 if ((value.StaticResourceReference is not null || value.DynamicResourceReference is not null) && !supportsResourceReference)
-                    throw new WclException("Style Setter resource references are supported only for RenderTransform, RenderTransformOrigin, AccessKeyManager.AccessKey, TextBox.PlaceholderText, TextBox.IsReadOnly and TextBox.MaxLength in this WCL subset.", value.Source);
+                    throw new WclException("Style Setter resource references are supported only for RenderTransform, RenderTransformOrigin, AccessKeyManager.AccessKey, TextBox.PlaceholderText, TextBox.AcceptsReturn, TextBox.TextWrapping, TextBox.IsReadOnly and TextBox.MaxLength in this WCL subset.", value.Source);
                 if (value.BindingReference is not null || value.TemplateBindingReference is not null)
                     throw new WclException("Style Setter Binding and TemplateBinding values are not supported in this WCL subset.", value.Source);
                 if (!seenProperties.Add(property.Value))
