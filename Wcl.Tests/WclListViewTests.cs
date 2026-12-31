@@ -130,7 +130,7 @@ public sealed class WclListViewTests
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
         Assert.Equal(WclListViewSelectionMode.Multiple, runtime.SelectionMode);
-        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple, native.SelectionMode);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple | global::Avalonia.Controls.SelectionMode.Toggle, native.SelectionMode);
         runtime.UpdateSelectedIndicesFromPlatform(new[] { 2, 0 });
         Assert.Equal(new[] { 0, 2 }, runtime.SelectedIndices);
         Assert.Equal(new[] { ada, linus }, runtime.SelectedSourceItems);
@@ -156,6 +156,67 @@ public sealed class WclListViewTests
         Assert.Equal(new[] { 0 }, runtime.SelectedIndices);
         Assert.Equal(global::Avalonia.Controls.SelectionMode.Single, native.SelectionMode);
         Assert.Equal(0, native.SelectedIndex);
+        window.Close();
+    }
+
+    [Fact]
+    public void NativeListViewSelectionModelSupportsRangesAndToggleMode()
+    {
+        var extendedSelection = new Wcl.Controls.WclListView
+        {
+            SelectionMode = global::Avalonia.Controls.SelectionMode.Multiple
+        };
+        foreach (var item in Enumerable.Range(0, 5)
+                     .Select(index => new Wcl.Controls.WclListViewItem { Content = $"Item {index}" }))
+            extendedSelection.Items.Add(item);
+
+        extendedSelection.Selection.Select(1);
+        extendedSelection.Selection.SelectRange(1, 4);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, extendedSelection.Selection.SelectedIndexes);
+        extendedSelection.Selection.DeselectRange(2, 3);
+        Assert.Equal(new[] { 1, 4 }, extendedSelection.Selection.SelectedIndexes);
+
+        var multiple = new Wcl.Controls.WclListView
+        {
+            SelectionMode = global::Avalonia.Controls.SelectionMode.Multiple | global::Avalonia.Controls.SelectionMode.Toggle
+        };
+        Assert.True(multiple.SelectionMode.HasFlag(global::Avalonia.Controls.SelectionMode.Multiple));
+        Assert.True(multiple.SelectionMode.HasFlag(global::Avalonia.Controls.SelectionMode.Toggle));
+        Assert.True(extendedSelection.SelectionMode.HasFlag(global::Avalonia.Controls.SelectionMode.Multiple));
+        Assert.False(extendedSelection.SelectionMode.HasFlag(global::Avalonia.Controls.SelectionMode.Toggle));
+    }
+
+    [Fact]
+    public void RuntimeListViewExtendedSelectionMapsToNativeRangeSelectionAndKeepsSnapshots()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView ItemsSource="{Binding Entries}" DisplayMemberPath="Name" SelectionMode="Extended" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new DynamicListViewModel();
+        model.Entries.Add(new ListViewPerson("Ada"));
+        model.Entries.Add(new ListViewPerson("Grace"));
+        model.Entries.Add(new ListViewPerson("Linus"));
+        model.Entries.Add(new ListViewPerson("Margaret"));
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Equal(WclListViewSelectionMode.Extended, runtime.SelectionMode);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple, native.SelectionMode);
+        runtime.UpdateSelectedIndicesFromPlatform(new[] { 3, 1 });
+        Assert.Equal(new[] { 1, 3 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { 1, 3 }, native.Selection.SelectedIndexes);
+        Assert.Equal(new[] { model.Entries[1], model.Entries[3] }, runtime.SelectedSourceItems);
+
+        runtime.SelectionMode = WclListViewSelectionMode.Single;
+        Assert.Equal(new[] { 1 }, runtime.SelectedIndices);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Single, native.SelectionMode);
         window.Close();
     }
 
@@ -235,7 +296,7 @@ public sealed class WclListViewTests
     {
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-                <ListView SelectionMode="Extended"><ListViewItem Content="Only" /></ListView>
+                <ListView SelectionMode="InvalidSelectionMode"><ListViewItem Content="Only" /></ListView>
             </Window>
             """;
 
@@ -767,10 +828,29 @@ public sealed class WclListViewTests
 
         Assert.Equal(2, listView.Items.Count);
         Assert.Equal(0, listView.SelectedIndex);
-        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple, listView.SelectionMode);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple | global::Avalonia.Controls.SelectionMode.Toggle, listView.SelectionMode);
         Assert.Equal("North", Assert.IsAssignableFrom<ListBoxItem>(listView.Items[0]).Content);
         listView.SelectedIndex = 1;
         Assert.Contains("OnSelectionChanged", resolver.InvokedHandlers);
+    }
+
+    [Fact]
+    public void DirectBuilderSupportsExtendedSelectionMode()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ListView SelectionMode="Extended">
+                    <ListViewItem Content="North" />
+                    <ListViewItem Content="South" />
+                </ListView>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
+
+        Assert.True(listView.IsSelectionEnabled);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple, listView.SelectionMode);
+        window.Close();
     }
 
     [Fact]

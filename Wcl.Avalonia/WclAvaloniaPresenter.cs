@@ -1124,7 +1124,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             (EventHandler<SelectionChangedEventArgs>)((_, _) =>
             {
                 if (_syncing) return;
-                if (SelectionMode == WclListViewSelectionMode.Multiple)
+                if (SelectionMode is WclListViewSelectionMode.Multiple or WclListViewSelectionMode.Extended)
                 {
                     var selectedIndices = (NativeControl.SelectedItems?.Cast<object?>() ?? Enumerable.Empty<object?>())
                         .Select(item => item is null ? -1 : NativeControl.Items.IndexOf(item))
@@ -1231,10 +1231,13 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
                 _nativeGridViewSnapshot = GridView;
             }
             NativeControl.IsSelectionEnabled = SelectionMode != WclListViewSelectionMode.None;
-            NativeControl.SelectionMode = SelectionMode == WclListViewSelectionMode.Multiple
-                ? global::Avalonia.Controls.SelectionMode.Multiple
-                : global::Avalonia.Controls.SelectionMode.Single;
-            if (SelectionMode == WclListViewSelectionMode.Multiple)
+            NativeControl.SelectionMode = SelectionMode switch
+            {
+                WclListViewSelectionMode.Multiple => global::Avalonia.Controls.SelectionMode.Multiple | global::Avalonia.Controls.SelectionMode.Toggle,
+                WclListViewSelectionMode.Extended => global::Avalonia.Controls.SelectionMode.Multiple,
+                _ => global::Avalonia.Controls.SelectionMode.Single
+            };
+            if (SelectionMode is WclListViewSelectionMode.Multiple or WclListViewSelectionMode.Extended)
             {
                 var selectedItems = NativeControl.SelectedItems;
                 selectedItems?.Clear();

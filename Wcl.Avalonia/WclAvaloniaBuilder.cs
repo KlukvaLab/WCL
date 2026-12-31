@@ -2577,7 +2577,7 @@ public sealed class WclAvaloniaBuilder
                     case "SelectionMode" when runtimeElement is Wcl.Runtime.WclListView listView:
                         if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||
                             !Enum.IsDefined(selectionMode))
-                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are None, Single and Multiple.", property.Source);
+                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are None, Single, Multiple and Extended.", property.Source);
                         listView.SelectionMode = selectionMode;
                         break;
                     case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
@@ -3122,10 +3122,13 @@ public sealed class WclAvaloniaBuilder
                     case "SelectionMode" when control is ListBox listView:
                         if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||
                             !Enum.IsDefined(selectionMode))
-                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are None, Single and Multiple.", property.Source);
-                        listView.SelectionMode = selectionMode == WclListViewSelectionMode.Multiple
-                            ? global::Avalonia.Controls.SelectionMode.Multiple
-                            : global::Avalonia.Controls.SelectionMode.Single;
+                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are None, Single, Multiple and Extended.", property.Source);
+                        listView.SelectionMode = selectionMode switch
+                        {
+                            WclListViewSelectionMode.Multiple => global::Avalonia.Controls.SelectionMode.Multiple | global::Avalonia.Controls.SelectionMode.Toggle,
+                            WclListViewSelectionMode.Extended => global::Avalonia.Controls.SelectionMode.Multiple,
+                            _ => global::Avalonia.Controls.SelectionMode.Single
+                        };
                         if (listView is Wcl.Controls.WclListView wclListView)
                             wclListView.IsSelectionEnabled = selectionMode != WclListViewSelectionMode.None;
                         break;

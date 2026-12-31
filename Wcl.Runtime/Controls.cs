@@ -197,12 +197,13 @@ public sealed record WclListViewItemData(string Content, bool IsEnabled = true);
 /// <summary>A backend-neutral ListView column.</summary>
 public sealed record WclListViewColumn(string Header, string DisplayMemberPath, double? Width);
 
-/// <summary>The selection modes currently supported by the WCL ListView runtime.</summary>
+/// <summary>The supported selection interaction modes for a WCL ListView.</summary>
 public enum WclListViewSelectionMode
 {
     Single,
     Multiple,
-    None
+    None,
+    Extended
 }
 
 /// <summary>Event arguments for a WCL ListView selection change.</summary>
@@ -503,7 +504,7 @@ public class WclListView : WclControl
         {
             WclListViewSelectionMode.None => Array.Empty<int>(),
             WclListViewSelectionMode.Single => selected.Take(1).ToArray(),
-            WclListViewSelectionMode.Multiple => selected,
+            WclListViewSelectionMode.Multiple or WclListViewSelectionMode.Extended => selected,
             _ => throw new InvalidOperationException($"Unsupported ListView selection mode '{_selectionMode}'.")
         };
     }
