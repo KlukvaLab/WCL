@@ -910,7 +910,7 @@ public enum WclScrollBarVisibility
 }
 
 /// <summary>Backend-neutral content container with scroll-bar visibility settings.</summary>
-public class WclScrollViewer : WclContentControl
+public class WclScrollViewer : WclControl
 {
     public static readonly DependencyProperty<WclScrollBarVisibility> HorizontalScrollBarVisibilityProperty =
         DependencyProperty<WclScrollBarVisibility>.Register<WclScrollViewer>(

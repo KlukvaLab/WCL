@@ -3988,6 +3988,57 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeScrollViewerAppliesControlTemplateAndTemplateBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ScrollViewer Content="Original" Padding="4">
+                        <ScrollViewer.Template>
+                            <ControlTemplate>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter Content="{TemplateBinding Content}" />
+                                </Border>
+                            </ControlTemplate>
+                        </ScrollViewer.Template>
+                    </ScrollViewer>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var scrollViewer = Assert.IsAssignableFrom<Wcl.Runtime.WclScrollViewer>(presenter.RuntimeRoot.VisualChildren[0]);
+        var nativeScrollViewer = Assert.IsType<Wcl.Controls.WclScrollViewer>(presenter.Children[0]);
+        var templateRoot = Assert.IsType<Border>(nativeScrollViewer.Content);
+        Assert.Equal(new Thickness(4), templateRoot.Padding);
+        var contentHost = Assert.IsType<Border>(templateRoot.Child);
+        Assert.Equal("Original", Assert.IsType<TextBlock>(contentHost.Child).Text);
+
+        scrollViewer.Content = "Updated";
+        Assert.Same(templateRoot, nativeScrollViewer.Content);
+        Assert.Equal("Updated", Assert.IsType<TextBlock>(contentHost.Child).Text);
+    }
+
+    [Fact]
+    public void RuntimeScrollViewerRejectsContentAndControlTemplatesTogether()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ScrollViewer>
+                    <ScrollViewer.ContentTemplate><DataTemplate><TextBlock /></DataTemplate></ScrollViewer.ContentTemplate>
+                    <ScrollViewer.Template><ControlTemplate><Border /></ControlTemplate></ScrollViewer.Template>
+                </ScrollViewer>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("both ContentTemplate and ControlTemplate", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RuntimeContentControlRejectsContentAndControlTemplatesTogether()
     {
         const string xaml = """

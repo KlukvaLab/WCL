@@ -310,6 +310,26 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParsesScrollViewerControlTemplate()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ScrollViewer>
+                    <ScrollViewer.Template>
+                        <ControlTemplate><Border /></ControlTemplate>
+                    </ScrollViewer.Template>
+                </ScrollViewer>
+            </Window>
+            """;
+
+        var root = WclXamlParser.Parse(xaml).Root;
+        var scrollViewer = Assert.Single(root.Children);
+        var template = Assert.Single(scrollViewer.PropertyElements).ControlTemplate;
+        Assert.NotNull(template);
+        Assert.Equal("Border", template.VisualRoot.TypeName);
+    }
+
+    [Fact]
     public void ParsesContentControlContentTemplateSelector()
     {
         const string xaml = """

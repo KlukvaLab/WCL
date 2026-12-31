@@ -550,10 +550,14 @@ public sealed class WclAvaloniaBuilder
             if (element.Children.Count == 1 && element.FindProperty("Content") is not null)
                 throw new WclException("ScrollViewer Content cannot be set both as an attribute and as a child element.", element.Source);
             var dataTemplate = CreateRuntimeDataTemplate(element, runtimeScrollViewer);
-            if (dataTemplate is not null && element.Children.Count == 1)
-                throw new WclException("ScrollViewer cannot combine visual child content with ContentTemplate in this WCL subset.", element.Source);
+            var controlTemplate = CreateRuntimeControlTemplate(element);
+            if (dataTemplate is not null && controlTemplate is not null)
+                throw new WclException("ScrollViewer cannot declare both ContentTemplate and ControlTemplate in this WCL subset.", element.Source);
+            if ((dataTemplate is not null || controlTemplate is not null) && element.Children.Count == 1)
+                throw new WclException("ScrollViewer cannot combine visual child content with a template in this WCL subset.", element.Source);
             ApplyRuntimeLeafProperties(runtimeScrollViewer, element);
             if (dataTemplate is not null) runtimeScrollViewer.ContentTemplate = dataTemplate;
+            if (controlTemplate is not null) runtimeScrollViewer.Template = controlTemplate;
             if (element.Children.Count == 1)
             {
                 var runtimeChild = BuildRuntimeChild(element.Children[0], out var nativeChild);
