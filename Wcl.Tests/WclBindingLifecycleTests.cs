@@ -400,6 +400,69 @@ public sealed class WclBindingLifecycleTests
         Assert.Equal("recovered", target.Text);
     }
 
+    [Fact]
+    public void NotificationCoalescedDuringFailedPostIsRetried()
+    {
+        var dispatcher = new BlockFirstThrowBindingDispatcher();
+        var source = new ObservableValue("before");
+        var target = new WclTextBlock { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            dispatcher: dispatcher);
+
+        Exception? firstFailure = null;
+        var firstWorker = new Thread(() =>
+        {
+            try { source.Value = "first"; }
+            catch (Exception exception) { firstFailure = exception; }
+        });
+        firstWorker.Start();
+        Assert.True(dispatcher.FirstPostEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        var secondWorker = new Thread(() => source.Value = "latest");
+        secondWorker.Start();
+        Assert.True(secondWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.Equal("before", target.Text);
+
+        dispatcher.ReleaseFirstPost.Set();
+        Assert.True(firstWorker.Join(TimeSpan.FromSeconds(5)));
+        Assert.IsType<InvalidOperationException>(firstFailure);
+        Assert.Equal(1, dispatcher.PendingCount);
+
+        dispatcher.Drain();
+        Assert.Equal("latest", target.Text);
+    }
+
+    private sealed class BlockFirstThrowBindingDispatcher : IWclDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+        private int _postCount;
+        public ManualResetEventSlim FirstPostEntered { get; } = new();
+        public ManualResetEventSlim ReleaseFirstPost { get; } = new();
+        public int PendingCount
+        {
+            get { lock (_pending) return _pending.Count; }
+        }
+        public bool CheckAccess() => false;
+        public void Post(Action action)
+        {
+            if (Interlocked.Increment(ref _postCount) == 1)
+            {
+                FirstPostEntered.Set();
+                if (!ReleaseFirstPost.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("The test did not release the first dispatcher post.");
+                throw new InvalidOperationException("Dispatcher unavailable.");
+            }
+            lock (_pending) _pending.Enqueue(action);
+        }
+        public void Drain()
+        {
+            Action[] actions;
+            lock (_pending) { actions = _pending.ToArray(); _pending.Clear(); }
+            foreach (var action in actions) action();
+        }
+    }
+
     private sealed class ThrowOnceBindingDispatcher : IWclDispatcher
     {
         private readonly Queue<Action> _pending = new();

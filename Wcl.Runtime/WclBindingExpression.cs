@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 
 namespace Wcl.Runtime;
 
@@ -34,6 +35,7 @@ public sealed class WclBindingExpression : IDisposable
     private volatile bool _disposed;
     private bool _refreshPending;
     private int _pendingRefreshSegment = int.MaxValue;
+    private long _pendingRefreshRevision;
     private int _dispatchGeneration;
     private bool _writingBack;
     private readonly Queue<WclBindingTargetValueChangedEventArgs> _pendingWriteBacks = new();
@@ -477,10 +479,12 @@ public sealed class WclBindingExpression : IDisposable
         }
 
         int generation;
+        long postRevision;
         lock (_dispatchGate)
         {
             if (_disposed) return;
             _pendingRefreshSegment = Math.Min(_pendingRefreshSegment, index);
+            postRevision = ++_pendingRefreshRevision;
             if (_refreshPending) return;
             _refreshPending = true;
             generation = _dispatchGeneration;
@@ -488,33 +492,68 @@ public sealed class WclBindingExpression : IDisposable
 
         // PropertyChanged may be raised by arbitrary model threads. Coalesce pending
         // refreshes and always rebuild from the earliest changed path segment.
-        try
+        PostPendingRefresh(generation, postRevision);
+    }
+
+    private void PostPendingRefresh(int generation, long postRevision)
+    {
+        Exception? firstFailure = null;
+        while (true)
         {
-            _dispatcher.Post(() =>
+            Exception? failure = null;
+            try
             {
-                int segment;
-                lock (_dispatchGate)
+                _dispatcher.Post(() =>
                 {
-                    if (_disposed || generation != _dispatchGeneration || !_refreshPending) return;
-                    segment = _pendingRefreshSegment;
-                }
-                // Leave the pending segment in the shared slot until RefreshPath claims
-                // it under the same gate. A concurrent owner-thread or worker notification
-                // can then lower the segment instead of being erased in this gap.
-                RefreshPath(segment, generation);
-            });
-        }
-        catch
-        {
+                    int segment;
+                    lock (_dispatchGate)
+                    {
+                        if (_disposed || generation != _dispatchGeneration || !_refreshPending) return;
+                        segment = _pendingRefreshSegment;
+                    }
+                    // Leave the pending segment in the shared slot until RefreshPath claims
+                    // it under the same gate. A concurrent owner-thread or worker notification
+                    // can then lower the segment instead of being erased in this gap.
+                    RefreshPath(segment, generation);
+                });
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+
+            if (failure is null)
+            {
+                if (firstFailure is not null)
+                    ExceptionDispatchInfo.Capture(firstFailure).Throw();
+                return;
+            }
+
+            firstFailure ??= failure;
+            var retry = false;
             lock (_dispatchGate)
             {
-                if (generation == _dispatchGeneration)
+                if (generation == _dispatchGeneration && _refreshPending)
                 {
-                    _refreshPending = false;
-                    _pendingRefreshSegment = int.MaxValue;
+                    // A notification arriving while Post was in flight joined its pending
+                    // slot but did not make another Post call. Give that newer revision its
+                    // own scheduling attempt before abandoning the coalesced work.
+                    if (_pendingRefreshRevision != postRevision)
+                    {
+                        postRevision = _pendingRefreshRevision;
+                        retry = true;
+                    }
+                    else
+                    {
+                        _refreshPending = false;
+                        _pendingRefreshSegment = int.MaxValue;
+                    }
                 }
             }
-            throw;
+
+            if (retry) continue;
+            ExceptionDispatchInfo.Capture(firstFailure).Throw();
+            return;
         }
     }
 
