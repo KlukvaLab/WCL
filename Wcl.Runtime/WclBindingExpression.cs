@@ -321,7 +321,7 @@ public sealed class WclBindingExpression : IDisposable
         if (effectiveType.IsInstanceOfType(value))
         {
             result = value;
-            return true;
+            return IsFiniteFloatingPointValue(effectiveType, value);
         }
         if (effectiveType == typeof(object))
         {
@@ -347,7 +347,7 @@ public sealed class WclBindingExpression : IDisposable
             {
                 result = Convert.ChangeType(value, effectiveType, System.Globalization.CultureInfo.InvariantCulture);
             }
-            return true;
+            return result is null || IsFiniteFloatingPointValue(effectiveType, result);
         }
         catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException or ArgumentException)
         {
@@ -355,6 +355,11 @@ public sealed class WclBindingExpression : IDisposable
             return false;
         }
     }
+
+    private static bool IsFiniteFloatingPointValue(Type effectiveType, object value) =>
+        effectiveType == typeof(float) ? value is float single && float.IsFinite(single) :
+        effectiveType == typeof(double) ? value is double number && double.IsFinite(number) :
+        true;
 
     private void OnDataContextChanged(object? sender, WclDataContextChangedEventArgs args) => RefreshPath();
     private void OnSourceScopeChanged(object? sender, EventArgs args) => RefreshPath();

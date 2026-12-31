@@ -873,6 +873,69 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWayNullableDecimalAcceptsWhitespaceAsNullAndRejectsOverflow()
+    {
+        var source = new NullableDecimalWriteBackModel { Amount = 12.5m };
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Amount",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+
+        target.UpdateTextFromPlatform(" 	 ");
+        Assert.Null(source.Amount);
+        Assert.Empty(sink.Diagnostics);
+
+        target.UpdateTextFromPlatform("79228162514264337593543950335");
+        Assert.Equal(decimal.MaxValue, source.Amount);
+
+        target.UpdateTextFromPlatform("79228162514264337593543950336");
+        Assert.Equal(decimal.MaxValue, source.Amount);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+    }
+
+    [Fact]
+    public void TwoWayFloatingPointWriteBackRejectsNonFiniteOverflow()
+    {
+        var source = new FloatingPointWriteBackModel { Value = 1.25d };
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+
+        target.UpdateTextFromPlatform("2.5");
+        Assert.Equal(2.5d, source.Value);
+
+        target.UpdateTextFromPlatform("1e9999");
+        Assert.Equal(2.5d, source.Value);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+    }
+
+    [Fact]
+    public void TwoWaySinglePrecisionWriteBackRejectsNonFiniteOverflow()
+    {
+        var source = new SinglePrecisionWriteBackModel { Value = 1.25f };
+        var target = new WclTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true, diagnosticSink: sink);
+
+        target.UpdateTextFromPlatform("3.5");
+        Assert.Equal(3.5f, source.Value);
+
+        target.UpdateTextFromPlatform("1e999");
+        Assert.Equal(3.5f, source.Value);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+    }
+
+    [Fact]
     public void TwoWaySetterFailureEmitsDiagnosticAndDoesNotEscapeInputCallback()
     {
         var source = new ThrowingSetterModel();
@@ -1033,6 +1096,21 @@ public sealed class WclBindingLifecycleTests
     private sealed class NumericWriteBackModel
     {
         public int Count { get; set; } = 7;
+    }
+
+    private sealed class NullableDecimalWriteBackModel
+    {
+        public decimal? Amount { get; set; }
+    }
+
+    private sealed class FloatingPointWriteBackModel
+    {
+        public double Value { get; set; }
+    }
+
+    private sealed class SinglePrecisionWriteBackModel
+    {
+        public float Value { get; set; }
     }
 
     private sealed class ToggleThrowingTwoWayGetterModel
