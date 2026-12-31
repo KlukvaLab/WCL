@@ -861,7 +861,7 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, MaxLength, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2742,6 +2742,74 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicTextBoxMaxLengthResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Int32 x:Key="StaticLimit">18</x:Int32>
+                    <Style TargetType="TextBox">
+                        <Setter Property="MaxLength" Value="{StaticResource StaticLimit}" />
+                    </Style>
+                    <Style x:Key="DynamicStyle" TargetType="TextBox">
+                        <Setter Property="MaxLength" Value="{DynamicResource StyleLimit}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <TextBox />
+                    <TextBox MaxLength="{StaticResource DirectLimit}" />
+                    <TextBox MaxLength="{DynamicResource LiveLimit}" />
+                    <TextBox Style="{StaticResource DynamicStyle}" />
+                </StackPanel>
+            </Window>
+            """;
+        var applicationResources = new WclResourceDictionary();
+        applicationResources.Add("DirectLimit", 24);
+        applicationResources.Add("LiveLimit", 32);
+        applicationResources.Add("StyleLimit", 40);
+
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var boxes = root.VisualChildren
+            .Select(child => Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(child))
+            .ToArray();
+        var nativeBoxes = boxes.Select(box => Assert.IsType<Wcl.Controls.WclTextBox>(
+            box.GetType().GetProperty("NativeControl")!.GetValue(box))).ToArray();
+
+        Assert.Equal(new[] { 18, 24, 32, 40 }, boxes.Select(box => box.MaxLength));
+        Assert.Equal(new[] { 18, 24, 32, 40 }, nativeBoxes.Select(box => box.MaxLength));
+
+        applicationResources.Set("LiveLimit", 48);
+        applicationResources.Set("StyleLimit", 56);
+        Assert.Equal(new[] { 18, 24, 48, 56 }, boxes.Select(box => box.MaxLength));
+        Assert.Equal(new[] { 18, 24, 48, 56 }, nativeBoxes.Select(box => box.MaxLength));
+
+        window.Show();
+        window.Close();
+        applicationResources.Set("LiveLimit", 64);
+        Assert.Equal(48, boxes[2].MaxLength);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsNegativeStaticTextBoxMaxLengthResource()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources><x:Int32 x:Key="InvalidLimit">-1</x:Int32></Window.Resources>
+                <TextBox MaxLength="{StaticResource InvalidLimit}" />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("TextBox.MaxLength must be a non-negative integer", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RuntimeBuilderSupportsOneTimeTextBoxMaxLengthBinding()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel><TextBox MaxLength="{Binding Limit, Mode=OneTime}" /></StackPanel></Window>""";
@@ -2771,6 +2839,10 @@ public sealed class AvaloniaBuilderTests
         var bindingException = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = -3 }));
         Assert.Contains("TextBox.MaxLength must be a non-negative integer", bindingException.Message, StringComparison.Ordinal);
+
+        var wrongTypeException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = true }));
+        Assert.Contains("Binding value for 'MaxLength' must be a non-negative integer", wrongTypeException.Message, StringComparison.Ordinal);
     }
 
     [Fact]

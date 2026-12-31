@@ -156,7 +156,10 @@ public static class WclXamlParser
         var isStringResource = isResource &&
             string.Equals(element.Name.NamespaceName, XamlLanguageNamespace, StringComparison.Ordinal) &&
             string.Equals(element.Name.LocalName, "String", StringComparison.Ordinal);
-        if (!isDoubleResource && !isBooleanResource && !isStringResource &&
+        var isInt32Resource = isResource &&
+            string.Equals(element.Name.NamespaceName, XamlLanguageNamespace, StringComparison.Ordinal) &&
+            string.Equals(element.Name.LocalName, "Int32", StringComparison.Ordinal);
+        if (!isDoubleResource && !isBooleanResource && !isStringResource && !isInt32Resource &&
             !string.Equals(
                 element.Name.NamespaceName,
                 PresentationNamespace,
@@ -418,6 +421,7 @@ public static class WclXamlParser
                 "Double" when isDoubleResource => "Value",
                 "Boolean" when isBooleanResource => "Value",
                 "String" when isStringResource => "Value",
+                "Int32" when isInt32Resource => "Value",
                 _ => null
             };
 
@@ -467,9 +471,9 @@ public static class WclXamlParser
                 if (string.IsNullOrWhiteSpace(property.Value) || string.IsNullOrWhiteSpace(value.Value))
                     throw new WclException("Style Setter Property and Value must be non-empty.", setter.Source);
                 var supportsResourceReference = property.Value is
-                    "RenderTransform" or "RenderTransformOrigin" or "AccessKeyManager.AccessKey" or "PlaceholderText";
+                    "RenderTransform" or "RenderTransformOrigin" or "AccessKeyManager.AccessKey" or "PlaceholderText" or "MaxLength";
                 if ((value.StaticResourceReference is not null || value.DynamicResourceReference is not null) && !supportsResourceReference)
-                    throw new WclException("Style Setter resource references are supported only for RenderTransform, RenderTransformOrigin, AccessKeyManager.AccessKey and TextBox.PlaceholderText in this WCL subset.", value.Source);
+                    throw new WclException("Style Setter resource references are supported only for RenderTransform, RenderTransformOrigin, AccessKeyManager.AccessKey, TextBox.PlaceholderText and TextBox.MaxLength in this WCL subset.", value.Source);
                 if (value.BindingReference is not null || value.TemplateBindingReference is not null)
                     throw new WclException("Style Setter Binding and TemplateBinding values are not supported in this WCL subset.", value.Source);
                 if (!seenProperties.Add(property.Value))

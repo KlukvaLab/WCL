@@ -2104,16 +2104,26 @@ public sealed class WclAvaloniaBuilder
         throw InvalidBindingValue(property, "an integer");
     }
 
-    private static int BindingMaxLength(object? value, WclProperty property) =>
-        ParseTextBoxMaxLength(value is null ? "0" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
-            property.Source);
+    private static int BindingMaxLength(object? value, WclProperty property)
+    {
+        if (value is null) return 0;
+        if (value is int integer) return ParseTextBoxMaxLength(integer, property.Source);
+        if (value is string text && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            return ParseTextBoxMaxLength(parsed, property.Source);
+        throw InvalidBindingValue(property, "a non-negative integer");
+    }
 
     private static int ParseTextBoxMaxLength(string value, WclSourceLocation source)
     {
-        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxLength) && maxLength >= 0)
-            return maxLength;
+        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxLength))
+            return ParseTextBoxMaxLength(maxLength, source);
         throw new WclException("TextBox.MaxLength must be a non-negative integer (zero means unlimited).", source);
     }
+
+    private static int ParseTextBoxMaxLength(int value, WclSourceLocation source) =>
+        value >= 0
+            ? value
+            : throw new WclException("TextBox.MaxLength must be a non-negative integer (zero means unlimited).", source);
 
     private static bool? BindingNullableBoolean(object? value, WclProperty property)
     {
@@ -2247,7 +2257,13 @@ public sealed class WclAvaloniaBuilder
                         textBox.IsReadOnly = bool.Parse(value);
                         break;
                     case "MaxLength" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
-                        textBox.MaxLength = ParseTextBoxMaxLength(value, property.Source);
+                        textBox.MaxLength = property.StaticResourceReference is null
+                            ? ParseTextBoxMaxLength(value, property.Source)
+                            : ResolveResourceValue(property) is int maxLength
+                                ? ParseTextBoxMaxLength(maxLength, property.Source)
+                                : throw new WclException(
+                                    $"StaticResource '{property.StaticResourceReference.Key}' must resolve to an Int32 for TextBox.MaxLength.",
+                                    property.Source);
                         break;
                     case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
                         checkBox.IsChecked = bool.Parse(value);
@@ -3288,6 +3304,7 @@ public sealed class WclAvaloniaBuilder
                         "RenderTransformOrigin" when resource is WclPoint point => point,
                         "AccessKeyManager.AccessKey" when resource is string accessKey => accessKey.Trim(),
                         "PlaceholderText" when resource is string placeholderText => placeholderText,
+                        "MaxLength" when resource is int maxLength => ParseTextBoxMaxLength(maxLength, setter.Source),
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
                     };
                 }
@@ -3457,6 +3474,12 @@ public sealed class WclAvaloniaBuilder
                         placeholderResource.Key,
                         value => dynamicTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.PlaceholderTextProperty, setter, value),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "MaxLength" when setter.Value is WclDynamicResourceReference maxLengthResource && target is Wcl.Runtime.WclTextBox dynamicMaxLengthTextBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<int>(
+                        maxLengthResource.Key,
+                        value => dynamicMaxLengthTextBox.SetValueFromStyle(
+                            Wcl.Runtime.WclTextBox.MaxLengthProperty, setter, ParseTextBoxMaxLength(value, source)),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "HorizontalAlignment" when setter.Value is WclHorizontalAlignment horizontal:
                     target.SetValueFromStyle(FrameworkElement.HorizontalAlignmentProperty, setter, horizontal); break;
                 case "VerticalAlignment" when setter.Value is WclVerticalAlignment vertical:
@@ -3562,6 +3585,24 @@ public sealed class WclAvaloniaBuilder
                     entries.Add(new KeyValuePair<string, object>(styleKey, value));
                     continue;
                 }
+                case "Int32":
+                {
+                    if (!string.Equals(resource.NamespaceUri, "http://schemas.microsoft.com/winfx/2006/xaml", StringComparison.Ordinal))
+                        throw new WclException("Int32 resources must use the XAML language namespace (x:Int32).", resource.Source);
+                    if (resource.Children.Count != 0 || resource.PropertyElements.Count != 0)
+                        throw new WclException("Int32 resources cannot contain child or property elements.", resource.Source);
+                    if (resource.Properties.Any(property => property.Name != "Value"))
+                        throw new WclException("Int32 resources support only inline integer text.", resource.Source);
+                    var number = resource.FindProperty("Value");
+                    if (number is null || string.IsNullOrWhiteSpace(number.Value))
+                        throw new WclException("Int32 resources require a non-empty integer value.", resource.Source);
+                    if (number.StaticResourceReference is not null)
+                        throw new WclException("An Int32 resource cannot itself use StaticResource.", number.Source);
+                    if (!int.TryParse(number.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                        throw new WclException($"Invalid Int32 resource value '{number.Value}'.", number.Source);
+                    value = parsed;
+                    break;
+                }
                 case "String":
                 {
                     if (!string.Equals(resource.NamespaceUri, "http://schemas.microsoft.com/winfx/2006/xaml", StringComparison.Ordinal))
@@ -3666,7 +3707,7 @@ public sealed class WclAvaloniaBuilder
                 }
                 default:
                     throw new WclException(
-                        $"Resource type '{resource.TypeName}' is not supported. The current allow-list contains x:String, SolidColorBrush, Thickness, x:Boolean and x:Double.",
+                        $"Resource type '{resource.TypeName}' is not supported. The current allow-list contains x:String, x:Int32, SolidColorBrush, Thickness, x:Boolean and x:Double.",
                         resource.Source);
             }
 
@@ -3717,6 +3758,11 @@ public sealed class WclAvaloniaBuilder
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<string>(
                     key, value => textBox.PlaceholderText = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "MaxLength" when runtimeElement is Wcl.Runtime.WclTextBox maxLengthTextBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
+                    key, value => maxLengthTextBox.MaxLength = ParseTextBoxMaxLength(value, property.Source),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "RenderTransform":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclTransform>(
                     key, value => runtimeElement.RenderTransform = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -3745,7 +3791,7 @@ public sealed class WclAvaloniaBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, MaxLength, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -3840,10 +3886,10 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "MaxLength" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, MaxLength, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }
