@@ -758,6 +758,7 @@ public static class WclXamlParser
         var hasFallbackValue = false;
         string? targetNullValue = null;
         var hasTargetNullValue = false;
+        string? stringFormat = null;
         var ancestorLevel = 1;
         foreach (var part in parts.Skip(1))
         {
@@ -785,6 +786,8 @@ public static class WclXamlParser
                 targetNullValue = option == "{x:Null}" ? null : option;
                 hasTargetNullValue = true;
             }
+            else if (key == "StringFormat" && stringFormat is null && IsValidBindingStringFormat(option))
+                stringFormat = option;
             else if (key == "ElementName" && elementName is null && IsSimpleIdentifier(option))
                 elementName = option;
             else if (key == "RelativeSource" && ancestorType is null &&
@@ -812,7 +815,22 @@ public static class WclXamlParser
         }
         if (elementName is not null && ancestorType is not null)
             throw new WclException("Binding cannot combine ElementName and RelativeSource.", source);
-        return new WclBindingReference(path) { Mode = mode, ElementName = elementName, AncestorType = ancestorType, AncestorLevel = ancestorLevel, FallbackValue = fallbackValue, HasFallbackValue = hasFallbackValue, TargetNullValue = targetNullValue, HasTargetNullValue = hasTargetNullValue };
+        return new WclBindingReference(path) { Mode = mode, ElementName = elementName, AncestorType = ancestorType, AncestorLevel = ancestorLevel, FallbackValue = fallbackValue, HasFallbackValue = hasFallbackValue, TargetNullValue = targetNullValue, HasTargetNullValue = hasTargetNullValue, StringFormat = stringFormat };
+    }
+
+    private static bool IsValidBindingStringFormat(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 512 || value.Contains('\n') || value.Contains('\r'))
+            return false;
+        try
+        {
+            _ = string.Format(CultureInfo.InvariantCulture, value, "value");
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private static bool IsBindingScalar(string value) =>

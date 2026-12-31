@@ -1895,6 +1895,28 @@ public sealed class AvaloniaBuilderTests
         presenter.RuntimeRoot.DataContext=new BindingTestModel("Replacement context");Assert.Equal("Replacement context",nativeText.Text);
     }
     [Fact]
+    public void RuntimeBuilderStringFormatFormatsNumericUpdatesAndNullValues()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <TextBlock Text="{Binding OptionalNumber, StringFormat=Number: {0:D3}}" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new NullableBindingModel { OptionalNumber = 7 };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var number = Assert.IsType<TextBlock>(presenter.Children[0]);
+
+        Assert.Equal("Number: 007", number.Text);
+        model.OptionalNumber = 42;
+        Assert.Equal("Number: 042", number.Text);
+        model.OptionalNumber = null;
+        Assert.Equal("Number: ", number.Text);
+    }
+
+    [Fact]
     public void RuntimeBuilderTwoWayTextBindingWritesEmptyTextToNullableSourceAsNull()
     {
         const string xaml = """

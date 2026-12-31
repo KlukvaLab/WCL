@@ -493,6 +493,26 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParsesBindingStringFormatWithCompositeFormatItem()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding Amount, StringFormat=Amount: {0:D3}}" /></Window>""";
+        var binding = WclXamlParser.Parse(xaml).Root.Children[0].FindProperty("Text")!.BindingReference!;
+        Assert.Equal("Amount", binding.Path);
+        Assert.Equal("Amount: {0:D3}", binding.StringFormat);
+    }
+
+    [Theory]
+    [InlineData("{Binding Amount, StringFormat=}")]
+    [InlineData("{Binding Amount, StringFormat=Value {0}")]
+    [InlineData("{Binding Amount, StringFormat={0}")]
+    [InlineData("{Binding Amount, StringFormat=Value {1}}")]
+    public void RejectsMalformedBindingStringFormat(string expression)
+    {
+        var xaml = $"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{expression}" /></Window>""";
+        Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+    }
+
+    [Fact]
     public void ParsesExplicitNullBindingFallbackValues()
     {
         const string xaml = "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding Title, FallbackValue={x:Null}, TargetNullValue={x:Null}}\" /></Window>";

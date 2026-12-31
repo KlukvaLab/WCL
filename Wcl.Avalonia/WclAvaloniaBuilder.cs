@@ -1587,6 +1587,15 @@ public sealed class WclAvaloniaBuilder
         if (binding.Mode == WclBindingMode.TwoWay && !SupportsTwoWayBindingTarget(runtimeElement, property.Name))
             throw new WclException($"TwoWay binding is not supported for target property '{property.Name}' on '{runtimeElement.GetType().Name}'.", property.Source);
 
+        if (binding.StringFormat is { } format)
+        {
+            var textualTarget = property.Name == "Text" && runtimeElement is WclTextBlock or Wcl.Runtime.WclTextBox;
+            if (!textualTarget)
+                throw new WclException($"StringFormat is supported only for textual binding targets; '{property.Name}' on '{runtimeElement.GetType().Name}' is not textual.", property.Source);
+            var unformattedApply = apply;
+            apply = value => unformattedApply(string.Format(CultureInfo.CurrentCulture, format, value));
+        }
+
         WclNameScope? nameScope = null;
         if (binding.ElementName is { } elementName && !bindingNameScopes.TryPeek(out nameScope))
             throw new WclException("ElementName binding requires an active XAML namescope.", property.Source);

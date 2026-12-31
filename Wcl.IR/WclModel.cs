@@ -39,6 +39,7 @@ public sealed record WclBindingReference(string Path)
     public bool HasFallbackValue { get; init; }
     public string? TargetNullValue { get; init; }
     public bool HasTargetNullValue { get; init; }
+    public string? StringFormat { get; init; }
 }
 
 /// <summary>A restricted TemplateBinding reference to a templated control property.</summary>
