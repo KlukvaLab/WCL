@@ -1179,6 +1179,53 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicNumericTransformComponentResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button>
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <TranslateTransform X="{StaticResource StaticX}" Y="{DynamicResource LiveY}" />
+                                <ScaleTransform ScaleX="{DynamicResource LiveScale}" ScaleY="{StaticResource StaticScale}" />
+                                <RotateTransform Angle="{DynamicResource LiveAngle}" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("StaticX", 14d);
+        resources.Add("StaticScale", 2d);
+        resources.Add("LiveY", 3d);
+        resources.Add("LiveScale", 1.5d);
+        resources.Add("LiveAngle", 45d);
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var initial = Assert.IsType<WclTransformGroup>(button.RenderTransform);
+        Assert.Equal(new WclTranslateTransform(14, 3), initial.Children[0]);
+        Assert.Equal(new WclScaleTransform(1.5, 2), initial.Children[1]);
+        Assert.Equal(new WclRotateTransform(45), initial.Children[2]);
+
+        resources.Set("LiveY", -8d);
+        resources.Set("LiveScale", 0.75d);
+        resources.Set("LiveAngle", 180d);
+        var updated = Assert.IsType<WclTransformGroup>(button.RenderTransform);
+        Assert.Equal(new WclTranslateTransform(14, -8), updated.Children[0]);
+        Assert.Equal(new WclScaleTransform(0.75, 2), updated.Children[1]);
+        Assert.Equal(new WclRotateTransform(180), updated.Children[2]);
+
+        window.Close();
+        resources.Set("LiveY", 99d);
+        Assert.Equal(updated, button.RenderTransform);
+    }
+
+    [Fact]
     public void RuntimeBuilderSupportsStaticAndDynamicRenderTransformResources()
     {
         const string xaml = """

@@ -1679,7 +1679,7 @@ public sealed class WclAvaloniaBuilder
         initialized = true;
     }
 
-    private static void ValidateRuntimeTransformNode(WclElement transform, int depth)
+    private void ValidateRuntimeTransformNode(WclElement transform, int depth)
     {
         if (depth > WclTransformGroup.MaximumDepth)
             throw new WclException($"TransformGroup nesting exceeds the maximum depth of {WclTransformGroup.MaximumDepth}.", transform.Source);
@@ -1744,6 +1744,8 @@ public sealed class WclAvaloniaBuilder
                 void Update() => changed(new WclTranslateTransform(x, y));
                 BindRuntimeTransformComponent(bindingOwner, xProperty, value => { x = BindingTransformComponent(value, xProperty!); Update(); });
                 BindRuntimeTransformComponent(bindingOwner, yProperty, value => { y = BindingTransformComponent(value, yProperty!); Update(); });
+                QueueDynamicTransformComponent(bindingOwner, xProperty, value => { x = value; Update(); });
+                QueueDynamicTransformComponent(bindingOwner, yProperty, value => { y = value; Update(); });
                 return new WclTranslateTransform(x, y);
             }
             case "ScaleTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name is "ScaleX" or "ScaleY"):
@@ -1755,6 +1757,8 @@ public sealed class WclAvaloniaBuilder
                 void Update() => changed(new WclScaleTransform(x, y));
                 BindRuntimeTransformComponent(bindingOwner, xProperty, value => { x = BindingTransformComponent(value, xProperty!); Update(); });
                 BindRuntimeTransformComponent(bindingOwner, yProperty, value => { y = BindingTransformComponent(value, yProperty!); Update(); });
+                QueueDynamicTransformComponent(bindingOwner, xProperty, value => { x = value; Update(); });
+                QueueDynamicTransformComponent(bindingOwner, yProperty, value => { y = value; Update(); });
                 return new WclScaleTransform(x, y);
             }
             case "RotateTransform" when transform.Children.Count == 0 && transform.Properties.All(property => property.Name == "Angle"):
@@ -1764,6 +1768,11 @@ public sealed class WclAvaloniaBuilder
                 BindRuntimeTransformComponent(bindingOwner, angleProperty, value =>
                 {
                     angle = BindingTransformComponent(value, angleProperty!);
+                    changed(new WclRotateTransform(angle));
+                });
+                QueueDynamicTransformComponent(bindingOwner, angleProperty, value =>
+                {
+                    angle = value;
                     changed(new WclRotateTransform(angle));
                 });
                 return new WclRotateTransform(angle);
@@ -1797,21 +1806,53 @@ public sealed class WclAvaloniaBuilder
         }
     }
 
-    private static double ReadRuntimeTransformComponent(WclProperty? property, double fallback)
+    private double ReadRuntimeTransformComponent(WclProperty? property, double fallback)
     {
         if (property is null)
             return fallback;
         if (property.BindingReference is not null)
             return fallback;
-        if (property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
-            property.TemplateBindingReference is not null)
+        if (property.StaticResourceReference is { } staticResource)
+            return ReadTransformResourceComponent(ResolveResourceValue(staticResource.Key, property.Source), property);
+        if (property.DynamicResourceReference is not null)
+            return fallback;
+        if (property.TemplateBindingReference is not null)
             throw new WclException(
-                $"Transform component property '{property.Name}' supports a literal or OneWay/OneTime Binding in this WCL subset.",
+                $"Transform component property '{property.Name}' does not support TemplateBinding in this WCL subset.",
                 property.Source);
         if (!double.TryParse(property.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
             !double.IsFinite(value))
             throw new WclException($"Transform component property '{property.Name}' must be a finite number.", property.Source);
         return value;
+    }
+
+    private void QueueDynamicTransformComponent(
+        FrameworkElement bindingOwner,
+        WclProperty? property,
+        Action<double> apply)
+    {
+        if (property?.DynamicResourceReference is not { } resource)
+            return;
+
+        pendingDynamicResourceBindings.Add(() => bindingOwner.BindDynamicResource<double>(
+            resource.Key,
+            value => apply(ReadTransformResourceComponent(value, property)),
+            runtimeDispatcher,
+            diagnosticSink,
+            property.Source.ToString()));
+    }
+
+    private static double ReadTransformResourceComponent(object? value, WclProperty property)
+    {
+        if (value is double number && double.IsFinite(number))
+            return number;
+        if (value is float single && float.IsFinite(single))
+            return single;
+        if (value is int integer)
+            return integer;
+        throw new WclException(
+            $"Transform component resource for property '{property.Name}' must contain a finite number.",
+            property.Source);
     }
 
     private void BindRuntimeTransformComponent(
