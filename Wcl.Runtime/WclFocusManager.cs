@@ -51,13 +51,39 @@ public sealed class WclFocusedElementChangedEventArgs(
 /// </summary>
 public sealed class WclFocusManager : IDisposable
 {
+    /// <summary>Identifies the attached flag that marks a FrameworkElement as a logical focus scope.</summary>
+    public static readonly DependencyProperty<bool> IsFocusScopeProperty =
+        DependencyProperty<bool>.RegisterAttached<FrameworkElement>(
+            "IsFocusScope", new PropertyMetadata<bool>(false, propertyChanged: OnIsFocusScopeChanged));
+
     private readonly FrameworkElement _root;
     private readonly IWclFocusHost? _focusHost;
     private readonly HashSet<FrameworkElement> _observed = new();
+    private readonly Dictionary<FrameworkElement, FrameworkElement> _focusedElementsByScope = new();
     private FrameworkElement? _focusedElement;
     private bool _synchronizingFocusState;
     private bool _disposed;
     private EventHandler<WclFocusedElementChangedEventArgs>? _focusedElementChanged;
+
+    /// <summary>Gets whether the supplied element is a logical focus scope.</summary>
+    public static bool GetIsFocusScope(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(IsFocusScopeProperty);
+    }
+
+    /// <summary>Marks or clears a logical focus scope on the supplied element.</summary>
+    public static void SetIsFocusScope(FrameworkElement element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(IsFocusScopeProperty, value);
+    }
+
+    private static void OnIsFocusScopeChanged(DependencyObject target, bool oldValue, bool newValue)
+    {
+        if (target is FrameworkElement element)
+            element.NotifyFocusScopeChanged();
+    }
 
     /// <summary>Creates a focus manager for the supplied Runtime subtree.</summary>
     public WclFocusManager(FrameworkElement root, IWclFocusHost? focusHost = null)
@@ -80,6 +106,62 @@ public sealed class WclFocusManager : IDisposable
     public FrameworkElement? FocusedElement
     {
         get { VerifyUsable(); return _focusedElement; }
+    }
+
+    /// <summary>
+    /// Gets the innermost explicit focus scope containing <see cref="FocusedElement"/>.
+    /// The manager root acts as an implicit scope. Returns null when focus is clear.
+    /// </summary>
+    public FrameworkElement? ActiveFocusScope
+    {
+        get
+        {
+            VerifyUsable();
+            return _focusedElement is null ? null : FindNearestFocusScope(_focusedElement);
+        }
+    }
+
+    /// <summary>
+    /// Gets the last element focused within the specified scope. The manager root is
+    /// always a scope; other elements must have <see cref="IsFocusScopeProperty"/> set.
+    /// The remembered element may currently be hidden or disabled.
+    /// </summary>
+    public FrameworkElement? GetFocusedElementForScope(FrameworkElement focusScope)
+    {
+        VerifyUsable();
+        ValidateFocusScope(focusScope);
+        if (!_focusedElementsByScope.TryGetValue(focusScope, out var remembered))
+            return null;
+        if (!_observed.Contains(remembered) || !IsDescendantOrSelf(remembered, focusScope))
+        {
+            _focusedElementsByScope.Remove(focusScope);
+            return null;
+        }
+        return remembered;
+    }
+
+    /// <summary>
+    /// Restores the last eligible element remembered by the scope. If it is no longer
+    /// eligible, focuses the first eligible tab stop in that scope instead.
+    /// </summary>
+    public bool TryFocusLastFocusedElement(FrameworkElement focusScope)
+    {
+        VerifyUsable();
+        ValidateFocusScope(focusScope);
+
+        var remembered = GetFocusedElementForScope(focusScope);
+        if (remembered is not null && IsEligibleTabStop(remembered))
+            return TryFocusCore(remembered, WclFocusNavigationMethod.Programmatic);
+
+        foreach (var candidate in GetTabStops())
+        {
+            if (IsDescendantOrSelf(candidate, focusScope) &&
+                !ReferenceEquals(candidate, _focusedElement) &&
+                TryFocusCore(candidate, WclFocusNavigationMethod.Programmatic))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Raised whenever <see cref="FocusedElement"/> changes.</summary>
@@ -223,6 +305,7 @@ public sealed class WclFocusManager : IDisposable
         foreach (var element in _observed)
             element.StateChanged -= OnObservedElementStateChanged;
         _observed.Clear();
+        _focusedElementsByScope.Clear();
 
         var previous = _focusedElement;
         _focusedElement = null;
@@ -281,8 +364,19 @@ public sealed class WclFocusManager : IDisposable
         if (ReferenceEquals(_focusedElement, element))
             SetFocusedElement(null);
 
-        if (_focusedElement is not null && !IsEligibleTabStop(_focusedElement))
-            ClearFocus();
+        if (!ReferenceEquals(element, _root) && !GetIsFocusScope(element))
+            _focusedElementsByScope.Remove(element);
+        if (_focusedElement is not null)
+        {
+            if (!IsEligibleTabStop(_focusedElement))
+            {
+                ClearFocus();
+            }
+            else
+            {
+                RememberFocusedElementInAncestorScopes(_focusedElement);
+            }
+        }
     }
 
     private void RefreshObservedElements()
@@ -297,6 +391,16 @@ public sealed class WclFocusManager : IDisposable
         {
             if (_observed.Add(added))
                 added.StateChanged += OnObservedElementStateChanged;
+        }
+
+        foreach (var scope in _focusedElementsByScope.Keys.ToArray())
+        {
+            var remembered = _focusedElementsByScope[scope];
+            if (!current.Contains(scope) ||
+                (!ReferenceEquals(scope, _root) && !GetIsFocusScope(scope)) ||
+                !current.Contains(remembered) ||
+                !IsDescendantOrSelf(remembered, scope))
+                _focusedElementsByScope.Remove(scope);
         }
     }
 
@@ -366,13 +470,19 @@ public sealed class WclFocusManager : IDisposable
     {
         if (ReferenceEquals(_focusedElement, element))
         {
-            if (element is not null && !element.IsFocused)
-                SetElementFocusState(element, true);
+            if (element is not null)
+            {
+                RememberFocusedElementInAncestorScopes(element);
+                if (!element.IsFocused)
+                    SetElementFocusState(element, true);
+            }
             return;
         }
 
         var previous = _focusedElement;
         _focusedElement = element;
+        if (element is not null)
+            RememberFocusedElementInAncestorScopes(element);
         _synchronizingFocusState = true;
         try
         {
@@ -387,6 +497,51 @@ public sealed class WclFocusManager : IDisposable
         }
 
         _focusedElementChanged?.Invoke(this, new WclFocusedElementChangedEventArgs(previous, element));
+    }
+
+    private void ValidateFocusScope(FrameworkElement focusScope)
+    {
+        ArgumentNullException.ThrowIfNull(focusScope);
+        focusScope.VerifyAccess();
+        if (!_observed.Contains(focusScope))
+            throw new ArgumentException("The focus scope is not part of this focus manager's Runtime subtree.", nameof(focusScope));
+        if (!ReferenceEquals(focusScope, _root) && !GetIsFocusScope(focusScope))
+            throw new ArgumentException("The element is not marked as a focus scope.", nameof(focusScope));
+    }
+
+    private FrameworkElement FindNearestFocusScope(FrameworkElement element)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is FrameworkElement frameworkElement &&
+                (ReferenceEquals(frameworkElement, _root) || GetIsFocusScope(frameworkElement)))
+                return frameworkElement;
+            if (ReferenceEquals(current, _root))
+                break;
+        }
+        return _root;
+    }
+
+    private void RememberFocusedElementInAncestorScopes(FrameworkElement element)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is FrameworkElement frameworkElement &&
+                (ReferenceEquals(frameworkElement, _root) || GetIsFocusScope(frameworkElement)))
+                _focusedElementsByScope[frameworkElement] = element;
+            if (ReferenceEquals(current, _root))
+                break;
+        }
+    }
+
+    private static bool IsDescendantOrSelf(FrameworkElement element, FrameworkElement ancestor)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        }
+        return false;
     }
 
     private void SetElementFocusState(FrameworkElement element, bool isFocused)

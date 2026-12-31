@@ -224,6 +224,102 @@ public sealed class WclFocusManagerTests
         Assert.False(third.IsFocused);
     }
 
+    [Fact]
+    public void NestedFocusScopesRememberTheirLastFocusedDescendantsAndCanRestoreThem()
+    {
+        var root = new WclStackPanel();
+        var outerScope = new WclStackPanel();
+        var innerScope = new WclStackPanel();
+        var innerFirst = new WclButton();
+        var innerSecond = new WclButton();
+        var outerButton = new WclButton();
+        var outsideButton = new WclButton();
+        WclFocusManager.SetIsFocusScope(outerScope, true);
+        WclFocusManager.SetIsFocusScope(innerScope, true);
+        innerScope.AddChild(innerFirst);
+        innerScope.AddChild(innerSecond);
+        outerScope.AddChild(innerScope);
+        outerScope.AddChild(outerButton);
+        root.AddChild(outerScope);
+        root.AddChild(outsideButton);
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.Null(focusManager.ActiveFocusScope);
+        Assert.True(focusManager.TryFocus(innerFirst));
+        Assert.Same(innerScope, focusManager.ActiveFocusScope);
+        Assert.Same(innerFirst, focusManager.GetFocusedElementForScope(innerScope));
+        Assert.Same(innerFirst, focusManager.GetFocusedElementForScope(outerScope));
+        Assert.Same(innerFirst, focusManager.GetFocusedElementForScope(root));
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(innerSecond, focusManager.FocusedElement);
+        Assert.Same(innerSecond, focusManager.GetFocusedElementForScope(innerScope));
+
+        Assert.True(focusManager.TryFocus(outsideButton));
+        Assert.Same(root, focusManager.ActiveFocusScope);
+        Assert.Same(outsideButton, focusManager.GetFocusedElementForScope(root));
+        Assert.Same(innerSecond, focusManager.GetFocusedElementForScope(outerScope));
+        Assert.Same(innerSecond, focusManager.GetFocusedElementForScope(innerScope));
+
+        Assert.True(focusManager.TryFocusLastFocusedElement(outerScope));
+        Assert.Same(innerSecond, focusManager.FocusedElement);
+        Assert.Same(innerScope, focusManager.ActiveFocusScope);
+        Assert.True(focusManager.TryFocusLastFocusedElement(innerScope));
+        Assert.Same(innerSecond, focusManager.FocusedElement);
+
+        // Focus scopes remember focus but do not trap the shared Tab sequence.
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(outerButton, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(outsideButton, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void FocusScopeRestorationFallsBackWhenRememberedElementIsNoLongerEligible()
+    {
+        var root = new WclStackPanel();
+        var scope = new WclStackPanel();
+        var first = new WclButton();
+        var second = new WclButton();
+        WclFocusManager.SetIsFocusScope(scope, true);
+        scope.AddChild(first);
+        scope.AddChild(second);
+        root.AddChild(scope);
+        using var focusManager = new WclFocusManager(root);
+
+        Assert.True(focusManager.TryFocus(second));
+        second.IsEnabled = false;
+
+        // The scope retains its logical last target even though it is temporarily disabled.
+        Assert.Same(second, focusManager.GetFocusedElementForScope(scope));
+        Assert.True(focusManager.TryFocusLastFocusedElement(scope));
+        Assert.Same(first, focusManager.FocusedElement);
+
+        Assert.Throws<ArgumentException>(() => focusManager.GetFocusedElementForScope(first));
+        Assert.Throws<ArgumentException>(() => focusManager.GetFocusedElementForScope(new WclStackPanel()));
+
+        WclFocusManager.SetIsFocusScope(scope, false);
+        Assert.Throws<ArgumentException>(() => focusManager.TryFocusLastFocusedElement(scope));
+    }
+
+    [Fact]
+    public void FocusScopeMemoryIsPrunedWhenItsVisualSubtreeIsRemoved()
+    {
+        var root = new WclStackPanel();
+        var scope = new WclStackPanel();
+        var button = new WclButton();
+        WclFocusManager.SetIsFocusScope(scope, true);
+        scope.AddChild(button);
+        root.AddChild(scope);
+        using var focusManager = new WclFocusManager(root);
+
+        Assert.True(focusManager.TryFocus(button));
+        Assert.Same(button, focusManager.GetFocusedElementForScope(scope));
+        Assert.True(root.RemoveChild(scope));
+        Assert.Null(focusManager.FocusedElement);
+        Assert.Throws<ArgumentException>(() => focusManager.GetFocusedElementForScope(scope));
+    }
+
     private sealed class AcceptingFocusHost : IWclFocusHost
     {
         public List<WclFocusNavigationMethod> Methods { get; } = new();

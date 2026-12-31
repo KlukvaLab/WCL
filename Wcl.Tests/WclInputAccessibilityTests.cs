@@ -71,6 +71,99 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeBuilderSupportsNestedFocusScopeAttributesAndRestoration()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <StackPanel FocusManager.IsFocusScope="True">
+                        <Button Content="Inside first" />
+                        <Button Content="Inside second" />
+                    </StackPanel>
+                    <Button Content="Outside" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = presenter.RuntimeRoot;
+        var scope = Assert.IsType<Wcl.Runtime.WclStackPanel>(root.VisualChildren[0]);
+        var first = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(scope.VisualChildren[0]);
+        var second = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(scope.VisualChildren[1]);
+        var outside = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[1]);
+
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scope));
+            Assert.True(focusManager.TryFocus(first));
+            Assert.Same(first, focusManager.GetFocusedElementForScope(scope));
+            Assert.True(focusManager.TryFocus(second));
+            Assert.True(focusManager.TryFocus(outside));
+            Assert.Same(second, focusManager.GetFocusedElementForScope(scope));
+            Assert.True(focusManager.TryFocusLastFocusedElement(scope));
+            Assert.Same(second, focusManager.FocusedElement);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void RuntimeFocusScopeSupportsLiveOneWayBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <StackPanel FocusManager.IsFocusScope="{Binding ScopeIsFocusScope}">
+                        <Button Content="Inside" />
+                    </StackPanel>
+                </StackPanel>
+            </Window>
+            """;
+        var model = new FocusMetadataModel { ScopeIsFocusScope = true };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var scope = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot.VisualChildren[0]);
+
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scope));
+        model.ScopeIsFocusScope = false;
+        Assert.False(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scope));
+        model.ScopeIsFocusScope = true;
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scope));
+
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeFocusScopeSupportsLiteralStyleSetters()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Window.Resources>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="FocusManager.IsFocusScope" Value="True" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <StackPanel>
+                        <Button Content="Inside" />
+                    </StackPanel>
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var scope = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot.VisualChildren[0]);
+
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(presenter.RuntimeRoot));
+        Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scope));
+        window.Close();
+    }
+
+    [Fact]
     public void IsEnabledInheritanceSynchronizesEffectiveStateAcrossRuntimeAndNativeTrees()
     {
         const string xaml = """
@@ -724,7 +817,9 @@ public sealed class WclInputAccessibilityTests
         private int _rootTabIndex;
         private bool _buttonFocusable;
         private int _buttonTabIndex;
+        private bool _scopeIsFocusScope;
 
+        public bool ScopeIsFocusScope { get => _scopeIsFocusScope; set => Set(ref _scopeIsFocusScope, value); }
         public bool RootFocusable { get => _rootFocusable; set => Set(ref _rootFocusable, value); }
         public int RootTabIndex { get => _rootTabIndex; set => Set(ref _rootTabIndex, value); }
         public bool ButtonFocusable { get => _buttonFocusable; set => Set(ref _buttonFocusable, value); }

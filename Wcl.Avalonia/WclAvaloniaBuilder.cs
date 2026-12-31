@@ -471,6 +471,8 @@ public sealed class WclAvaloniaBuilder
             {
                 if (property.Name == "Style") continue;
                 var value = property.Value.Trim();
+                if (TryApplyRuntimeFocusScopeProperty(runtimeBorder, property))
+                    continue;
                 EnsureStaticResourcePropertySupported(property);
                 if (TryQueueDynamicResource(runtimeBorder, property))
                     continue;
@@ -1638,6 +1640,31 @@ public sealed class WclAvaloniaBuilder
         return new WclPoint(x, y);
     }
 
+    private bool TryApplyRuntimeFocusScopeProperty(FrameworkElement runtimeElement, WclProperty property)
+    {
+        if (property.Name != "FocusManager.IsFocusScope")
+            return false;
+
+        if (property.BindingReference is { } binding)
+        {
+            BindRuntimeValue(runtimeElement, property, binding,
+                value => WclFocusManager.SetIsFocusScope(runtimeElement, BindingBoolean(value, property)));
+            return true;
+        }
+
+        if (property.StaticResourceReference is not null ||
+            property.DynamicResourceReference is not null ||
+            property.TemplateBindingReference is not null)
+            throw new WclException(
+                "FocusManager.IsFocusScope supports a Boolean literal or OneWay/OneTime Binding in this WCL subset.",
+                property.Source);
+
+        if (!bool.TryParse(property.Value.Trim(), out var isFocusScope))
+            throw new WclException("FocusManager.IsFocusScope must be a Boolean value.", property.Source);
+        WclFocusManager.SetIsFocusScope(runtimeElement, isFocusScope);
+        return true;
+    }
+
     private void ApplyRuntimeFrameworkProperties(FrameworkElement runtimeElement, WclElement element)
     {
         ApplyRuntimeRenderTransform(runtimeElement, element);
@@ -1645,6 +1672,8 @@ public sealed class WclAvaloniaBuilder
         {
             var value = property.Value.Trim();
             if (property.Name == "Style") continue;
+            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property))
+                continue;
             EnsureStaticResourcePropertySupported(property);
             if (TryQueueDynamicResource(runtimeElement, property))
                 continue;
@@ -1784,6 +1813,8 @@ public sealed class WclAvaloniaBuilder
         {
             var value = property.Value.Trim();
             if (property.Name == "Style") continue;
+            if (TryApplyRuntimeFocusScopeProperty(runtimeElement, property))
+                continue;
             EnsureStaticResourcePropertySupported(property);
             if (TryQueueDynamicResource(runtimeElement, property))
                 continue;
@@ -2318,6 +2349,9 @@ public sealed class WclAvaloniaBuilder
                 "IsEnabled" or "Opacity" or "Visibility")
                 continue; // The WCL runtime root owns layout and common framework properties.
 
+            if (control is WclAvaloniaPresenter && property.Name == "FocusManager.IsFocusScope")
+                continue; // Already applied to the Runtime root by its FrameworkElement property pass.
+
             if (property.Name == "Style")
             {
                 if (control is WclAvaloniaPresenter) continue;
@@ -2850,16 +2884,16 @@ public sealed class WclAvaloniaBuilder
     {
         var allowed = definition.TargetType switch
         {
-            "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ListView" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ListView" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             _ => throw new WclException($"Style TargetType '{definition.TargetType}' is not supported.", definition.Source)
         };
         foreach (var setter in definition.Setters)
@@ -2909,6 +2943,7 @@ public sealed class WclAvaloniaBuilder
                         "Opacity" => ParseStyleOpacity(setter.Value),
                         "Focusable" => bool.Parse(setter.Value),
                         "TabIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
+                        "FocusManager.IsFocusScope" => bool.Parse(setter.Value),
                         "AutomationProperties.Name" or "AutomationProperties.HelpText" or "AutomationProperties.AutomationId" => setter.Value,
                         "Text" => setter.Value,
                         "TextWrapping" => ParseStyleEnum<WclTextWrapping>(setter.Value),
@@ -3056,6 +3091,8 @@ public sealed class WclAvaloniaBuilder
                     target.SetValueFromStyle(FrameworkElement.FocusableProperty, setter, focusable); break;
                 case "TabIndex" when setter.Value is int tabIndex:
                     target.SetValueFromStyle(FrameworkElement.TabIndexProperty, setter, tabIndex); break;
+                case "FocusManager.IsFocusScope" when setter.Value is bool isFocusScope:
+                    target.SetValueFromStyle(WclFocusManager.IsFocusScopeProperty, setter, isFocusScope); break;
                 case "AutomationProperties.Name" when setter.Value is string automationName:
                     target.SetValueFromStyle(FrameworkElement.AutomationNameProperty, setter, automationName); break;
                 case "AutomationProperties.HelpText" when setter.Value is string automationHelpText:

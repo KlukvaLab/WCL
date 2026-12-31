@@ -126,7 +126,8 @@ public static class WclCompatibilityRegistry
 
         foreach (var property in element.Properties)
         {
-            if (IsSupportedGridAttachedProperty(property.Name))
+            if (IsSupportedGridAttachedProperty(property.Name) ||
+                IsSupportedFocusManagerAttachedProperty(property.Name, descriptor.Kind))
                 continue;
 
             if (!descriptor.SupportedProperties.Contains(property.Name))
@@ -196,6 +197,13 @@ public static class WclCompatibilityRegistry
 
     private static bool IsSupportedGridAttachedProperty(string name) => name is
         "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan";
+
+    private static bool IsSupportedFocusManagerAttachedProperty(string name, WclControlKind kind) =>
+        name == "FocusManager.IsFocusScope" && kind is
+            WclControlKind.Grid or WclControlKind.StackPanel or WclControlKind.Border or
+            WclControlKind.ContentPresenter or WclControlKind.TextBlock or WclControlKind.Button or
+            WclControlKind.CheckBox or WclControlKind.ComboBox or WclControlKind.ItemsControl or
+            WclControlKind.ListView or WclControlKind.ScrollViewer or WclControlKind.TextBox;
 
     private static WclTypeDescriptor Create(
         string xamlName,

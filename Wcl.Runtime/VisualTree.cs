@@ -675,6 +675,7 @@ public partial class FrameworkElement : UIElement
         UIElement.NotifyEffectiveEnabledStateChangedRecursively((FrameworkElement)target);
 
     internal void NotifyInheritedEnabledStateChanged() => NotifyStateChanged();
+    internal void NotifyFocusScopeChanged() => NotifyStateChanged();
 
     private static void OnPresentationPropertyChanged<T>(DependencyObject target, T oldValue, T newValue) =>
         ((FrameworkElement)target).NotifyStateChanged();
