@@ -37,6 +37,95 @@ public sealed class VisualStateSetterTests
     }
 
     [Fact]
+    public void IndependentGroupsSharingAPropertyUseLastAppliedOverlayAndRevealRemainingSource()
+    {
+        var control = new WclButton();
+        var part = new WclTextBlock { Name = "Label", Text = "base" };
+        var common = new WclVisualStateGroup("CommonStates");
+        var focus = new WclVisualStateGroup("FocusStates");
+
+        var normal = new WclVisualState("Normal");
+        var hover = new WclVisualState("PointerOver");
+        var noSetter = new WclVisualState("NoSetter");
+        normal.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "Label", WclTextBlock.TextProperty, "normal"));
+        hover.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "Label", WclTextBlock.TextProperty, "hover"));
+        common.AddState(normal);
+        common.AddState(hover);
+        common.AddState(noSetter);
+
+        var unfocused = new WclVisualState("Unfocused");
+        var focused = new WclVisualState("Focused");
+        focused.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "Label", WclTextBlock.TextProperty, "focused"));
+        focus.AddState(unfocused);
+        focus.AddState(focused);
+
+        var root = new WclStackPanel();
+        root.AddChild(part);
+        var groups = WclVisualStateManager.GetVisualStateGroups(root);
+        groups.Add(common);
+        groups.Add(focus);
+        control.Template = new WclControlTemplate(_ => root);
+
+        Assert.True(WclVisualStateManager.GoToState(control, "CommonStates", "Normal"));
+        Assert.Equal("normal", part.Text);
+        Assert.True(WclVisualStateManager.GoToState(control, "FocusStates", "Focused"));
+        Assert.Equal("focused", part.Text);
+
+        // Re-applying the common group promotes its source above the focused group.
+        Assert.True(WclVisualStateManager.GoToState(control, "CommonStates", "PointerOver"));
+        Assert.Equal("hover", part.Text);
+
+        // Clearing the latest source reveals the still-active source from the other group.
+        Assert.True(WclVisualStateManager.GoToState(control, "FocusStates", "Unfocused"));
+        Assert.Equal("hover", part.Text);
+        Assert.True(part.HasVisualStateValue(WclTextBlock.TextProperty, common));
+        Assert.False(part.HasVisualStateValue(WclTextBlock.TextProperty, focus));
+
+        // Clearing the remaining group finally reveals the local value.
+        Assert.True(WclVisualStateManager.GoToState(control, "CommonStates", "Normal"));
+        Assert.Equal("normal", part.Text);
+        Assert.True(WclVisualStateManager.GoToState(control, "CommonStates", "NoSetter"));
+        Assert.Equal("base", part.Text);
+    }
+
+    [Fact]
+    public void CurrentStateChangedHandlerFailureDoesNotRollbackCommittedState()
+    {
+        var control = new WclButton();
+        var part = new WclTextBlock { Name = "Label", Text = "base" };
+        var group = new WclVisualStateGroup("CommonStates");
+        var normal = new WclVisualState("Normal");
+        var empty = new WclVisualState("Empty");
+        normal.AddSetter(WclVisualStateManager.Setter<WclTextBlock, string>(
+            "Label", WclTextBlock.TextProperty, "normal"));
+        group.AddState(normal);
+        group.AddState(empty);
+        var root = new WclStackPanel();
+        root.AddChild(part);
+        WclVisualStateManager.GetVisualStateGroups(root).Add(group);
+        control.Template = new WclControlTemplate(_ => root);
+
+        EventHandler<WclVisualStateChangedEventArgs> handler = (_, _) =>
+            throw new InvalidOperationException("Post-commit listener failure.");
+        group.CurrentStateChanged += handler;
+
+        Assert.Throws<InvalidOperationException>(() =>
+            WclVisualStateManager.GoToState(control, "Normal"));
+        Assert.Same(normal, group.CurrentState);
+        Assert.Equal("normal", part.Text);
+        Assert.True(part.HasVisualStateValue(WclTextBlock.TextProperty, group));
+
+        group.CurrentStateChanged -= handler;
+        Assert.True(WclVisualStateManager.GoToState(control, "Empty"));
+        Assert.Same(empty, group.CurrentState);
+        Assert.Equal("base", part.Text);
+        Assert.False(part.HasVisualStateValue(WclTextBlock.TextProperty, group));
+    }
+
+    [Fact]
     public void LeavingStateWithoutSetterRestoresLatestLocalValue()
     {
         var control = new WclButton();
