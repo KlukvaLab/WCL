@@ -864,6 +864,12 @@ public sealed class WclBindingLifecycleTests
 
         target.UpdateTextFromPlatform("not-an-enum-member");
         Assert.Equal(BindingMode.Running, source.Value);
+
+        target.UpdateTextFromPlatform("42");
+        Assert.Equal(BindingMode.Running, source.Value);
+
+        target.UpdateTextFromPlatform("0");
+        Assert.Equal(BindingMode.Idle, source.Value);
     }
 
     [Fact]

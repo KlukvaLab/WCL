@@ -331,11 +331,22 @@ public sealed class WclBindingExpression : IDisposable
         try
         {
             if (effectiveType.IsEnum)
-                result = value is string text
+            {
+                var enumValue = value is string text
                     ? Enum.Parse(effectiveType, text, ignoreCase: true)
-                    : Enum.ToObject(effectiveType, value);
+                    : Enum.ToObject(effectiveType, Convert.ChangeType(value,
+                        Enum.GetUnderlyingType(effectiveType), System.Globalization.CultureInfo.InvariantCulture)!);
+                if (!Enum.IsDefined(effectiveType, enumValue))
+                {
+                    result = null;
+                    return false;
+                }
+                result = enumValue;
+            }
             else
+            {
                 result = Convert.ChangeType(value, effectiveType, System.Globalization.CultureInfo.InvariantCulture);
+            }
             return true;
         }
         catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException or ArgumentException)
