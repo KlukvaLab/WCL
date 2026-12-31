@@ -325,7 +325,21 @@ public sealed class RuntimeControlTests
         var element = new WclButton();
         Assert.Throws<ArgumentException>(() => element.RenderTransformOrigin = new WclPoint(double.NaN, 0.5));
         Assert.Equal(new WclPoint(0.5, 0.5), element.RenderTransformOrigin);
+
+        var supported = new WclTranslateTransform(2, 4);
+        element.RenderTransform = supported;
+        Assert.Throws<ArgumentException>(() => element.RenderTransform = new UnsupportedRuntimeTransform());
+        Assert.Same(supported, element.RenderTransform);
+        var unsupportedGroup = new WclTransformGroup(new WclTransform[]
+        {
+            new WclScaleTransform(1.5, 1.5),
+            new UnsupportedRuntimeTransform()
+        });
+        Assert.Throws<ArgumentException>(() => element.RenderTransform = unsupportedGroup);
+        Assert.Same(supported, element.RenderTransform);
     }
+
+    private sealed record UnsupportedRuntimeTransform : WclTransform;
 
     [Fact]
     public void TransformGroupRejectsEmptyChildren()

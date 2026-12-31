@@ -737,6 +737,7 @@ public sealed class AvaloniaBuilderTests
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
                 <Window.Resources>
+                    <Point x:Key="AncestorStyleOrigin" X="0.2" Y="0.8" />
                     <Style TargetType="Button">
                         <Setter Property="Width" Value="120" />
                     </Style>
@@ -745,6 +746,7 @@ public sealed class AvaloniaBuilderTests
                     <Grid.Resources>
                         <Style TargetType="Button">
                             <Setter Property="Width" Value="240" />
+                            <Setter Property="RenderTransformOrigin" Value="{StaticResource AncestorStyleOrigin}" />
                         </Style>
                     </Grid.Resources>
                     <Button Content="Nearest style" />
@@ -755,6 +757,7 @@ public sealed class AvaloniaBuilderTests
         var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.IsType<WclGrid>(presenter.RuntimeRoot).VisualChildren[0]);
         Assert.Equal(240, button.Width);
+        Assert.Equal(new WclPoint(0.2, 0.8), button.RenderTransformOrigin);
     }
 
     [Fact]
@@ -1693,6 +1696,18 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(new WclRotateTransform(18), text.RenderTransform);
         Assert.Equal(new WclPoint(0.25, 0.75), text.RenderTransformOrigin);
 
+        var unsupportedStyleTransform = new WclTransformGroup(new WclTransform[]
+        {
+            new WclTranslateTransform(1, 2),
+            new UnsupportedTestTransform()
+        });
+        var invalidStyleTransform = Assert.Throws<WclException>(() =>
+            resources.Set("LiveStyleShift", unsupportedStyleTransform));
+        Assert.Contains("unsupported transform type 'UnsupportedTestTransform'", invalidStyleTransform.Message, StringComparison.Ordinal);
+        Assert.True(invalidStyleTransform.Location.Line > 0);
+        Assert.Equal(new WclRotateTransform(18), text.RenderTransform);
+        resources.Set("LiveStyleShift", new WclRotateTransform(18));
+
         var invalidOrigin = Assert.Throws<WclException>(() =>
             resources.Set("LiveStyleOrigin", new WclPoint(double.NaN, 0.5)));
         Assert.Contains("finite Point coordinates", invalidOrigin.Message, StringComparison.Ordinal);
@@ -1700,6 +1715,93 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(new WclPoint(0.25, 0.75), text.RenderTransformOrigin);
         resources.Set("LiveStyleOrigin", new WclPoint(0.25, 0.75));
         window.Close();
+    }
+
+    [Fact]
+    public void RuntimeTransformResourcesRejectUnknownSubtypesAndPreserveLastValidValue()
+    {
+        const string staticXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button RenderTransform="{StaticResource UnsupportedTransform}" />
+            </Window>
+            """;
+        var staticResources = new WclResourceDictionary();
+        staticResources.Add("UnsupportedTransform", new UnsupportedTestTransform());
+        var staticException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: staticResources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(staticXaml)));
+        Assert.Contains("unsupported transform type 'UnsupportedTestTransform'", staticException.Message, StringComparison.Ordinal);
+        Assert.True(staticException.Location.Line > 0);
+
+        const string dynamicXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <TextBlock Text="Live transform" RenderTransform="{DynamicResource LiveTransform}" />
+                </Grid>
+            </Window>
+            """;
+        var dynamicResources = new WclResourceDictionary();
+        dynamicResources.Add("LiveTransform", new WclTranslateTransform(4, 6));
+        var window = new WclAvaloniaBuilder(applicationResources: dynamicResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(dynamicXaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var text = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(grid.VisualChildren));
+        Assert.Equal(new WclTranslateTransform(4, 6), text.RenderTransform);
+
+        var nestedUnsupported = new WclTransformGroup(new WclTransform[]
+        {
+            new WclScaleTransform(2, 2),
+            new WclTransformGroup(new WclTransform[] { new UnsupportedTestTransform() })
+        });
+        var dynamicException = Assert.Throws<WclException>(() =>
+            dynamicResources.Set("LiveTransform", nestedUnsupported));
+        Assert.Contains("unsupported transform type 'UnsupportedTestTransform'", dynamicException.Message, StringComparison.Ordinal);
+        Assert.True(dynamicException.Location.Line > 0);
+        Assert.Equal(new WclTranslateTransform(4, 6), text.RenderTransform);
+
+        dynamicResources.Set("LiveTransform", new WclRotateTransform(45));
+        Assert.Equal(new WclRotateTransform(45), text.RenderTransform);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeVisualStateTransformResourcesRejectUnknownSubtypes()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Button>
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border x:Name="Surface">
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="TransformStates">
+                                            <VisualState x:Name="Invalid">
+                                                <VisualState.Setters>
+                                                    <Setter Target="Surface.RenderTransform"
+                                                            Value="{StaticResource UnsupportedTransform}" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("UnsupportedTransform", new UnsupportedTestTransform());
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: resources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("unsupported transform type 'UnsupportedTestTransform'", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
     }
 
     [Fact]
@@ -5011,6 +5113,8 @@ public sealed class AvaloniaBuilderTests
 
         Assert.Equal(new[] { "Initial" }, observed);
     }
+
+    private sealed record UnsupportedTestTransform : WclTransform;
 
     private sealed class TransformBindingModel : INotifyPropertyChanged
     {

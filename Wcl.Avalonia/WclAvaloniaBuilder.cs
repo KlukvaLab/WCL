@@ -1401,6 +1401,7 @@ public sealed class WclAvaloniaBuilder
         var value = ResolveResourceValue(resource.Key, definition.Source);
         if (value is not WclTransform transform)
             throw new WclException($"StaticResource '{resource.Key}' is not a transform.", definition.Source);
+        transform = ValidateTransformResourceValue(transform, "RenderTransform", definition.Source);
         return WclVisualStateManager.Setter<FrameworkElement, WclTransform?>(
             targetName, FrameworkElement.RenderTransformProperty, transform);
     }
@@ -1970,7 +1971,7 @@ public sealed class WclAvaloniaBuilder
     {
         if (property.StaticResourceReference is { } reference)
             return ResolveResourceValue(reference.Key, property.Source) is WclTransform transform
-                ? transform
+                ? ValidateTransformResourceValue(transform, property.Name, property.Source)
                 : throw new WclException($"StaticResource '{reference.Key}' is not a transform.", property.Source);
         throw new WclException("RenderTransform must use a transform property element or a typed resource/binding reference.", property.Source);
     }
@@ -3631,7 +3632,8 @@ public sealed class WclAvaloniaBuilder
                     var resource = ResolveResourceValue(staticResource.Key, setter.Source, localResources);
                     value = setter.Property switch
                     {
-                        "RenderTransform" when resource is WclTransform transform => transform,
+                        "RenderTransform" when resource is WclTransform transform =>
+                            ValidateTransformResourceValue(transform, setter.Property, setter.Source),
                         "RenderTransformOrigin" when resource is WclPoint point =>
                             ValidatePointResourceValue(point, setter.Property, setter.Source),
                         "AccessKeyManager.AccessKey" when resource is string accessKey => accessKey.Trim(),
@@ -3786,14 +3788,16 @@ public sealed class WclAvaloniaBuilder
                 case "Padding" when setter.Value is WclThickness padding:
                     target.SetValueFromStyle(FrameworkElement.PaddingProperty, setter, padding); break;
                 case "RenderTransform" when setter.Value is WclTransform transform:
-                    target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter, transform); break;
+                    target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter,
+                        ValidateTransformResourceValue(transform, setter.PropertyName, source)); break;
                 case "RenderTransformOrigin" when setter.Value is WclPoint transformOrigin:
                     target.SetValueFromStyle(FrameworkElement.RenderTransformOriginProperty, setter,
                         ValidatePointResourceValue(transformOrigin, setter.PropertyName, source)); break;
                 case "RenderTransform" when setter.Value is WclDynamicResourceReference transformResource:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclTransform>(
                         transformResource.Key,
-                        value => target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter, value),
+                        value => target.SetValueFromStyle(FrameworkElement.RenderTransformProperty, setter,
+                            ValidateTransformResourceValue(value, setter.PropertyName, source)),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "RenderTransformOrigin" when setter.Value is WclDynamicResourceReference originResource:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclPoint>(
@@ -4216,7 +4220,9 @@ public sealed class WclAvaloniaBuilder
                 return true;
             case "RenderTransform":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclTransform>(
-                    key, value => runtimeElement.RenderTransform = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                    key, value => runtimeElement.RenderTransform =
+                        ValidateTransformResourceValue(value, property.Name, property.Source),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "RenderTransformOrigin":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclPoint>(
@@ -4298,6 +4304,29 @@ public sealed class WclAvaloniaBuilder
             throw new WclException(
                 $"Resource value for '{property.Name}' must contain finite, non-negative Thickness sides and finite horizontal / vertical totals.",
                 property.Source);
+        return value;
+    }
+
+    private static WclTransform ValidateTransformResourceValue(
+        WclTransform value,
+        string propertyName,
+        WclSourceLocation source)
+    {
+        switch (value)
+        {
+            case WclTranslateTransform:
+            case WclScaleTransform:
+            case WclRotateTransform:
+                break;
+            case WclTransformGroup group:
+                foreach (var child in group.Children)
+                    ValidateTransformResourceValue(child, propertyName, source);
+                break;
+            default:
+                throw new WclException(
+                    $"Resource value for '{propertyName}' contains unsupported transform type '{value.GetType().Name}'. Supported types are TranslateTransform, ScaleTransform, RotateTransform and TransformGroup.",
+                    source);
+        }
         return value;
     }
 

@@ -558,7 +558,7 @@ public partial class FrameworkElement : UIElement
     /// <summary>Identifies the optional render transform applied after layout.</summary>
     public static readonly DependencyProperty<WclTransform?> RenderTransformProperty =
         DependencyProperty<WclTransform?>.Register<FrameworkElement>(nameof(RenderTransform),
-            new PropertyMetadata<WclTransform?>(null, propertyChanged: OnPresentationPropertyChanged));
+            new PropertyMetadata<WclTransform?>(null, WclTransformValidation.IsSupported, OnPresentationPropertyChanged));
 
     /// <summary>Identifies whether the element clips its visual content to its bounds.</summary>
     public static readonly DependencyProperty<bool> ClipToBoundsProperty =

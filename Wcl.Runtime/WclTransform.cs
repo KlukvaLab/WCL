@@ -78,6 +78,14 @@ internal static class WclTransformValidation
 
     public static bool IsFinite(WclPoint point) => double.IsFinite(point.X) && double.IsFinite(point.Y);
 
+    public static bool IsSupported(WclTransform? transform) => transform switch
+    {
+        null => true,
+        WclTranslateTransform or WclScaleTransform or WclRotateTransform => true,
+        WclTransformGroup group => group.Children.All(IsSupported),
+        _ => false
+    };
+
     public static void ValidateDepth(int thisDepth, IReadOnlyList<WclTransform> children)
     {
         foreach (var child in children)
