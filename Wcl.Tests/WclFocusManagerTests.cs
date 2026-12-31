@@ -349,6 +349,29 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void RepeatedDisposeStillRequiresTheFocusManagerOwnerThread()
+    {
+        var root = new WclStackPanel();
+        var focusManager = new WclFocusManager(root);
+        focusManager.Dispose();
+
+        Exception? disposeError = null;
+        var worker = new Thread(() =>
+        {
+            try { focusManager.Dispose(); }
+            catch (Exception exception) { disposeError = exception; }
+        });
+        worker.Start();
+        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.IsType<InvalidOperationException>(disposeError);
+        Assert.Throws<ObjectDisposedException>(() => focusManager.GetTabStops());
+
+        // Idempotence is retained on the owning thread.
+        focusManager.Dispose();
+    }
+
+    [Fact]
     public void NestedFocusScopesRememberTheirLastFocusedDescendantsAndCanRestoreThem()
     {
         var root = new WclStackPanel();

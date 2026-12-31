@@ -941,8 +941,8 @@ public sealed class WclFocusManager : IDisposable
     /// <summary>Releases Runtime subscriptions and clears the managed focus snapshot.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
         _root.VerifyAccess();
+        if (_disposed) return;
         _disposed = true;
         _root.LayoutInvalidated -= OnRootLayoutInvalidated;
         foreach (var element in _observed)
