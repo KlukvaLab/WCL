@@ -1322,6 +1322,7 @@ internal sealed class WclAvaloniaTextBoxProxy : WclTextBox, IWclAvaloniaRuntimeC
             : global::Avalonia.Media.TextWrapping.NoWrap;
         NativeControl.AcceptsReturn = AcceptsReturn;
         NativeControl.IsReadOnly = IsReadOnly;
+        NativeControl.MaxLength = MaxLength;
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
 }

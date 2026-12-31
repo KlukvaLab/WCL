@@ -690,6 +690,11 @@ public class WclTextBox : FrameworkElement
         DependencyProperty<bool>.Register<WclTextBox>(
             nameof(IsReadOnly), new PropertyMetadata<bool>(false, propertyChanged: OnIsReadOnlyChanged));
 
+    /// <summary>Dependency property backing <see cref="MaxLength"/>.</summary>
+    public static readonly DependencyProperty<int> MaxLengthProperty =
+        DependencyProperty<int>.Register<WclTextBox>(
+            nameof(MaxLength), new PropertyMetadata<int>(0, value => value >= 0, OnMaxLengthChanged));
+
     /// <summary>Gets or sets the editable text.</summary>
     public string Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value ?? string.Empty); }
     /// <summary>Gets or sets the prompt displayed while the text box is empty.</summary>
@@ -700,6 +705,8 @@ public class WclTextBox : FrameworkElement
     public bool AcceptsReturn { get => GetValue(AcceptsReturnProperty); set => SetValue(AcceptsReturnProperty, value); }
     /// <summary>Gets or sets whether the editor prevents user changes to its text.</summary>
     public bool IsReadOnly { get => GetValue(IsReadOnlyProperty); set => SetValue(IsReadOnlyProperty, value); }
+    /// <summary>Gets or sets the maximum number of text characters accepted by the editor; zero means unlimited.</summary>
+    public int MaxLength { get => GetValue(MaxLengthProperty); set => SetValue(MaxLengthProperty, value); }
 
     private EventHandler? _textEdited;
 
@@ -745,6 +752,9 @@ public class WclTextBox : FrameworkElement
     }
 
     private static void OnIsReadOnlyChanged(DependencyObject target, bool oldValue, bool newValue) =>
+        ((WclTextBox)target).NotifyStateChanged();
+
+    private static void OnMaxLengthChanged(DependencyObject target, int oldValue, int newValue) =>
         ((WclTextBox)target).NotifyStateChanged();
 }
 

@@ -2521,7 +2521,7 @@ public sealed class AvaloniaBuilderTests
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
                     <TextBlock TextWrapping="{Binding Wrapping}" />
-                    <TextBox TextWrapping="{Binding Wrapping}" AcceptsReturn="{Binding AcceptsReturn}" IsReadOnly="{Binding ReadOnly}" />
+                    <TextBox TextWrapping="{Binding Wrapping}" AcceptsReturn="{Binding AcceptsReturn}" IsReadOnly="{Binding ReadOnly}" MaxLength="{Binding MaxLength}" />
                     <CheckBox IsThreeState="{Binding ThreeState}" />
                     <Button Padding="{Binding ButtonPadding}" />
                     <ScrollViewer VerticalScrollBarVisibility="{Binding ScrollBars}" />
@@ -2533,6 +2533,7 @@ public sealed class AvaloniaBuilderTests
             Wrapping = WclTextWrapping.NoWrap,
             AcceptsReturn = false,
             ReadOnly = false,
+            MaxLength = 24,
             ThreeState = false,
             ButtonPadding = new WclThickness(2),
             ScrollBars = WclScrollBarVisibility.Auto
@@ -2558,6 +2559,8 @@ public sealed class AvaloniaBuilderTests
         Assert.False(nativeTextBox.AcceptsReturn);
         Assert.False(textBox.IsReadOnly);
         Assert.False(nativeTextBox.IsReadOnly);
+        Assert.Equal(24, textBox.MaxLength);
+        Assert.Equal(24, nativeTextBox.MaxLength);
         Assert.False(checkBox.IsThreeState);
         Assert.False(nativeCheckBox.IsThreeState);
         Assert.Equal(new WclThickness(2), button.Padding);
@@ -2568,6 +2571,7 @@ public sealed class AvaloniaBuilderTests
         model.Wrapping = WclTextWrapping.Wrap;
         model.AcceptsReturn = true;
         model.ReadOnly = true;
+        model.MaxLength = 64;
         model.ThreeState = true;
         model.ButtonPadding = new WclThickness(12, 6);
         model.ScrollBars = WclScrollBarVisibility.Hidden;
@@ -2580,6 +2584,8 @@ public sealed class AvaloniaBuilderTests
         Assert.True(nativeTextBox.AcceptsReturn);
         Assert.True(textBox.IsReadOnly);
         Assert.True(nativeTextBox.IsReadOnly);
+        Assert.Equal(64, textBox.MaxLength);
+        Assert.Equal(64, nativeTextBox.MaxLength);
         Assert.True(checkBox.IsThreeState);
         Assert.True(nativeCheckBox.IsThreeState);
         Assert.Equal(new WclThickness(12, 6), button.Padding);
@@ -2593,6 +2599,7 @@ public sealed class AvaloniaBuilderTests
         private WclTextWrapping _wrapping;
         private bool _acceptsReturn;
         private bool _readOnly;
+        private int _maxLength;
         private bool _threeState;
         private WclThickness _buttonPadding;
         private WclScrollBarVisibility _scrollBars;
@@ -2601,6 +2608,7 @@ public sealed class AvaloniaBuilderTests
         public WclTextWrapping Wrapping { get => _wrapping; set { if (_wrapping == value) return; _wrapping = value; Changed(); } }
         public bool AcceptsReturn { get => _acceptsReturn; set { if (_acceptsReturn == value) return; _acceptsReturn = value; Changed(); } }
         public bool ReadOnly { get => _readOnly; set { if (_readOnly == value) return; _readOnly = value; Changed(); } }
+        public int MaxLength { get => _maxLength; set { if (_maxLength == value) return; _maxLength = value; Changed(); } }
         public bool ThreeState { get => _threeState; set { if (_threeState == value) return; _threeState = value; Changed(); } }
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         private void Changed([System.Runtime.CompilerServices.CallerMemberName] string? name = null) =>
@@ -2637,6 +2645,85 @@ public sealed class AvaloniaBuilderTests
         Assert.True(styledNative.IsReadOnly);
         Assert.False(localTextBox.IsReadOnly);
         Assert.False(localNative.IsReadOnly);
+    }
+
+    [Fact]
+    public void RuntimeBuilderAppliesTextBoxMaxLengthLiteralAndStyleSetter()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="TextBox">
+                        <Setter Property="MaxLength" Value="36" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <TextBox />
+                    <TextBox MaxLength="12" />
+                    <TextBox MaxLength="0" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var styled = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[0]);
+        var local = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
+        var unlimited = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[2]);
+        var styledNative = Assert.IsType<Wcl.Controls.WclTextBox>(styled.GetType().GetProperty("NativeControl")!.GetValue(styled));
+        var localNative = Assert.IsType<Wcl.Controls.WclTextBox>(local.GetType().GetProperty("NativeControl")!.GetValue(local));
+        var unlimitedNative = Assert.IsType<Wcl.Controls.WclTextBox>(unlimited.GetType().GetProperty("NativeControl")!.GetValue(unlimited));
+
+        Assert.Equal(36, styled.MaxLength);
+        Assert.Equal(36, styledNative.MaxLength);
+        Assert.Equal(12, local.MaxLength);
+        Assert.Equal(12, localNative.MaxLength);
+        Assert.Equal(0, unlimited.MaxLength);
+        Assert.Equal(0, unlimitedNative.MaxLength);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsOneTimeTextBoxMaxLengthBinding()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel><TextBox MaxLength="{Binding Limit, Mode=OneTime}" /></StackPanel></Window>""";
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { Limit = 72 });
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var textBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[0]);
+        var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(textBox.GetType().GetProperty("NativeControl")!.GetValue(textBox));
+
+        Assert.Equal(72, textBox.MaxLength);
+        Assert.Equal(72, nativeTextBox.MaxLength);
+
+        textBox.DataContext = new { Limit = 8 };
+        Assert.Equal(72, textBox.MaxLength);
+        Assert.Equal(72, nativeTextBox.MaxLength);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsNegativeTextBoxMaxLengthAndInvalidBindingValues()
+    {
+        const string literalXaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox MaxLength="-1" /></Window>""";
+        var literalException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(literalXaml)));
+        Assert.Contains("TextBox.MaxLength must be a non-negative integer", literalException.Message, StringComparison.Ordinal);
+
+        const string bindingXaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox MaxLength="{Binding MaxLength}" /></Window>""";
+        var bindingException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = -3 }));
+        Assert.Contains("TextBox.MaxLength must be a non-negative integer", bindingException.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsTwoWayTextBoxMaxLengthBinding()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox MaxLength="{Binding MaxLength, Mode=TwoWay}" /></Window>""";
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { MaxLength = 20 }));
+
+        Assert.Contains("TwoWay binding is not supported for target property 'MaxLength'", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
