@@ -6,7 +6,10 @@ public static class WclAccessKeyManager
     /// <summary>Identifies the single-character access key assigned to an element.</summary>
     public static readonly DependencyProperty<string> AccessKeyProperty =
         DependencyProperty<string>.RegisterAttached<FrameworkElement>(
-            "AccessKey", new PropertyMetadata<string>(string.Empty, ValidateAccessKey));
+            "AccessKey", new PropertyMetadata<string>(
+                string.Empty,
+                ValidateAccessKey,
+                static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
 
     /// <summary>Gets the access key assigned to an element, or an empty string.</summary>
     public static string GetAccessKey(FrameworkElement element)

@@ -136,6 +136,7 @@ public sealed class WclAvaloniaPresenter : Panel
 {
     private readonly WclPanel _runtimeRoot;
     private WclFocusManager? _runtimeFocusManager;
+    private bool _showingRuntimeAccessKeyCues;
     private TopLevel? _focusEventRoot;
     private readonly Dictionary<long, HashSet<FrameworkElement>> _runtimePointerOverElementsById = new();
 
@@ -192,6 +193,7 @@ public sealed class WclAvaloniaPresenter : Panel
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        SetRuntimeAccessKeyCuesVisible(false);
         if (_runtimeFocusManager is not null)
         {
             if (_focusEventRoot is { } inputRoot)
@@ -230,10 +232,15 @@ public sealed class WclAvaloniaPresenter : Panel
         if (args.Handled || _runtimeFocusManager is null)
             return;
 
+        if (args.Key is Key.LeftAlt or Key.RightAlt)
+            SetRuntimeAccessKeyCuesVisible(true);
+
         if (args.KeyModifiers == KeyModifiers.Alt &&
             WclAccessKeyManager.TryInvokeAccessKey(_runtimeRoot, args.Key.ToString(), _runtimeFocusManager))
         {
             args.Handled = true;
+            if (_showingRuntimeAccessKeyCues)
+                SetRuntimeAccessKeyCuesVisible(true);
             return;
         }
 
@@ -274,14 +281,71 @@ public sealed class WclAvaloniaPresenter : Panel
 
     private void OnNativeKeyUp(object? sender, KeyEventArgs args)
     {
-        if (args.Handled) return;
-        var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
-            ?? _runtimeFocusManager?.FocusedElement;
-        if (target is null) return;
-        var routedArgs = new WclKeyEventArgs(UIElement.KeyUpEvent, args.Key.ToString(),
-            WclAvaloniaControlSync.ToWclModifiers(args.KeyModifiers));
-        target.RaiseEvent(routedArgs);
-        if (routedArgs.Handled) args.Handled = true;
+        if (!args.Handled)
+        {
+            var target = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(args.Source)
+                ?? _runtimeFocusManager?.FocusedElement;
+            if (target is not null)
+            {
+                var routedArgs = new WclKeyEventArgs(UIElement.KeyUpEvent, args.Key.ToString(),
+                    WclAvaloniaControlSync.ToWclModifiers(args.KeyModifiers));
+                target.RaiseEvent(routedArgs);
+                if (routedArgs.Handled) args.Handled = true;
+            }
+        }
+
+        if (args.Key is Key.LeftAlt or Key.RightAlt)
+            SetRuntimeAccessKeyCuesVisible(false);
+    }
+
+    private void SetRuntimeAccessKeyCuesVisible(bool visible)
+    {
+        _showingRuntimeAccessKeyCues = visible;
+        var activeScope = _runtimeFocusManager?.ActiveFocusScope ?? _runtimeRoot;
+        foreach (var accessText in this.GetVisualDescendants().OfType<global::Avalonia.Controls.Primitives.AccessText>())
+        {
+            var runtimeText = WclAvaloniaControlSync.FindRuntimeElementFromNativeSource(accessText);
+            var accessKeyOwner = FindAccessKeyOwner(runtimeText);
+            var isInActiveScope = accessKeyOwner is not null &&
+                IsWithinFocusScope(accessKeyOwner, activeScope);
+            accessText.ShowAccessKey = visible && isInActiveScope &&
+                accessKeyOwner is not null && IsEligibleAccessKeyOwner(accessKeyOwner);
+        }
+    }
+
+    private static FrameworkElement? FindAccessKeyOwner(FrameworkElement? element)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is WclButton or WclCheckBox &&
+                current is FrameworkElement frameworkElement &&
+                !string.IsNullOrEmpty(WclAccessKeyManager.GetAccessKey(frameworkElement)))
+                return frameworkElement;
+        }
+        return null;
+    }
+
+    private static bool IsWithinFocusScope(FrameworkElement element, FrameworkElement scope)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, scope))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsEligibleAccessKeyOwner(FrameworkElement element)
+    {
+        if (string.IsNullOrEmpty(WclAccessKeyManager.GetAccessKey(element)))
+            return false;
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is FrameworkElement frameworkElement &&
+                (!frameworkElement.IsEnabled || frameworkElement.Visibility != WclVisibility.Visible))
+                return false;
+        }
+        return true;
     }
 
     private void OnNativeTextInput(object? sender, TextInputEventArgs args)
@@ -603,7 +667,7 @@ internal sealed class WclAvaloniaButtonProxy : WclButton, IWclAvaloniaRuntimeCon
     private void SyncToNative()
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
-        NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
+        NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent, this);
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
@@ -720,7 +784,7 @@ internal sealed class WclAvaloniaCheckBoxProxy : WclCheckBox, IWclAvaloniaRuntim
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.IsThreeState = IsThreeState;
         NativeControl.IsChecked = IsChecked;
-        NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
+        NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent, this);
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
@@ -1497,24 +1561,68 @@ internal static class WclAvaloniaControlSync
             ? runtimeControl.NativeControl
             : TryGetRegisteredNativeControl(source);
 
-    public static Control? GetNativeContent(UIElement? source)
+    public static Control? GetNativeContent(UIElement? source, FrameworkElement? accessKeyOwner = null)
     {
         if (source is null)
             return null;
         if (source is IWclAvaloniaRuntimeControl runtimeControl)
             return runtimeControl.NativeControl;
         if (NativeControls.TryGetValue(source, out var holder))
+        {
+            if (source is WclTextBlock cachedTextBlock &&
+                accessKeyOwner is not null &&
+                !string.IsNullOrEmpty(WclAccessKeyManager.GetAccessKey(accessKeyOwner)) &&
+                holder.Control is not global::Avalonia.Controls.Primitives.AccessText)
+            {
+                // Attached XAML properties are applied after the initial native proxy is
+                // constructed. Upgrade an already materialized plain TextBlock once a key
+                // is assigned, while leaving controls without keys unchanged.
+                var accessText = new global::Avalonia.Controls.Primitives.AccessText
+                {
+                    Text = FormatAccessKeyText(cachedTextBlock.Text, WclAccessKeyManager.GetAccessKey(accessKeyOwner))
+                };
+                Sync(cachedTextBlock, accessText);
+                TrackFocusState(cachedTextBlock, accessText);
+                WclAvaloniaRuntimeLifetime.Subscribe(cachedTextBlock,
+                    (EventHandler)((_, _) => RunOnUiThread(cachedTextBlock, () =>
+                    {
+                        accessText.Text = FormatAccessKeyText(
+                            cachedTextBlock.Text,
+                            WclAccessKeyManager.GetAccessKey(accessKeyOwner));
+                        Sync(cachedTextBlock, accessText);
+                    })),
+                    handler => cachedTextBlock.StateChanged += handler,
+                    handler => cachedTextBlock.StateChanged -= handler);
+                RegisterNativeControl(cachedTextBlock, accessText);
+                return accessText;
+            }
+
+            UpdateAccessText(source, holder.Control, accessKeyOwner);
             return holder.Control;
+        }
 
         if (source is WclTextBlock textBlock)
         {
-            var nativeText = new TextBlock { Text = textBlock.Text };
+            var accessKey = accessKeyOwner is null
+                ? string.Empty
+                : WclAccessKeyManager.GetAccessKey(accessKeyOwner);
+            TextBlock nativeText = string.IsNullOrEmpty(accessKey)
+                ? new TextBlock()
+                : new global::Avalonia.Controls.Primitives.AccessText();
+            nativeText.Text = nativeText is global::Avalonia.Controls.Primitives.AccessText
+                ? FormatAccessKeyText(textBlock.Text, accessKey)
+                : textBlock.Text;
             Sync(textBlock, nativeText);
             TrackFocusState(textBlock, nativeText);
             WclAvaloniaRuntimeLifetime.Subscribe(textBlock,
                 (EventHandler)((_, _) => RunOnUiThread(textBlock, () =>
                 {
-                    nativeText.Text = textBlock.Text;
+                    var currentAccessKey = accessKeyOwner is null
+                        ? string.Empty
+                        : WclAccessKeyManager.GetAccessKey(accessKeyOwner);
+                    nativeText.Text = nativeText is global::Avalonia.Controls.Primitives.AccessText
+                        ? FormatAccessKeyText(textBlock.Text, currentAccessKey)
+                        : textBlock.Text;
                     Sync(textBlock, nativeText);
                 })),
                 handler => textBlock.StateChanged += handler,
@@ -1524,6 +1632,49 @@ internal static class WclAvaloniaControlSync
         }
 
         return null;
+    }
+
+    private static void UpdateAccessText(UIElement source, Control nativeControl, FrameworkElement? accessKeyOwner)
+    {
+        if (source is WclTextBlock textBlock && nativeControl is global::Avalonia.Controls.Primitives.AccessText accessText && accessKeyOwner is not null)
+        {
+            accessText.Text = FormatAccessKeyText(
+                textBlock.Text,
+                WclAccessKeyManager.GetAccessKey(accessKeyOwner));
+        }
+    }
+
+    private static string FormatAccessKeyText(string text, string accessKey)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        var starts = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+        var matchingIndex = -1;
+        if (!string.IsNullOrEmpty(accessKey))
+        {
+            for (var index = 0; index < starts.Length; index++)
+            {
+                var length = (index + 1 < starts.Length ? starts[index + 1] : text.Length) - starts[index];
+                if (string.Equals(text.Substring(starts[index], length), accessKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchingIndex = index;
+                    break;
+                }
+            }
+        }
+
+        var builder = new System.Text.StringBuilder(text.Length + 2);
+        for (var index = 0; index < starts.Length; index++)
+        {
+            var length = (index + 1 < starts.Length ? starts[index + 1] : text.Length) - starts[index];
+            var textElement = text.Substring(starts[index], length);
+            if (index == matchingIndex)
+                builder.Append('_');
+            // AccessText uses a doubled underscore to represent a literal underscore.
+            builder.Append(textElement.Replace("_", "__", StringComparison.Ordinal));
+        }
+        return builder.ToString();
     }
 
     private static Transform ToAvaloniaTransform(WclTransform transform)

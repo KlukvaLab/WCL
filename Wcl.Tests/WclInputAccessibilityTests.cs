@@ -162,6 +162,89 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void NativeAltAccessKeyCuesAndDispatchRespectActiveFocusScope()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <StackPanel FocusManager.IsFocusScope="True">
+                        <Button Content="Inner action" AccessKeyManager.AccessKey="i" />
+                    </StackPanel>
+                    <Button Content="Outer action" AccessKeyManager.AccessKey="o" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var scopePresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[0]);
+        var innerNative = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[0]);
+        var outerNative = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
+        var runtimeScope = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var innerRuntime = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(runtimeScope.VisualChildren[0]);
+        var outerRuntime = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
+        var activations = new List<string>();
+        innerRuntime.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("inner"));
+        outerRuntime.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("outer"));
+
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(focusManager.TryFocus(innerRuntime));
+            var innerAccessText = Assert.Single(innerNative.GetVisualDescendants().OfType<AccessText>());
+            var outerAccessText = Assert.Single(outerNative.GetVisualDescendants().OfType<AccessText>());
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.True(innerAccessText.ShowAccessKey);
+            Assert.False(outerAccessText.ShowAccessKey);
+
+            var outerKey = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.Alt
+            };
+            window.RaiseEvent(outerKey);
+            Assert.False(outerKey.Handled);
+            Assert.Empty(activations);
+
+            var innerKey = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.I,
+                KeyModifiers = KeyModifiers.Alt
+            };
+            window.RaiseEvent(innerKey);
+            Assert.True(innerKey.Handled);
+            Assert.Equal(new[] { "inner" }, activations);
+            Assert.False(outerAccessText.ShowAccessKey);
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.I,
+                KeyModifiers = KeyModifiers.Alt
+            });
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.False(innerAccessText.ShowAccessKey);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeFocusScopeSupportsLiveOneWayBinding()
     {
         const string xaml = """
@@ -1074,8 +1157,9 @@ public sealed class WclInputAccessibilityTests
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
-                    <Button Content="First" AccessKeyManager.AccessKey="o" />
-                    <Button Content="Second" AccessKeyManager.AccessKey="o" />
+                    <Button Content="Open_file" AccessKeyManager.AccessKey="o" />
+                    <Button Content="Open second" AccessKeyManager.AccessKey="o" />
+                    <CheckBox Content="Save_file" AccessKeyManager.AccessKey="s" />
                 </StackPanel>
             </Window>
             """;
@@ -1083,6 +1167,9 @@ public sealed class WclInputAccessibilityTests
         var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
         var first = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var second = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
+        var nativeFirst = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeSecond = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
+        var nativeCheckBox = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[2]);
         var activations = new List<string>();
         first.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("first"));
         second.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations.Add("second"));
@@ -1090,6 +1177,24 @@ public sealed class WclInputAccessibilityTests
         window.Show();
         try
         {
+            var firstAccessText = Assert.Single(nativeFirst.GetVisualDescendants().OfType<AccessText>());
+            var secondAccessText = Assert.Single(nativeSecond.GetVisualDescendants().OfType<AccessText>());
+            var checkBoxAccessText = Assert.Single(nativeCheckBox.GetVisualDescendants().OfType<AccessText>());
+            Assert.Equal("_Open__file", firstAccessText.Text);
+            Assert.Equal("_Open second", secondAccessText.Text);
+            Assert.Equal("_Save__file", checkBoxAccessText.Text);
+
+            var altDown = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            };
+            window.RaiseEvent(altDown);
+            Assert.True(firstAccessText.ShowAccessKey);
+            Assert.True(secondAccessText.ShowAccessKey);
+            Assert.True(checkBoxAccessText.ShowAccessKey);
+
             var firstKey = new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
@@ -1109,6 +1214,28 @@ public sealed class WclInputAccessibilityTests
             Assert.True(secondKey.Handled);
 
             Assert.Equal(new[] { "first", "second" }, activations);
+
+            // Runtime metadata can change after the native text presenter exists.
+            Wcl.Runtime.WclAccessKeyManager.SetAccessKey(first, "f");
+            Assert.Equal("Open___file", firstAccessText.Text);
+            Assert.True(firstAccessText.ShowAccessKey);
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.Alt
+            });
+            var altUp = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            };
+            window.RaiseEvent(altUp);
+            Assert.False(firstAccessText.ShowAccessKey);
+            Assert.False(secondAccessText.ShowAccessKey);
+            Assert.False(checkBoxAccessText.ShowAccessKey);
         }
         finally
         {
