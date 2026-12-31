@@ -137,6 +137,8 @@ public sealed class WclAvaloniaPresenter : Panel
     private readonly WclPanel _runtimeRoot;
     private WclFocusManager? _runtimeFocusManager;
     private bool _showingRuntimeAccessKeyCues;
+    private bool _showingRuntimeKeyTips;
+    private readonly Canvas _runtimeKeyTipLayer = new() { IsHitTestVisible = false, ClipToBounds = false, ZIndex = int.MaxValue };
     private TopLevel? _focusEventRoot;
     private readonly Dictionary<long, HashSet<FrameworkElement>> _runtimePointerOverElementsById = new();
 
@@ -194,6 +196,7 @@ public sealed class WclAvaloniaPresenter : Panel
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         SetRuntimeAccessKeyCuesVisible(false);
+        DismissRuntimeKeyTips();
         if (_runtimeFocusManager is not null)
         {
             if (_focusEventRoot is { } inputRoot)
@@ -233,14 +236,28 @@ public sealed class WclAvaloniaPresenter : Panel
             return;
 
         if (args.Key is Key.LeftAlt or Key.RightAlt)
+        {
             SetRuntimeAccessKeyCuesVisible(true);
+            ShowRuntimeKeyTips();
+            return;
+        }
 
-        if (args.KeyModifiers == KeyModifiers.Alt &&
-            WclAccessKeyManager.TryInvokeAccessKey(_runtimeRoot, args.Key.ToString(), _runtimeFocusManager))
+        if (args.Key == Key.Escape && _showingRuntimeKeyTips)
+        {
+            DismissRuntimeKeyTips();
+            args.Handled = true;
+            return;
+        }
+
+        if ((args.KeyModifiers == KeyModifiers.Alt ||
+             (_showingRuntimeKeyTips && args.KeyModifiers == KeyModifiers.None)) &&
+            WclAccessKeyManager.TryInvokeAccessKey(_runtimeRoot, args.Key.ToString(), _runtimeFocusManager, out var invokedTarget))
         {
             args.Handled = true;
-            if (_showingRuntimeAccessKeyCues)
-                SetRuntimeAccessKeyCuesVisible(true);
+            if (invokedTarget is null || WclAccessKeyManager.GetExitDisplayModeOnAccessKeyInvoked(invokedTarget))
+                DismissRuntimeKeyTips();
+            else
+                RefreshRuntimeKeyTips();
             return;
         }
 
@@ -296,6 +313,106 @@ public sealed class WclAvaloniaPresenter : Panel
 
         if (args.Key is Key.LeftAlt or Key.RightAlt)
             SetRuntimeAccessKeyCuesVisible(false);
+    }
+
+    private void ShowRuntimeKeyTips()
+    {
+        if (_showingRuntimeKeyTips) return;
+        _showingRuntimeKeyTips = true;
+        if (!Children.Contains(_runtimeKeyTipLayer))
+            Children.Add(_runtimeKeyTipLayer);
+        _runtimeKeyTipLayer.Arrange(new Rect(0, 0, Bounds.Width, Bounds.Height));
+        VisitAccessKeyTargets(target => target.RaiseEvent(new WclRoutedEventArgs(UIElement.AccessKeyDisplayRequestedEvent)));
+        RefreshRuntimeKeyTips();
+    }
+
+    private void DismissRuntimeKeyTips()
+    {
+        if (!_showingRuntimeKeyTips) return;
+        VisitAccessKeyTargets(target => target.RaiseEvent(new WclRoutedEventArgs(UIElement.AccessKeyDisplayDismissedEvent)));
+        _showingRuntimeKeyTips = false;
+        _runtimeKeyTipLayer.Children.Clear();
+        Children.Remove(_runtimeKeyTipLayer);
+    }
+
+    private void VisitAccessKeyTargets(Action<FrameworkElement> action)
+    {
+        var focusManager = _runtimeFocusManager;
+        if (focusManager is null) return;
+        var activeFocusScope = focusManager.ActiveFocusScope ?? _runtimeRoot;
+        var activeAccessKeyScope = WclAccessKeyManager.GetActiveAccessKeyScope(_runtimeRoot, focusManager);
+        var tabStops = focusManager.GetTabStops().ToHashSet();
+        Visit(_runtimeRoot);
+
+        void Visit(UIElement element)
+        {
+            if (element is FrameworkElement candidate &&
+                !string.IsNullOrEmpty(WclAccessKeyManager.GetAccessKey(candidate)) &&
+                ReferenceEquals(WclAccessKeyManager.GetAccessKeyScopeForElement(candidate, activeFocusScope), activeAccessKeyScope) &&
+                IsEligibleAccessKeyOwner(candidate) &&
+                (candidate is WclButton or WclCheckBox || tabStops.Contains(candidate)))
+                action(candidate);
+            foreach (var child in element.VisualChildren)
+                Visit(child);
+        }
+    }
+
+    private void RefreshRuntimeKeyTips()
+    {
+        _runtimeKeyTipLayer.Children.Clear();
+        if (!_showingRuntimeKeyTips) return;
+        VisitAccessKeyTargets(owner =>
+        {
+            var placement = WclAccessKeyManager.GetKeyTipPlacementMode(owner);
+            if (placement == WclKeyTipPlacementMode.Hidden) return;
+            var targetElement = WclAccessKeyManager.GetKeyTipTarget(owner) ?? owner;
+            var nativeTarget = WclAvaloniaControlSync.GetNativeFocusTarget(targetElement)
+                ?? WclAvaloniaControlSync.GetNativeFocusTarget(owner);
+            if (nativeTarget is null) return;
+            var origin = nativeTarget.TranslatePoint(new Point(0, 0), this);
+            if (origin is null && !ReferenceEquals(targetElement, owner))
+            {
+                nativeTarget = WclAvaloniaControlSync.GetNativeFocusTarget(owner);
+                origin = nativeTarget?.TranslatePoint(new Point(0, 0), this);
+            }
+            if (nativeTarget is null || origin is null) return;
+            var bounds = new Rect(origin.Value, nativeTarget.Bounds.Size);
+            var badge = new Border
+            {
+                Background = Brushes.LightYellow,
+                BorderBrush = Brushes.DarkSlateGray,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(5, 2),
+                Child = new TextBlock
+                {
+                    Text = WclAccessKeyManager.GetAccessKey(owner).ToUpperInvariant(),
+                    FontSize = 12,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = Brushes.Black
+                }
+            };
+            badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var badgeSize = badge.DesiredSize;
+            var left = placement switch
+            {
+                WclKeyTipPlacementMode.Left => bounds.Left - badgeSize.Width,
+                WclKeyTipPlacementMode.Right => bounds.Right,
+                WclKeyTipPlacementMode.Center => bounds.Left + (bounds.Width - badgeSize.Width) / 2,
+                _ => bounds.Left + (bounds.Width - badgeSize.Width) / 2
+            };
+            var top = placement switch
+            {
+                WclKeyTipPlacementMode.Top => bounds.Top - badgeSize.Height,
+                WclKeyTipPlacementMode.Left or WclKeyTipPlacementMode.Right or WclKeyTipPlacementMode.Center => bounds.Top + (bounds.Height - badgeSize.Height) / 2,
+                _ => bounds.Bottom
+            };
+            left += WclAccessKeyManager.GetKeyTipHorizontalOffset(owner);
+            top += WclAccessKeyManager.GetKeyTipVerticalOffset(owner);
+            _runtimeKeyTipLayer.Children.Add(badge);
+            Canvas.SetLeft(badge, left);
+            Canvas.SetTop(badge, top);
+        });
     }
 
     private void SetRuntimeAccessKeyCuesVisible(bool visible)
@@ -532,6 +649,11 @@ public sealed class WclAvaloniaPresenter : Panel
         {
             if (WclAvaloniaControlSync.TryGetRegisteredNativeControl(child) is WclAvaloniaPresenter nestedPresenter)
                 nestedPresenter.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
+        }
+        if (_showingRuntimeKeyTips)
+        {
+            _runtimeKeyTipLayer.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
+            RefreshRuntimeKeyTips();
         }
 
         return finalSize;

@@ -1,5 +1,17 @@
 namespace Wcl.Runtime;
 
+/// <summary>Specifies where a keytip is displayed relative to its target.</summary>
+public enum WclKeyTipPlacementMode
+{
+    Auto = 0,
+    Bottom = 1,
+    Top = 2,
+    Left = 3,
+    Right = 4,
+    Center = 5,
+    Hidden = 6
+}
+
 /// <summary>Provides attached access-key metadata and Runtime access-key activation.</summary>
 public static class WclAccessKeyManager
 {
@@ -23,6 +35,41 @@ public static class WclAccessKeyManager
         DependencyProperty<FrameworkElement?>.RegisterAttached<FrameworkElement>(
             "AccessKeyScopeOwner", new PropertyMetadata<FrameworkElement?>(
                 null,
+                propertyChanged: static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
+
+    /// <summary>Identifies the placement mode for an element's access-key keytip.</summary>
+    public static readonly DependencyProperty<WclKeyTipPlacementMode> KeyTipPlacementModeProperty =
+        DependencyProperty<WclKeyTipPlacementMode>.RegisterAttached<FrameworkElement>(
+            "KeyTipPlacementMode", new PropertyMetadata<WclKeyTipPlacementMode>(
+                WclKeyTipPlacementMode.Auto,
+                static value => Enum.IsDefined(value),
+                static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
+
+    /// <summary>Identifies the element at which an access-key keytip is displayed.</summary>
+    public static readonly DependencyProperty<FrameworkElement?> KeyTipTargetProperty =
+        DependencyProperty<FrameworkElement?>.RegisterAttached<FrameworkElement>(
+            "KeyTipTarget", new PropertyMetadata<FrameworkElement?>(
+                null,
+                propertyChanged: static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
+
+    /// <summary>Identifies the horizontal keytip offset in device-independent pixels.</summary>
+    public static readonly DependencyProperty<double> KeyTipHorizontalOffsetProperty =
+        DependencyProperty<double>.RegisterAttached<FrameworkElement>(
+            "KeyTipHorizontalOffset", new PropertyMetadata<double>(0,
+                static value => double.IsFinite(value),
+                static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
+
+    /// <summary>Identifies the vertical keytip offset in device-independent pixels.</summary>
+    public static readonly DependencyProperty<double> KeyTipVerticalOffsetProperty =
+        DependencyProperty<double>.RegisterAttached<FrameworkElement>(
+            "KeyTipVerticalOffset", new PropertyMetadata<double>(0,
+                static value => double.IsFinite(value),
+                static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
+
+    /// <summary>Identifies whether invoking an access key exits keytip display mode.</summary>
+    public static readonly DependencyProperty<bool> ExitDisplayModeOnAccessKeyInvokedProperty =
+        DependencyProperty<bool>.RegisterAttached<FrameworkElement>(
+            "ExitDisplayModeOnAccessKeyInvoked", new PropertyMetadata<bool>(true,
                 propertyChanged: static (target, _, _) => ((FrameworkElement)target).NotifyPresentationStateChanged()));
 
     /// <summary>Gets the access key assigned to an element, or an empty string.</summary>
@@ -51,6 +98,67 @@ public static class WclAccessKeyManager
     {
         ArgumentNullException.ThrowIfNull(element);
         element.SetValue(IsAccessKeyScopeProperty, value);
+    }
+
+    public static WclKeyTipPlacementMode GetKeyTipPlacementMode(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(KeyTipPlacementModeProperty);
+    }
+
+    public static void SetKeyTipPlacementMode(FrameworkElement element, WclKeyTipPlacementMode value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(KeyTipPlacementModeProperty, value);
+    }
+
+    public static FrameworkElement? GetKeyTipTarget(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(KeyTipTargetProperty);
+    }
+
+    public static void SetKeyTipTarget(FrameworkElement element, FrameworkElement? value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (value is not null) value.VerifyAccess();
+        element.SetValue(KeyTipTargetProperty, value);
+    }
+
+    public static double GetKeyTipHorizontalOffset(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(KeyTipHorizontalOffsetProperty);
+    }
+
+    public static void SetKeyTipHorizontalOffset(FrameworkElement element, double value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(KeyTipHorizontalOffsetProperty, value);
+    }
+
+    public static double GetKeyTipVerticalOffset(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(KeyTipVerticalOffsetProperty);
+    }
+
+    public static void SetKeyTipVerticalOffset(FrameworkElement element, double value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(KeyTipVerticalOffsetProperty, value);
+    }
+
+    public static bool GetExitDisplayModeOnAccessKeyInvoked(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetValue(ExitDisplayModeOnAccessKeyInvokedProperty);
+    }
+
+    public static void SetExitDisplayModeOnAccessKeyInvoked(FrameworkElement element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(ExitDisplayModeOnAccessKeyInvokedProperty, value);
     }
 
     /// <summary>Gets the external access-key scope owner assigned to an element.</summary>
@@ -123,8 +231,16 @@ public static class WclAccessKeyManager
 
     /// <summary>Finds and activates the next eligible matching element in the active access-key scope.</summary>
     /// <remarks>Duplicate keys cycle in visual order. Buttons raise Click; check boxes toggle and raise Click; other focusable controls receive focus.</remarks>
-    public static bool TryInvokeAccessKey(FrameworkElement root, string key, WclFocusManager focusManager)
+    public static bool TryInvokeAccessKey(FrameworkElement root, string key, WclFocusManager focusManager) =>
+        TryInvokeAccessKey(root, key, focusManager, out _);
+
+    public static bool TryInvokeAccessKey(
+        FrameworkElement root,
+        string key,
+        WclFocusManager focusManager,
+        out FrameworkElement? invokedTarget)
     {
+        invokedTarget = null;
         ArgumentNullException.ThrowIfNull(root);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(focusManager);
@@ -141,6 +257,7 @@ public static class WclAccessKeyManager
         Visit(root);
         var match = focusManager.SelectNextAccessKeyTarget(normalizedKey, scope, matches);
         if (match is null) return false;
+        invokedTarget = match;
 
         match.RaiseEvent(new WclRoutedEventArgs(UIElement.AccessKeyInvokedEvent));
         if (match is WclButton button)

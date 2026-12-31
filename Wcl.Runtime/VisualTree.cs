@@ -31,6 +31,10 @@ public class UIElement : DependencyObject
     public static readonly WclRoutedEvent KeyDownEvent = WclRoutedEvent.Register<UIElement>("KeyDown", WclRoutingStrategy.Bubble);
     /// <summary>Raised when an access key activates this element; bubbles to the root.</summary>
     public static readonly WclRoutedEvent AccessKeyInvokedEvent = WclRoutedEvent.Register<UIElement>("AccessKeyInvoked", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when access-key keytips should be displayed; bubbles to the root.</summary>
+    public static readonly WclRoutedEvent AccessKeyDisplayRequestedEvent = WclRoutedEvent.Register<UIElement>("AccessKeyDisplayRequested", WclRoutingStrategy.Bubble);
+    /// <summary>Raised when access-key keytips should be dismissed; bubbles to the root.</summary>
+    public static readonly WclRoutedEvent AccessKeyDisplayDismissedEvent = WclRoutedEvent.Register<UIElement>("AccessKeyDisplayDismissed", WclRoutingStrategy.Bubble);
     /// <summary>Raised when a key is released; bubbles from the focused element to the root.</summary>
     public static readonly WclRoutedEvent KeyUpEvent = WclRoutedEvent.Register<UIElement>("KeyUp", WclRoutingStrategy.Bubble);
     /// <summary>Raised when the input system commits text; bubbles from the focused element.</summary>

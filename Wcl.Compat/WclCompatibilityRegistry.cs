@@ -38,7 +38,7 @@ public static class WclCompatibilityRegistry
 {
     private static readonly string[] RoutedInputEvents =
     {
-        "KeyDown", "KeyUp", "TextInput", "AccessKeyInvoked",
+        "KeyDown", "KeyUp", "TextInput", "AccessKeyInvoked", "AccessKeyDisplayRequested", "AccessKeyDisplayDismissed",
         "PointerPressed", "PointerReleased", "PointerMoved", "PointerEntered", "PointerExited",
         "PointerCaptureLost", "PointerWheelChanged", "GotFocus", "LostFocus"
     };
@@ -201,7 +201,7 @@ public static class WclCompatibilityRegistry
 
     private static bool IsSupportedFocusManagerAttachedProperty(string name, WclControlKind kind) =>
         name is "FocusManager.IsFocusScope" or "FocusManager.IsSpatialNavigationOccluder" or
-            "AccessKeyManager.AccessKey" or "IsAccessKeyScope" or "AccessKeyScopeOwner" && kind is
+            "AccessKeyManager.AccessKey" or "IsAccessKeyScope" or "AccessKeyScopeOwner" or "KeyTipPlacementMode" or "KeyTipTarget" or "KeyTipHorizontalOffset" or "KeyTipVerticalOffset" or "ExitDisplayModeOnAccessKeyInvoked" && kind is
             WclControlKind.Grid or WclControlKind.StackPanel or WclControlKind.Border or
             WclControlKind.ContentPresenter or WclControlKind.TextBlock or WclControlKind.Button or
             WclControlKind.CheckBox or WclControlKind.ComboBox or WclControlKind.ItemsControl or

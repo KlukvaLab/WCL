@@ -1691,6 +1691,49 @@ public sealed class WclAvaloniaBuilder
                 });
                 return true;
 
+            case "KeyTipPlacementMode":
+                if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                    property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
+                    !Enum.TryParse<WclKeyTipPlacementMode>(property.Value.Trim(), true, out var placement) ||
+                    !Enum.IsDefined(placement))
+                    throw new WclException("KeyTipPlacementMode must be Auto, Bottom, Top, Left, Right, Center or Hidden.", property.Source);
+                WclAccessKeyManager.SetKeyTipPlacementMode(runtimeElement, placement);
+                return true;
+
+            case "KeyTipHorizontalOffset":
+            case "KeyTipVerticalOffset":
+                if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                    property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
+                    !double.TryParse(property.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var offset) ||
+                    !double.IsFinite(offset))
+                    throw new WclException($"{property.Name} must be a finite numeric literal in this WCL subset.", property.Source);
+                if (property.Name == "KeyTipHorizontalOffset")
+                    WclAccessKeyManager.SetKeyTipHorizontalOffset(runtimeElement, offset);
+                else
+                    WclAccessKeyManager.SetKeyTipVerticalOffset(runtimeElement, offset);
+                return true;
+
+            case "ExitDisplayModeOnAccessKeyInvoked":
+                if (property.BindingReference is not null || property.StaticResourceReference is not null ||
+                    property.DynamicResourceReference is not null || property.TemplateBindingReference is not null ||
+                    !bool.TryParse(property.Value.Trim(), out var exitDisplayMode))
+                    throw new WclException("ExitDisplayModeOnAccessKeyInvoked must be a Boolean literal in this WCL subset.", property.Source);
+                WclAccessKeyManager.SetExitDisplayModeOnAccessKeyInvoked(runtimeElement, exitDisplayMode);
+                return true;
+
+            case "KeyTipTarget":
+                if (property.BindingReference is not { } targetBinding ||
+                    property.StaticResourceReference is not null || property.DynamicResourceReference is not null ||
+                    property.TemplateBindingReference is not null)
+                    throw new WclException("KeyTipTarget requires a OneWay/OneTime Binding to a FrameworkElement in this WCL subset.", property.Source);
+                BindRuntimeValue(runtimeElement, property, targetBinding, value =>
+                {
+                    if (value is not null && value is not FrameworkElement)
+                        throw new WclException("KeyTipTarget binding must resolve to a FrameworkElement or null.", property.Source);
+                    WclAccessKeyManager.SetKeyTipTarget(runtimeElement, (FrameworkElement?)value);
+                });
+                return true;
+
             default:
                 return false;
         }
@@ -2048,7 +2091,7 @@ public sealed class WclAvaloniaBuilder
     }
 
     private static bool IsRuntimeInputEvent(string eventName) => eventName is
-        "KeyDown" or "KeyUp" or "TextInput" or "AccessKeyInvoked" or "PointerPressed" or "PointerReleased" or
+        "KeyDown" or "KeyUp" or "TextInput" or "AccessKeyInvoked" or "AccessKeyDisplayRequested" or "AccessKeyDisplayDismissed" or "PointerPressed" or "PointerReleased" or
         "PointerMoved" or "PointerEntered" or "PointerExited" or "PointerCaptureLost" or
         "PointerWheelChanged" or "GotFocus" or "LostFocus" or "TextChanged";
 
@@ -2069,6 +2112,8 @@ public sealed class WclAvaloniaBuilder
                 "KeyUp" => UIElement.KeyUpEvent,
                 "TextInput" => UIElement.TextInputEvent,
                 "AccessKeyInvoked" => UIElement.AccessKeyInvokedEvent,
+                "AccessKeyDisplayRequested" => UIElement.AccessKeyDisplayRequestedEvent,
+                "AccessKeyDisplayDismissed" => UIElement.AccessKeyDisplayDismissedEvent,
                 "PointerPressed" => UIElement.PointerPressedEvent,
                 "PointerReleased" => UIElement.PointerReleasedEvent,
                 "PointerMoved" => UIElement.PointerMovedEvent,

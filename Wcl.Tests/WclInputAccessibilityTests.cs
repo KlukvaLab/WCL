@@ -245,6 +245,108 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void NativeKeyTipsShowPositionedBadgesAndRemainAfterAltRelease()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Open" AccessKeyManager.AccessKey="o"
+                            KeyTipPlacementMode="Right" KeyTipHorizontalOffset="6" KeyTipVerticalOffset="3" />
+                    <Button Content="Hidden" AccessKeyManager.AccessKey="h" KeyTipPlacementMode="Hidden" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var open = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
+        var nativeOpen = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var activations = 0;
+        var displayRequests = 0;
+        var displayDismissals = 0;
+        open.AddHandler(Wcl.Runtime.WclButton.ClickEvent, (_, _) => activations++);
+        open.AddHandler(Wcl.Runtime.UIElement.AccessKeyDisplayRequestedEvent, (_, _) => displayRequests++);
+        open.AddHandler(Wcl.Runtime.UIElement.AccessKeyDisplayDismissedEvent, (_, _) => displayDismissals++);
+
+        window.Show();
+        try
+        {
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+
+            var badge = Assert.Single(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "O");
+            Assert.Equal(1, displayRequests);
+            Assert.Equal(0, displayDismissals);
+            Assert.DoesNotContain(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "H");
+            var nativeOrigin = nativeOpen.TranslatePoint(new Point(0, 0), presenter);
+            Assert.NotNull(nativeOrigin);
+            Assert.Equal(nativeOrigin.Value.X + nativeOpen.Bounds.Width + 6, Canvas.GetLeft(badge), 1);
+            Assert.Equal(nativeOrigin.Value.Y + (nativeOpen.Bounds.Height - badge.DesiredSize.Height) / 2 + 3,
+                Canvas.GetTop(badge), 1);
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyUpEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.Contains(badge, presenter.GetVisualDescendants());
+
+            var accessKey = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.None
+            };
+            window.RaiseEvent(accessKey);
+            Assert.True(accessKey.Handled);
+            Assert.Equal(1, activations);
+            Assert.Equal(1, displayDismissals);
+            Assert.DoesNotContain(badge, presenter.GetVisualDescendants());
+
+            Wcl.Runtime.WclAccessKeyManager.SetExitDisplayModeOnAccessKeyInvoked(open, false);
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.LeftAlt,
+                KeyModifiers = KeyModifiers.None
+            });
+            var persistentBadge = Assert.Single(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "O");
+            var persistentKey = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.O,
+                KeyModifiers = KeyModifiers.None
+            };
+            window.RaiseEvent(persistentKey);
+            Assert.True(persistentKey.Handled);
+            Assert.Equal(2, activations);
+            Assert.Equal(1, displayDismissals);
+            Assert.Single(presenter.GetVisualDescendants().OfType<Border>(),
+                border => border.Child is TextBlock text && text.Text == "O");
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                KeyModifiers = KeyModifiers.None
+            });
+            Assert.Equal(2, displayDismissals);
+            Assert.DoesNotContain(persistentBadge, presenter.GetVisualDescendants());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeBuilderBindsAccessKeyScopeOwnerAcrossBranchesAndShowsSharedCues()
     {
         const string xaml = """
