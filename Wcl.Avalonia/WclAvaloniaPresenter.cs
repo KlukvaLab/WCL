@@ -1436,6 +1436,57 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
     }
 }
 
+internal sealed class WclAvaloniaContentControlProxy : WclContentControl, IWclAvaloniaRuntimeControl
+{
+    protected override bool PaddingHandledByPlatform => true;
+    public WclAvaloniaContentControlProxy(ContentControl nativeControl)
+    {
+        NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
+        WclAvaloniaControlSync.TrackFocusState(this, NativeControl);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler)((_, _) => SyncToNative()),
+            handler => StateChanged += handler, handler => StateChanged -= handler);
+        WclAvaloniaRuntimeLifetime.Subscribe(this,
+            (EventHandler<WclLayoutInvalidatedEventArgs>)((_, args) =>
+            {
+                void Invalidate()
+                {
+                    if (WclAvaloniaRuntimeLifetime.IsDisposed(this)) return;
+                    if (args.Kind == WclLayoutInvalidationKind.Measure) NativeControl.InvalidateMeasure();
+                    else NativeControl.InvalidateArrange();
+                }
+                if (!Dispatcher.UIThread.CheckAccess()) WclAvaloniaControlSync.RunOnUiThread(this, Invalidate);
+                else Invalidate();
+            }),
+            handler => LayoutInvalidated += handler, handler => LayoutInvalidated -= handler);
+        SyncToNative();
+    }
+
+    public ContentControl NativeControl { get; }
+    Control IWclAvaloniaRuntimeControl.NativeControl => NativeControl;
+
+    protected override WclSize MeasureOverride(WclSize availableSize)
+    {
+        NativeControl.Measure(new Size(availableSize.Width, availableSize.Height));
+        _ = base.MeasureOverride(availableSize);
+        return new WclSize(NativeControl.DesiredSize.Width, NativeControl.DesiredSize.Height);
+    }
+
+    protected override void ArrangeOverride(WclSize finalSize)
+    {
+        base.ArrangeOverride(finalSize);
+        NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
+    }
+
+    private void SyncToNative()
+    {
+        if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
+        NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
+        NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
+        WclAvaloniaControlSync.Sync(this, NativeControl);
+    }
+}
+
 internal sealed class WclAvaloniaContentPresenterProxy : WclContentPresenter, IWclAvaloniaRuntimeControl
 {
     protected override bool PaddingHandledByPlatform => true;

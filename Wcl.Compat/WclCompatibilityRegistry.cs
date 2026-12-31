@@ -9,6 +9,7 @@ public enum WclControlKind
     StackPanel,
     Border,
     ContentPresenter,
+    ContentControl,
     TextBlock,
     Button,
     CheckBox,
@@ -62,6 +63,9 @@ public static class WclCompatibilityRegistry
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "Background", "Content",
                     "HorizontalAlignment", "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin", "Focusable", "TabIndex", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" }),
             ["ContentPresenter"] = Create("ContentPresenter", "WCL.ContentPresenter", WclControlKind.ContentPresenter,
+                new[] { "Style", "Width", "Height", "Margin", "Padding", "Content", "HorizontalAlignment", "VerticalAlignment",
+                    "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" }),
+            ["ContentControl"] = Create("ContentControl", "WCL.ContentControl", WclControlKind.ContentControl,
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "Content", "HorizontalAlignment", "VerticalAlignment",
                     "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" }),
             ["TextBlock"] = Create("TextBlock", "WCL.TextBlock", WclControlKind.TextBlock,
@@ -151,11 +155,11 @@ public static class WclCompatibilityRegistry
             var isButtonFlyout = descriptor.Kind == WclControlKind.Button &&
                 propertyElement.OwnerType == "Button" && propertyElement.Name == "Flyout" &&
                 propertyElement.Items.Count > 0;
-            var isContentTemplate = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter or WclControlKind.Border or WclControlKind.ScrollViewer) &&
+            var isContentTemplate = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter or WclControlKind.ContentControl or WclControlKind.Border or WclControlKind.ScrollViewer) &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ContentTemplate" &&
                 propertyElement.DataTemplate is not null;
-            var isContentTemplateSelector = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter or WclControlKind.Border or WclControlKind.ScrollViewer) &&
+            var isContentTemplateSelector = (descriptor.Kind is WclControlKind.Button or WclControlKind.ContentPresenter or WclControlKind.ContentControl or WclControlKind.Border or WclControlKind.ScrollViewer) &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ContentTemplateSelector" &&
                 propertyElement.DataTemplateSelector is not null;
@@ -212,14 +216,14 @@ public static class WclCompatibilityRegistry
         name is "FocusManager.IsFocusScope" or "FocusManager.IsSpatialNavigationOccluder" or
             "AccessKeyManager.AccessKey" or "IsAccessKeyScope" or "AccessKeyScopeOwner" or "KeyTipPlacementMode" or "KeyTipTarget" or "KeyTipHorizontalOffset" or "KeyTipVerticalOffset" or "ExitDisplayModeOnAccessKeyInvoked" && kind is
             WclControlKind.Grid or WclControlKind.StackPanel or WclControlKind.Border or
-            WclControlKind.ContentPresenter or WclControlKind.TextBlock or WclControlKind.Button or
+            WclControlKind.ContentPresenter or WclControlKind.ContentControl or WclControlKind.TextBlock or WclControlKind.Button or
             WclControlKind.CheckBox or WclControlKind.ComboBox or WclControlKind.ItemsControl or
             WclControlKind.ListView or WclControlKind.ScrollViewer or WclControlKind.TextBox;
 
     private static bool IsSupportedPanelAttachedProperty(string name, WclControlKind kind) =>
         name == "WclPanel.ZIndex" && kind is
             WclControlKind.Grid or WclControlKind.StackPanel or WclControlKind.Border or
-            WclControlKind.ContentPresenter or WclControlKind.TextBlock or WclControlKind.Button or
+            WclControlKind.ContentPresenter or WclControlKind.ContentControl or WclControlKind.TextBlock or WclControlKind.Button or
             WclControlKind.CheckBox or WclControlKind.ComboBox or WclControlKind.ItemsControl or
             WclControlKind.ListView or WclControlKind.ScrollViewer or WclControlKind.TextBox;
 

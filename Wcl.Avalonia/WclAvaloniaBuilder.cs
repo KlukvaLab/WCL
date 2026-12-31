@@ -672,6 +672,29 @@ public sealed class WclAvaloniaBuilder
             }
             return runtimeBorder;
         }
+        if (descriptor.Kind == WclControlKind.ContentControl)
+        {
+            var runtimeContentControl = new WclAvaloniaContentControlProxy(new global::Avalonia.Controls.ContentControl());
+            ApplyElementStyle(runtimeContentControl, element);
+            if (!string.IsNullOrWhiteSpace(element.Name)) runtimeContentControl.NativeControl.Name = element.Name;
+            if (element.Children.Count > 1)
+                throw new WclException("ContentControl can contain only one child element.", element.Source);
+            if (element.Children.Count == 1 && element.FindProperty("Content") is not null)
+                throw new WclException("ContentControl Content cannot be set both as an attribute and as a child element.", element.Source);
+
+            var dataTemplate = CreateRuntimeDataTemplate(element, runtimeContentControl);
+            if (dataTemplate is not null && element.Children.Count == 1)
+                throw new WclException("ContentControl cannot combine visual child content and ContentTemplate in this WCL subset.", element.Source);
+            ApplyRuntimeLeafProperties(runtimeContentControl, element);
+            if (dataTemplate is not null) runtimeContentControl.ContentTemplate = dataTemplate;
+            if (element.Children.Count == 1)
+            {
+                var runtimeChild = BuildRuntimeChild(element.Children[0], out var nativeChild);
+                WclAvaloniaControlSync.RegisterNativeControl(runtimeChild, nativeChild);
+                runtimeContentControl.Content = runtimeChild;
+            }
+            return runtimeContentControl;
+        }
         if (descriptor.Kind == WclControlKind.ContentPresenter)
         {
             var nativeHost = new Border();
@@ -3033,6 +3056,7 @@ public sealed class WclAvaloniaBuilder
             WclControlKind.StackPanel => new StackPanel(),
             WclControlKind.Border => new Border(),
             WclControlKind.ContentPresenter => new ContentControl(),
+            WclControlKind.ContentControl => new ContentControl(),
             WclControlKind.TextBlock => new TextBlock(),
             WclControlKind.Button => new Wcl.Controls.WclButton(),
             WclControlKind.CheckBox => new Wcl.Controls.WclCheckBox(),
@@ -3107,10 +3131,15 @@ public sealed class WclAvaloniaBuilder
                 break;
 
             case WclControlKind.ContentPresenter:
+            case WclControlKind.ContentControl:
                 if (element.Children.Count > 1)
-                    throw new WclException("ContentPresenter can contain only one child element.", element.Source);
+                    throw new WclException($"{element.TypeName} can contain only one child element.", element.Source);
                 if (element.Children.Count == 1)
+                {
+                    if (element.FindProperty("Content") is not null)
+                        throw new WclException($"{element.TypeName} Content cannot be set both as an attribute and as a child element.", element.Source);
                     ((ContentControl)control).Content = buildChild(element.Children[0]);
+                }
                 break;
 
             case WclControlKind.ListView:

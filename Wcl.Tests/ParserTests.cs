@@ -285,20 +285,21 @@ public sealed class ParserTests
     }
 
     [Fact]
-    public void ParsesContentTemplateForBorderAndScrollViewer()
+    public void ParsesContentTemplateForBorderScrollViewerAndContentControl()
     {
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
                     <Border><Border.ContentTemplate><DataTemplate><TextBlock Text="{Binding Title}" /></DataTemplate></Border.ContentTemplate></Border>
                     <ScrollViewer><ScrollViewer.ContentTemplate><DataTemplate><TextBlock Text="{Binding Title}" /></DataTemplate></ScrollViewer.ContentTemplate></ScrollViewer>
+                    <ContentControl><ContentControl.ContentTemplate><DataTemplate><TextBlock Text="{Binding Title}" /></DataTemplate></ContentControl.ContentTemplate></ContentControl>
                 </StackPanel>
             </Window>
             """;
 
         var owners = WclXamlParser.Parse(xaml).Root.Children.Single().Children;
 
-        Assert.Equal(2, owners.Count);
+        Assert.Equal(3, owners.Count);
         Assert.All(owners, owner =>
         {
             var template = Assert.Single(owner.PropertyElements).DataTemplate;
@@ -306,6 +307,26 @@ public sealed class ParserTests
             Assert.Equal("TextBlock", Assert.Single(template!.VisualRoots).TypeName);
             Assert.Equal("Title", template.VisualRoots[0].FindProperty("Text")!.BindingReference!.Path);
         });
+    }
+
+    [Fact]
+    public void ParsesContentControlContentTemplateSelector()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ContentControl>
+                    <ContentControl.ContentTemplateSelector>
+                        <DataTemplateSelector>
+                            <DataTemplate DataType="Example.Person"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                        </DataTemplateSelector>
+                    </ContentControl.ContentTemplateSelector>
+                </ContentControl>
+            </Window>
+            """;
+
+        var contentControl = Assert.Single(WclXamlParser.Parse(xaml).Root.Children);
+        var selector = Assert.IsType<WclDataTemplateSelectorDefinition>(Assert.Single(contentControl.PropertyElements).DataTemplateSelector);
+        Assert.Equal("Example.Person", Assert.Single(selector.Templates).DataType);
     }
 
     [Fact]

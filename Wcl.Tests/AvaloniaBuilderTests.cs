@@ -4346,6 +4346,63 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeContentControlSupportsContentTemplateAndSelector()
+    {
+        var itemType = typeof(TemplateItem).FullName!;
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ContentControl Content="{Binding Item}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Title}" /></DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                    <ContentControl Content="{Binding Item}">
+                        <ContentControl.ContentTemplateSelector>
+                            <DataTemplateSelector>
+                                <DataTemplate DataType="{{itemType}}"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                            </DataTemplateSelector>
+                        </ContentControl.ContentTemplateSelector>
+                    </ContentControl>
+                </Grid>
+            </Window>
+            """;
+        var model = new ContentControlTemplateModel(new TemplateItem("First"));
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var controls = presenter.RuntimeRoot.VisualChildren.Cast<WclContentControl>().ToArray();
+        var nativeControls = presenter.Children.Cast<ContentControl>().ToArray();
+
+        Assert.Equal("First", Assert.IsType<TextBlock>(nativeControls[0].Content).Text);
+        Assert.Equal("First", Assert.IsType<TextBlock>(nativeControls[1].Content).Text);
+        Assert.IsAssignableFrom<WclTextBlock>(controls[0].PresentedContent);
+        Assert.IsAssignableFrom<WclTextBlock>(controls[1].PresentedContent);
+
+        model.Item = new TemplateItem("Second");
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Same(model.Item, controls[0].Content);
+        Assert.Same(model.Item, controls[1].Content);
+        Assert.Equal("Second", Assert.IsType<TextBlock>(nativeControls[0].Content).Text);
+        Assert.Equal("Second", Assert.IsType<TextBlock>(nativeControls[1].Content).Text);
+    }
+
+    private sealed class ContentControlTemplateModel(TemplateItem item) : INotifyPropertyChanged
+    {
+        private TemplateItem _item = item;
+        public TemplateItem Item
+        {
+            get => _item;
+            set
+            {
+                _item = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Item)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    [Fact]
     public void RuntimeContentTemplateSelectorSwitchesOnExactTypeAndFallback()
     {
         var personType = typeof(ContentSelectorPerson).FullName!;
