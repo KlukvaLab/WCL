@@ -263,7 +263,7 @@ public sealed class WclFocusManager : IDisposable
     }
 
     /// <summary>Moves focus to the geometrically nearest eligible element in the requested direction.</summary>
-    /// <remarks>Directional navigation requires valid arranged geometry. It maps RenderTransform and RenderTransformOrigin through ancestors, clips geometry against transformed ClipToBounds ancestors, and excludes fully covered candidates when a front element explicitly declares a fully opaque rectangular surface. It does not wrap.</remarks>
+    /// <remarks>Directional navigation requires valid arranged geometry. It maps RenderTransform and RenderTransformOrigin through ancestors, clips geometry against transformed ClipToBounds ancestors, and excludes fully covered candidates using the union of up to 32 front elements that explicitly declare fully opaque rectangular surfaces. It does not wrap.</remarks>
     public bool MoveFocus(WclFocusNavigationDirection direction)
     {
         VerifyUsable();
@@ -379,23 +379,252 @@ public sealed class WclFocusManager : IDisposable
         if (candidateArea < 1e-8)
             return true;
 
+        var tolerance = Math.Max(1e-6, candidateArea * 1e-8);
+        var coveragePolygons = new List<List<WclPoint>>();
         foreach (var occluder in occluders)
         {
             if (ReferenceEquals(candidate, occluder.Element) ||
                 CompareVisualStackingOrder(occluder.Element, candidate) <= 0)
                 continue;
 
-            var intersection = ClipPolygon(candidateGeometry.Polygon, occluder.Geometry.Polygon);
+            // Clip each opaque surface to the candidate before calculating union coverage.
+            var intersection = ClipPolygon(occluder.Geometry.Polygon, candidateGeometry.Polygon);
             if (intersection.Count < 3)
                 continue;
 
             var intersectionArea = Math.Abs(GetPolygonArea(intersection));
-            var tolerance = Math.Max(1e-6, candidateArea * 1e-8);
             if (candidateArea - intersectionArea <= tolerance)
                 return true;
+            if (intersectionArea > tolerance)
+                coveragePolygons.Add(intersection);
         }
 
-        return false;
+        if (coveragePolygons.Count < 2)
+            return false;
+
+        // The sweep arrangement is quadratic in the number of polygon edges. For unusually
+        // dense scenes, keep navigation conservative rather than spending unbounded time here.
+        const int maximumUnionPolygons = 32;
+        if (coveragePolygons.Count > maximumUnionPolygons)
+            return false;
+
+        var coveredArea = GetPolygonUnionArea(coveragePolygons);
+        return candidateArea - coveredArea <= tolerance;
+    }
+
+    private readonly record struct ScanlineInterval(
+        WclPoint LowerStart,
+        WclPoint LowerEnd,
+        WclPoint UpperStart,
+        WclPoint UpperEnd,
+        double LowerAtMidpoint,
+        double UpperAtMidpoint);
+
+    /// <summary>
+    /// Computes the exact planar union area for a small set of convex polygons using
+    /// a vertical sweep. Vertex and edge-crossing x-coordinates partition the plane
+    /// into slabs where every interval boundary is linear and its ordering is stable.
+    /// </summary>
+    private static double GetPolygonUnionArea(IReadOnlyList<List<WclPoint>> polygons)
+    {
+        var xCoordinates = new List<double>();
+        var edges = new List<(int PolygonIndex, WclPoint Start, WclPoint End)>();
+        for (var polygonIndex = 0; polygonIndex < polygons.Count; polygonIndex++)
+        {
+            var polygon = polygons[polygonIndex];
+            for (var index = 0; index < polygon.Count; index++)
+            {
+                var start = polygon[index];
+                var end = polygon[(index + 1) % polygon.Count];
+                xCoordinates.Add(start.X);
+                edges.Add((polygonIndex, start, end));
+            }
+        }
+
+        for (var first = 0; first < edges.Count; first++)
+        {
+            for (var second = first + 1; second < edges.Count; second++)
+            {
+                if (edges[first].PolygonIndex == edges[second].PolygonIndex)
+                    continue;
+                if (TryGetSegmentIntersectionX(
+                    edges[first].Start, edges[first].End,
+                    edges[second].Start, edges[second].End, out var intersectionX))
+                    xCoordinates.Add(intersectionX);
+            }
+        }
+
+        xCoordinates.Sort();
+        var uniqueX = new List<double>(xCoordinates.Count);
+        foreach (var x in xCoordinates)
+        {
+            if (!double.IsFinite(x))
+                continue;
+            if (uniqueX.Count == 0 || Math.Abs(x - uniqueX[^1]) > Math.Max(1e-9, Math.Abs(x) * 1e-10))
+                uniqueX.Add(x);
+        }
+
+        var unionArea = 0d;
+        for (var slab = 0; slab + 1 < uniqueX.Count; slab++)
+        {
+            var left = uniqueX[slab];
+            var right = uniqueX[slab + 1];
+            var width = right - left;
+            if (width <= Math.Max(1e-10, Math.Max(Math.Abs(left), Math.Abs(right)) * 1e-12))
+                continue;
+
+            var midpoint = left + (width / 2d);
+            var intervals = new List<ScanlineInterval>(polygons.Count);
+            foreach (var polygon in polygons)
+            {
+                if (TryGetScanlineInterval(polygon, midpoint, out var interval))
+                    intervals.Add(interval);
+            }
+            if (intervals.Count == 0)
+                continue;
+
+            intervals.Sort((first, second) => first.LowerAtMidpoint.CompareTo(second.LowerAtMidpoint));
+            var merged = new List<(ScanlineInterval Lower, ScanlineInterval Upper)>();
+            var currentLower = intervals[0];
+            var currentUpper = intervals[0];
+            var currentUpperY = currentUpper.UpperAtMidpoint;
+            for (var index = 1; index < intervals.Count; index++)
+            {
+                var next = intervals[index];
+                if (next.LowerAtMidpoint <= currentUpperY + 1e-9)
+                {
+                    if (next.UpperAtMidpoint > currentUpperY)
+                    {
+                        currentUpper = next;
+                        currentUpperY = next.UpperAtMidpoint;
+                    }
+                }
+                else
+                {
+                    merged.Add((currentLower, currentUpper));
+                    currentLower = next;
+                    currentUpper = next;
+                    currentUpperY = next.UpperAtMidpoint;
+                }
+            }
+            merged.Add((currentLower, currentUpper));
+
+            var leftLength = GetMergedScanlineLength(merged, left);
+            var rightLength = GetMergedScanlineLength(merged, right);
+            unionArea += (leftLength + rightLength) * 0.5d * width;
+        }
+
+        return Math.Max(0d, unionArea);
+    }
+
+    private static bool TryGetScanlineInterval(
+        IReadOnlyList<WclPoint> polygon,
+        double x,
+        out ScanlineInterval interval)
+    {
+        var hasLower = false;
+        var hasUpper = false;
+        var lowerY = double.PositiveInfinity;
+        var upperY = double.NegativeInfinity;
+        WclPoint lowerStart = default, lowerEnd = default, upperStart = default, upperEnd = default;
+
+        for (var index = 0; index < polygon.Count; index++)
+        {
+            var start = polygon[index];
+            var end = polygon[(index + 1) % polygon.Count];
+            var minX = Math.Min(start.X, end.X);
+            var maxX = Math.Max(start.X, end.X);
+            // Slab midpoints cannot coincide with polygon vertex x-coordinates, so vertical
+            // edges are boundaries only and never become scanline interval functions.
+            if (x <= minX || x >= maxX)
+                continue;
+
+            var dx = end.X - start.X;
+            if (Math.Abs(dx) < 1e-14)
+                continue;
+            var y = start.Y + ((end.Y - start.Y) * ((x - start.X) / dx));
+            if (!double.IsFinite(y))
+                continue;
+
+            if (y < lowerY)
+            {
+                lowerY = y;
+                lowerStart = start;
+                lowerEnd = end;
+                hasLower = true;
+            }
+            if (y > upperY)
+            {
+                upperY = y;
+                upperStart = start;
+                upperEnd = end;
+                hasUpper = true;
+            }
+        }
+
+        if (!hasLower || !hasUpper || upperY - lowerY <= 1e-10)
+        {
+            interval = default;
+            return false;
+        }
+
+        interval = new ScanlineInterval(lowerStart, lowerEnd, upperStart, upperEnd, lowerY, upperY);
+        return true;
+    }
+
+    private static double GetMergedScanlineLength(
+        IReadOnlyList<(ScanlineInterval Lower, ScanlineInterval Upper)> merged,
+        double x)
+    {
+        var length = 0d;
+        foreach (var interval in merged)
+        {
+            var lower = GetEdgeYAtX(interval.Lower.LowerStart, interval.Lower.LowerEnd, x);
+            var upper = GetEdgeYAtX(interval.Upper.UpperStart, interval.Upper.UpperEnd, x);
+            length += Math.Max(0d, upper - lower);
+        }
+        return length;
+    }
+
+    private static double GetEdgeYAtX(WclPoint start, WclPoint end, double x)
+    {
+        var dx = end.X - start.X;
+        if (Math.Abs(dx) < 1e-14)
+            return (start.Y + end.Y) / 2d;
+        return start.Y + ((end.Y - start.Y) * ((x - start.X) / dx));
+    }
+
+    private static bool TryGetSegmentIntersectionX(
+        WclPoint firstStart,
+        WclPoint firstEnd,
+        WclPoint secondStart,
+        WclPoint secondEnd,
+        out double intersectionX)
+    {
+        var firstDx = firstEnd.X - firstStart.X;
+        var firstDy = firstEnd.Y - firstStart.Y;
+        var secondDx = secondEnd.X - secondStart.X;
+        var secondDy = secondEnd.Y - secondStart.Y;
+        var denominator = Cross(firstDx, firstDy, secondDx, secondDy);
+        if (Math.Abs(denominator) < 1e-12)
+        {
+            intersectionX = 0;
+            return false;
+        }
+
+        var offsetX = secondStart.X - firstStart.X;
+        var offsetY = secondStart.Y - firstStart.Y;
+        var firstT = Cross(offsetX, offsetY, secondDx, secondDy) / denominator;
+        var secondT = Cross(offsetX, offsetY, firstDx, firstDy) / denominator;
+        if (firstT < -1e-10 || firstT > 1d + 1e-10 ||
+            secondT < -1e-10 || secondT > 1d + 1e-10)
+        {
+            intersectionX = 0;
+            return false;
+        }
+
+        intersectionX = firstStart.X + (firstT * firstDx);
+        return double.IsFinite(intersectionX);
     }
 
     /// <summary>Returns a positive value when left is rendered above right.</summary>

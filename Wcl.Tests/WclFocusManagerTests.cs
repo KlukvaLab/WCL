@@ -538,6 +538,91 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void SpatialNavigationCombinesOverlappingOccludersToDetectFullCoverage()
+    {
+        var root = new SpatialOverlayPanel();
+        var origin = new WclButton { Width = 20, Height = 20 };
+        var near = new WclButton { Width = 20, Height = 20 };
+        var far = new WclButton { Width = 20, Height = 20 };
+        var left = new WclBorder { Width = 12, Height = 20 };
+        var right = new WclBorder { Width = 12, Height = 20 };
+        WclFocusManager.SetIsSpatialNavigationOccluder(left, true);
+        WclFocusManager.SetIsSpatialNavigationOccluder(right, true);
+        root.AddPlaced(origin, new WclRect(0, 0, 20, 20));
+        root.AddPlaced(near, new WclRect(40, 0, 20, 20));
+        root.AddPlaced(far, new WclRect(100, 0, 20, 20));
+        root.AddPlaced(left, new WclRect(40, 0, 12, 20));
+        root.AddPlaced(right, new WclRect(48, 0, 12, 20));
+        root.Measure(new WclSize(140, 30));
+        root.Arrange(new WclRect(0, 0, 140, 30));
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(far, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void SpatialNavigationDoesNotTreatOverlappingPartialOccludersAsFullCoverage()
+    {
+        var root = new SpatialOverlayPanel();
+        var origin = new WclButton { Width = 20, Height = 20 };
+        var near = new WclButton { Width = 20, Height = 20 };
+        var far = new WclButton { Width = 20, Height = 20 };
+        var left = new WclBorder { Width = 9, Height = 20 };
+        var right = new WclBorder { Width = 9, Height = 20 };
+        WclFocusManager.SetIsSpatialNavigationOccluder(left, true);
+        WclFocusManager.SetIsSpatialNavigationOccluder(right, true);
+        root.AddPlaced(origin, new WclRect(0, 0, 20, 20));
+        root.AddPlaced(near, new WclRect(40, 0, 20, 20));
+        root.AddPlaced(far, new WclRect(100, 0, 20, 20));
+        root.AddPlaced(left, new WclRect(40, 0, 9, 20));
+        root.AddPlaced(right, new WclRect(51, 0, 9, 20));
+        root.Measure(new WclSize(140, 30));
+        root.Arrange(new WclRect(0, 0, 140, 30));
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(near, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void SpatialNavigationDoesNotDoubleCountOverlappingTransformedOccluderAreas()
+    {
+        var root = new SpatialOverlayPanel();
+        var origin = new WclButton { Width = 20, Height = 20 };
+        var near = new WclButton { Width = 20, Height = 20 };
+        var far = new WclButton { Width = 20, Height = 20 };
+        var rising = new WclBorder
+        {
+            Width = 20,
+            Height = 20,
+            RenderTransform = new WclRotateTransform(30)
+        };
+        var falling = new WclBorder
+        {
+            Width = 20,
+            Height = 20,
+            RenderTransform = new WclRotateTransform(-30)
+        };
+        WclFocusManager.SetIsSpatialNavigationOccluder(rising, true);
+        WclFocusManager.SetIsSpatialNavigationOccluder(falling, true);
+        root.AddPlaced(origin, new WclRect(0, 0, 20, 20));
+        root.AddPlaced(near, new WclRect(40, 0, 20, 20));
+        root.AddPlaced(far, new WclRect(100, 0, 20, 20));
+        root.AddPlaced(rising, new WclRect(40, 0, 20, 20));
+        root.AddPlaced(falling, new WclRect(40, 0, 20, 20));
+        root.Measure(new WclSize(140, 30));
+        root.Arrange(new WclRect(0, 0, 140, 30));
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(origin));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(near, focusManager.FocusedElement);
+    }
+
+    [Fact]
     public void SpatialNavigationKeepsPartiallyCoveredCandidatesAndIgnoresTransparentOccluders()
     {
         var root = new SpatialOverlayPanel();
