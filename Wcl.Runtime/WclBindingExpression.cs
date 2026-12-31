@@ -65,32 +65,47 @@ public sealed class WclBindingExpression : IDisposable
         if (ReferenceEquals(sourceResolver, null)) throw new ArgumentNullException(nameof(sourceResolver));
         if (twoWay && string.IsNullOrWhiteSpace(_twoWayTargetPropertyName))
             throw new ArgumentException("TwoWay binding requires an explicit target property name.", nameof(twoWayTargetPropertyName));
+    }
+
+    private void Initialize()
+    {
+        if (_disposed) return;
 
         try
         {
-            if (!_oneTime)
-            {
-                if (nameScope is not null) nameScope.Changed += OnSourceScopeChanged;
-                if (trackVisualTree) target.VisualTreeChanged += OnVisualTreeChanged;
-                if (nameScope is null && !trackVisualTree) target.DataContextChanged += OnDataContextChanged;
-                RefreshPath();
-            }
-            else
+            // Register all owner-side subscriptions before the initial source read or
+            // target apply. User getters / apply callbacks can re-enter DisposeBindings;
+            // that cleanup must be able to see and dispose this expression.
+            if (_twoWay)
+                _target.BindingTargetValueChanged += OnTargetValueChanged;
+
+            if (_oneTime)
             {
                 ApplyOneTimeSnapshot();
+                return;
             }
 
-            if (_twoWay)
-                target.BindingTargetValueChanged += OnTargetValueChanged;
+            if (_nameScope is not null) _nameScope.Changed += OnSourceScopeChanged;
+            if (_trackVisualTree) _target.VisualTreeChanged += OnVisualTreeChanged;
+            if (_nameScope is null && !_trackVisualTree) _target.DataContextChanged += OnDataContextChanged;
+            RefreshPath();
         }
         catch
         {
-            // Construction can fail while reading a source property or applying the
-            // initial value. Do not leave external subscriptions on an expression
-            // that will never be registered with its target.
+            // Source accessors and the initial apply are application-controlled. Any
+            // partial setup must be detached before the exception propagates.
             Dispose();
             throw;
         }
+    }
+
+    private static WclBindingExpression RegisterAndInitialize(
+        FrameworkElement target,
+        WclBindingExpression expression)
+    {
+        target.RegisterBinding(expression);
+        expression.Initialize();
+        return expression;
     }
 
     /// <summary>Gets the normalized property path used by this expression.</summary>
@@ -102,8 +117,7 @@ public sealed class WclBindingExpression : IDisposable
     {
         ValidateArguments(target, path, apply);
         var expression = new WclBindingExpression(target, path, apply, () => target.DataContext, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
-        target.RegisterBinding(expression);
-        return expression;
+        return RegisterAndInitialize(target, expression);
     }
 
     /// <summary>Creates a binding to an element resolved in the supplied namescope.</summary>
@@ -116,8 +130,7 @@ public sealed class WclBindingExpression : IDisposable
         scope.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(elementName);
         var expression = new WclBindingExpression(target, path, apply, () => scope.FindName(elementName), scope, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
-        target.RegisterBinding(expression);
-        return expression;
+        return RegisterAndInitialize(target, expression);
     }
 
     /// <summary>Creates a binding to the requested ancestor in the visual tree.</summary>
@@ -130,8 +143,7 @@ public sealed class WclBindingExpression : IDisposable
         if (ancestorLevel < 1) throw new ArgumentOutOfRangeException(nameof(ancestorLevel));
         var expression = new WclBindingExpression(target, path, apply,
             () => FindAncestor(target, ancestorType, ancestorLevel), trackVisualTree: true, fallbackValue: fallbackValue, hasFallbackValue: hasFallbackValue, targetNullValue: targetNullValue, hasTargetNullValue: hasTargetNullValue, twoWay: twoWay, oneTime: oneTime, twoWayTargetPropertyName: twoWayTargetPropertyName, propertyAccessPolicy: propertyAccessPolicy, dispatcher: dispatcher, diagnosticSink: diagnosticSink, sourceLocation: sourceLocation);
-        target.RegisterBinding(expression);
-        return expression;
+        return RegisterAndInitialize(target, expression);
     }
 
     /// <summary>Releases all source and target subscriptions.</summary>

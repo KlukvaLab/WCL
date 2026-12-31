@@ -19,17 +19,23 @@ public sealed class WclTemplateBindingExpression : IDisposable
         _target = target;
         _read = read;
         _apply = apply;
-        _source.StateChanged += OnSourceChanged;
+    }
+
+    private void Initialize()
+    {
+        if (_disposed) return;
+
         try
         {
+            _source.StateChanged += OnSourceChanged;
             UpdateTarget();
         }
         catch
         {
-            // A failed initial target application must not leave the source holding
-            // an expression that was never registered with the target element.
-            _disposed = true;
-            _source.StateChanged -= OnSourceChanged;
+            // Initial apply may invoke application code that fails or re-enters
+            // DisposeBindings. The expression is already registered with its target,
+            // so the normal idempotent cleanup releases every subscription.
+            Dispose();
             throw;
         }
     }
@@ -72,6 +78,7 @@ public sealed class WclTemplateBindingExpression : IDisposable
 
         var expression = new WclTemplateBindingExpression(source, target, read, apply);
         target.RegisterBinding(expression);
+        expression.Initialize();
         return expression;
     }
 

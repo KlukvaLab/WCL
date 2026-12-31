@@ -107,6 +107,28 @@ public sealed class WclTemplateBindingLifecycleTests
     }
 
     [Fact]
+    public void DisposeBindingsDuringInitialApplyDisposesTemplateBindingBeforeItCanEscape()
+    {
+        var source = new WclControl();
+        var target = new WclTextBlock();
+        var applyCalls = 0;
+
+        var binding = WclTemplateBindingExpression.Bind(source, target,
+            nameof(FrameworkElement.Opacity), value =>
+            {
+                applyCalls++;
+                target.Opacity = Assert.IsType<double>(value);
+                target.DisposeBindings();
+            });
+
+        Assert.Equal(1, applyCalls);
+        source.Opacity = 0.5;
+        Assert.Equal(1, applyCalls);
+        Assert.Equal(1.0, target.Opacity);
+        binding.Dispose();
+    }
+
+    [Fact]
     public void FailedInitialApplyDetachesSourceStateSubscription()
     {
         var source = new WclControl();

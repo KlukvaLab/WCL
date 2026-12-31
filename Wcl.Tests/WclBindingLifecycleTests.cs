@@ -1343,6 +1343,27 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void DisposeBindingsDuringInitialApplyDisposesSourceAndTwoWaySubscriptions()
+    {
+        var source = new ObservableBoolean(true);
+        var target = new WclCheckBox { DataContext = source };
+
+        var binding = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            target.IsChecked = value is true;
+            target.DisposeBindings();
+        }, twoWay: true, twoWayTargetPropertyName: nameof(WclCheckBox.IsChecked));
+
+        Assert.True(target.IsChecked);
+        Assert.Equal(0, source.ActiveSubscriptions);
+
+        target.UpdateIsCheckedFromPlatform(false);
+        Assert.True(source.Value);
+        binding.Dispose();
+        Assert.Equal(0, source.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void FailedInitialApplyCleansUpSourceSubscription()
     {
         var source = new ObservableValue("initial");
