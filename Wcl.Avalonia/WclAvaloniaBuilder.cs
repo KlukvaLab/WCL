@@ -498,13 +498,28 @@ public sealed class WclAvaloniaBuilder
             WireRuntimeEvents(runtimeCheckBox, element);
             return runtimeCheckBox;
         }
+        if (descriptor.Kind == WclControlKind.ItemsPresenter)
+        {
+            if (templateParents.Count == 0 || templateParents.Peek() is not (Wcl.Runtime.WclItemsControl or Wcl.Runtime.WclListView))
+                throw new WclException("ItemsPresenter is supported only inside an ItemsControl or ListView ControlTemplate.", element.Source);
+            if (element.Children.Count != 0 || element.PropertyElements.Count != 0 || element.Events.Count != 0)
+                throw new WclException("ItemsPresenter cannot contain children, property elements or events in this WCL subset.", element.Source);
+            var nativeItemsPresenter = new global::Avalonia.Controls.Presenters.ItemsPresenter();
+            if (!string.IsNullOrWhiteSpace(element.Name)) nativeItemsPresenter.Name = element.Name;
+            var runtimeItemsPresenter = new WclAvaloniaElementProxy(nativeItemsPresenter);
+            ApplyElementStyle(runtimeItemsPresenter, element);
+            ApplyRuntimeLeafProperties(runtimeItemsPresenter, element);
+            return runtimeItemsPresenter;
+        }
         if (descriptor.Kind == WclControlKind.ListView)
         {
             var items = ParseRuntimeListViewItems(element);
             var runtimeListView = new WclAvaloniaListViewProxy(new Wcl.Controls.WclListView(), runtimeDispatcher);
             runtimeListView.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, runtimeListView, "ItemTemplate", trackItemInstances: true);
+            var controlTemplate = CreateRuntimeControlTemplate(element);
             if (itemTemplate is not null) runtimeListView.ItemTemplate = itemTemplate;
+            if (controlTemplate is not null) runtimeListView.Template = controlTemplate;
             var viewElement = element.PropertyElements.FirstOrDefault(property => property.Name == "View");
             if (viewElement?.GridView is not null)
                 runtimeListView.GridView = viewElement.GridView.Columns
@@ -521,7 +536,9 @@ public sealed class WclAvaloniaBuilder
             var runtimeItemsControl = new WclAvaloniaItemsControlProxy(new Wcl.Controls.WclItemsControl(), runtimeDispatcher);
             runtimeItemsControl.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, runtimeItemsControl, "ItemTemplate", trackItemInstances: true);
+            var controlTemplate = CreateRuntimeControlTemplate(element);
             if (itemTemplate is not null) runtimeItemsControl.ItemTemplate = itemTemplate;
+            if (controlTemplate is not null) runtimeItemsControl.Template = controlTemplate;
             ApplyElementStyle(runtimeItemsControl, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeItemsControl.NativeControl.Name = element.Name;
             ApplyRuntimeLeafProperties(runtimeItemsControl, element);
@@ -1300,6 +1317,22 @@ public sealed class WclAvaloniaBuilder
         });
     }
 
+    private static IReadOnlyList<WclElement> FindItemsPresenterElements(WclElement root)
+    {
+        var pending = new Stack<WclElement>();
+        var presenters = new List<WclElement>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (current.TypeName == "ItemsPresenter")
+                presenters.Add(current);
+            for (var index = current.Children.Count - 1; index >= 0; index--)
+                pending.Push(current.Children[index]);
+        }
+        return presenters;
+    }
+
     private WclControlTemplate? CreateRuntimeControlTemplate(WclElement owner)
     {
         var declarations = owner.PropertyElements.Where(property => property.Name == "Template").ToArray();
@@ -1312,6 +1345,18 @@ public sealed class WclAvaloniaBuilder
 
         var visualRoot = declaration.ControlTemplate.VisualRoot;
         ValidateTemplateNames(visualRoot);
+        if (owner.TypeName is "ItemsControl" or "ListView")
+        {
+            var itemsPresenterElements = FindItemsPresenterElements(visualRoot);
+            if (itemsPresenterElements.Count != 1)
+                throw new WclException(
+                    $"{owner.TypeName}.ControlTemplate must contain exactly one ItemsPresenter; found {itemsPresenterElements.Count}.",
+                    visualRoot.Source);
+            if (!string.Equals(itemsPresenterElements[0].Name, "PART_ItemsPresenter", StringComparison.Ordinal))
+                throw new WclException(
+                    $"{owner.TypeName}.ControlTemplate ItemsPresenter must be named 'PART_ItemsPresenter' so Avalonia can attach the native ItemsPanel.",
+                    itemsPresenterElements[0].Source);
+        }
         var inheritedScopes = resourceScopes.ToArray();
         return new WclControlTemplate(templatedParent =>
         {
@@ -3059,6 +3104,8 @@ public sealed class WclAvaloniaBuilder
         LegacyBuildLifetime? lifetime)
     {
         var descriptor = WclCompatibilityRegistry.Resolve(element);
+        if (descriptor.Kind == WclControlKind.ItemsPresenter)
+            throw new WclException("ItemsPresenter is available only in a runtime ItemsControl or ListView ControlTemplate.", element.Source);
         var templateBinding = element.Properties.FirstOrDefault(property => property.TemplateBindingReference is not null);
         if (templateBinding is not null)
             throw new WclException("TemplateBinding is available only in the WCL runtime ControlTemplate path.", templateBinding.Source);

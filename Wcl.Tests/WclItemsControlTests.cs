@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Threading;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Wcl.Avalonia;
@@ -35,6 +37,110 @@ public sealed class WclItemsControlTests
         Assert.Equal("Second item", native.Items[1]);
         Assert.Equal("Third item", native.Items[2]);
         Assert.Equal(typeof(ItemsControl), native.StyleKey);
+    }
+
+    [Fact]
+    public void RuntimeItemsControlControlTemplateHostsNativeItemsPresenterAndTracksSourceChanges()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <ItemsControl ItemsSource="{Binding Entries}" Padding="8">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                    <ItemsControl.Template>
+                        <ControlTemplate>
+                            <Border Padding="{TemplateBinding Padding}">
+                                <ItemsPresenter x:Name="PART_ItemsPresenter" />
+                            </Border>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                </ItemsControl>
+            </Window>
+            """;
+        var model = new ItemTemplateModel();
+        model.Entries.Add(new ItemTemplatePerson("Ada"));
+        model.Entries.Add(new ItemTemplatePerson("Grace"));
+        var theme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        Application.Current!.Styles.Add(theme);
+        try
+        {
+            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
+            Assert.Equal(2, native.Items.Count);
+
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            native.ApplyTemplate();
+
+            var itemsPresenter = Assert.Single(native.GetVisualDescendants()
+                .OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+            Assert.NotNull(itemsPresenter.Panel);
+            Assert.Same(native.ItemsPanel, itemsPresenter.ItemsPanel);
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Ada");
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Grace");
+
+            model.Entries.Add(new ItemTemplatePerson("Katherine"));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3, native.Items.Count);
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Katherine");
+            Assert.Equal(new Thickness(8), Assert.IsType<Border>(itemsPresenter.GetVisualAncestors().FirstOrDefault(visual => visual is Border)).Padding);
+            window.Close();
+        }
+        finally
+        {
+            Application.Current.Styles.Remove(theme);
+        }
+    }
+
+    [Fact]
+    public void RuntimeItemsControlControlTemplateRequiresExactlyOneItemsPresenter()
+    {
+        const string missing = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ItemsControl><ItemsControl.Template><ControlTemplate><Border /></ControlTemplate></ItemsControl.Template></ItemsControl>
+            </Window>
+            """;
+        const string duplicate = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <ItemsControl><ItemsControl.Template><ControlTemplate><StackPanel><ItemsPresenter x:Name="PART_ItemsPresenter" /><ItemsPresenter /></StackPanel></ControlTemplate></ItemsControl.Template></ItemsControl>
+            </Window>
+            """;
+        const string unnamed = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ItemsControl><ItemsControl.Template><ControlTemplate><ItemsPresenter /></ControlTemplate></ItemsControl.Template></ItemsControl>
+            </Window>
+            """;
+
+        var missingException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missing)));
+        var duplicateException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(duplicate)));
+        var unnamedException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(unnamed)));
+
+        Assert.Contains("exactly one ItemsPresenter; found 0", missingException.Message, StringComparison.Ordinal);
+        Assert.Contains("exactly one ItemsPresenter; found 2", duplicateException.Message, StringComparison.Ordinal);
+        Assert.Contains("must be named 'PART_ItemsPresenter'", unnamedException.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemsPresenterCannotBeBuiltOutsideAnItemsControlOrListViewTemplate()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid><ItemsPresenter /></Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("only inside an ItemsControl or ListView ControlTemplate", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

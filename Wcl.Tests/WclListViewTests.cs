@@ -67,6 +67,90 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeListViewControlTemplateHostsNativeItemsPresenterAndPreservesSelection()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <ListView Width="240" Height="170" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" SelectionMode="Single">
+                        <ListView.Template>
+                            <ControlTemplate>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <ScrollViewer>
+                                        <ItemsPresenter x:Name="PART_ItemsPresenter" />
+                                    </ScrollViewer>
+                                </Border>
+                            </ControlTemplate>
+                        </ListView.Template>
+                    </ListView>
+                </Grid>
+            </Window>
+            """;
+        var model = new DynamicListViewModel();
+        model.Entries.Add(new ListViewPerson("Ada"));
+        model.Entries.Add(new ListViewPerson("Grace"));
+        for (var index = 0; index < 250; index++)
+            model.Entries.Add(new ListViewPerson($"Item {index}"));
+        var theme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        Application.Current!.Styles.Add(theme);
+        try
+        {
+            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var root = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(root.RuntimeRoot.VisualChildren));
+            var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(root.Children));
+            native.SelectedIndex = 1;
+            Assert.Equal(1, native.SelectedIndex);
+
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            native.ApplyTemplate();
+
+            var itemsPresenter = Assert.Single(native.GetVisualDescendants()
+                .OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+            Assert.Same(native.ItemsPanel, itemsPresenter.ItemsPanel);
+            Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(itemsPresenter.Panel);
+            Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(native.ItemsPanelRoot);
+            Assert.True(ReferenceEquals(native, itemsPresenter.TemplatedParent));
+            var virtualizingPanel = Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(native.ItemsPanelRoot);
+            Assert.True(virtualizingPanel.Children.Count < native.Items.Count);
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Ada");
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Grace");
+            Assert.Equal(1, native.SelectedIndex);
+
+            model.Entries.Add(new ListViewPerson("Linus"));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(253, native.Items.Count);
+            Assert.Equal(1, native.SelectedIndex);
+            Assert.Same(model.Entries[^1], native.Items[^1]);
+
+            runtime.IsVirtualizing = false;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsType<global::Avalonia.Controls.StackPanel>(itemsPresenter.Panel);
+            Assert.IsType<global::Avalonia.Controls.StackPanel>(native.ItemsPanelRoot);
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Linus");
+
+            runtime.IsVirtualizing = true;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(itemsPresenter.Panel);
+            Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(native.ItemsPanelRoot);
+            window.Close();
+        }
+        finally
+        {
+            Application.Current.Styles.Remove(theme);
+        }
+    }
+
+    [Fact]
     public void RuntimeListViewMultipleSelectionExposesImmutableDeltasAndPreservesSelectedItems()
     {
         var listView = new WclListView();

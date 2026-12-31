@@ -663,7 +663,7 @@ public sealed class WclAvaloniaPresenter : Panel
     }
 }
 
-internal sealed class WclAvaloniaElementProxy : FrameworkElement
+internal sealed class WclAvaloniaElementProxy : FrameworkElement, IWclAvaloniaRuntimeControl
 {
     public WclAvaloniaElementProxy(Control nativeControl)
     {
@@ -672,6 +672,7 @@ internal sealed class WclAvaloniaElementProxy : FrameworkElement
     }
 
     public Control NativeControl { get; }
+    Control IWclAvaloniaRuntimeControl.NativeControl => NativeControl;
 
     protected override WclSize MeasureOverride(WclSize availableSize)
     {
@@ -1014,6 +1015,7 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
     private IReadOnlyList<WclItemsControlItem>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
+    private WclControlTemplate? _nativeControlTemplateSnapshot;
     private bool _isDetached;
 
     public WclAvaloniaItemsControlProxy(global::Wcl.Controls.WclItemsControl nativeControl, IWclDispatcher? dispatcher = null)
@@ -1056,7 +1058,8 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
         var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
         var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
             _nativeDisplayMemberPathSnapshot != DisplayMemberPath;
-        if (itemsChanged || templateChanged)
+        var controlTemplateChanged = !ReferenceEquals(_nativeControlTemplateSnapshot, Template);
+        if (itemsChanged || templateChanged || controlTemplateChanged)
             WclAvaloniaRuntimeLifetime.DisposeTemplateInstances(this);
         if (_isDetached) return;
         if (itemsChanged)
@@ -1090,6 +1093,27 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
             _nativeTemplateSnapshot = ItemTemplate;
             _nativeDisplayMemberPathSnapshot = DisplayMemberPath;
         }
+        if (controlTemplateChanged)
+        {
+            if (Template is null)
+            {
+                NativeControl.ClearValue(global::Avalonia.Controls.Primitives.TemplatedControl.TemplateProperty);
+            }
+            else
+            {
+                NativeControl.Template = new FuncControlTemplate<global::Avalonia.Controls.ItemsControl>((_, nameScope) =>
+                {
+                    var itemsPresenter = WclAvaloniaControlSync.GetNativeContent(FindTemplateName("PART_ItemsPresenter"))
+                        as global::Avalonia.Controls.Presenters.ItemsPresenter
+                        ?? throw new InvalidOperationException("ItemsControl ControlTemplate did not produce its PART_ItemsPresenter native part.");
+                    nameScope.Register("PART_ItemsPresenter", itemsPresenter);
+                    itemsPresenter.ItemsPanel = NativeControl.ItemsPanel;
+                    return WclAvaloniaControlSync.GetNativeContent(PresentedContent)
+                        ?? throw new InvalidOperationException("ItemsControl ControlTemplate did not produce a native visual root.");
+                });
+            }
+            _nativeControlTemplateSnapshot = Template;
+        }
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }
 }
@@ -1103,6 +1127,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private string? _nativeDisplayMemberPathSnapshot;
     private string? _nativeGroupMemberPathSnapshot;
     private IReadOnlyList<WclListViewColumn>? _nativeGridViewSnapshot;
+    private WclControlTemplate? _nativeControlTemplateSnapshot;
     private bool _syncing;
     private bool _isDetached;
 
@@ -1182,7 +1207,8 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
         var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
             _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
             !ReferenceEquals(_nativeGridViewSnapshot, GridView);
-        if (itemsChanged || templateChanged)
+        var controlTemplateChanged = !ReferenceEquals(_nativeControlTemplateSnapshot, Template);
+        if (itemsChanged || templateChanged || controlTemplateChanged)
             WclAvaloniaRuntimeLifetime.DisposeTemplateInstances(this);
         if (_isDetached) return;
         _syncing = true;
@@ -1190,6 +1216,11 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
         {
             NativeControl.GroupMemberPath = GroupMemberPath;
             NativeControl.IsVirtualizing = IsVirtualizing;
+            if (FindTemplateName("PART_ItemsPresenter") is { } presenterElement &&
+                WclAvaloniaControlSync.GetNativeContent(presenterElement) is global::Avalonia.Controls.Presenters.ItemsPresenter itemsPresenter)
+            {
+                itemsPresenter.ItemsPanel = NativeControl.ItemsPanel;
+            }
             if (itemsChanged)
             {
                 IEnumerable<object?> sourceItems =
@@ -1242,6 +1273,30 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             {
                 NativeControl.SelectedSourceIndex = SelectionMode == WclListViewSelectionMode.None ? -1 : SelectedIndex;
             }
+            if (Template is not null && (controlTemplateChanged || templateChanged))
+            {
+                // GridView setup also writes NativeControl.Template. Re-apply the
+                // WCL template after any item-template change so the outer control
+                // template continues to own the ItemsPresenter slot.
+                NativeControl.Template = new FuncControlTemplate<global::Wcl.Controls.WclListView>((_, nameScope) =>
+                {
+                    var itemsPresenter = WclAvaloniaControlSync.GetNativeContent(FindTemplateName("PART_ItemsPresenter"))
+                        as global::Avalonia.Controls.Presenters.ItemsPresenter
+                        ?? throw new InvalidOperationException("ListView ControlTemplate did not produce its PART_ItemsPresenter native part.");
+                    nameScope.Register("PART_ItemsPresenter", itemsPresenter);
+                    itemsPresenter.ItemsPanel = NativeControl.ItemsPanel;
+                    return WclAvaloniaControlSync.GetNativeContent(PresentedContent)
+                        ?? throw new InvalidOperationException("ListView ControlTemplate did not produce a native visual root.");
+                });
+            }
+            else if (controlTemplateChanged && Template is null && _nativeControlTemplateSnapshot is not null)
+            {
+                NativeControl.SetGridViewColumns(GridView is null
+                    ? Array.Empty<(string Header, double? Width)>()
+                    : GridView.Select(column => (column.Header, column.Width)).ToArray());
+            }
+            if (controlTemplateChanged)
+                _nativeControlTemplateSnapshot = Template;
             WclAvaloniaControlSync.Sync(this, NativeControl);
         }
         finally

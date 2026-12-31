@@ -16,6 +16,7 @@ public enum WclControlKind
     ComboBox,
     ComboBoxItem,
     ItemsControl,
+    ItemsPresenter,
     ListView,
     ListViewItem,
     ScrollViewer,
@@ -88,6 +89,9 @@ public static class WclCompatibilityRegistry
             ["ItemsControl"] = Create("ItemsControl", "WCL.ItemsControl", WclControlKind.ItemsControl,
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "Foreground", "ItemsSource", "DisplayMemberPath", "HorizontalAlignment",
                     "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" }),
+            ["ItemsPresenter"] = Create("ItemsPresenter", "WCL.ItemsPresenter", WclControlKind.ItemsPresenter,
+                new[] { "Style", "Width", "Height", "Margin", "HorizontalAlignment", "VerticalAlignment", "IsEnabled",
+                    "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" }),
             ["ListView"] = Create("ListView", "WCL.ListView", WclControlKind.ListView,
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "SelectedIndex", "SelectedIndices", "SelectedItems", "SelectionMode", "ItemsSource", "DisplayMemberPath", "GroupMemberPath", "IsVirtualizing", "HorizontalAlignment",
                     "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" },
@@ -174,7 +178,7 @@ public static class WclCompatibilityRegistry
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ItemTemplateSelector" &&
                 propertyElement.DataTemplateSelector is not null;
-            var isControlTemplate = descriptor.Kind is WclControlKind.Button or WclControlKind.CheckBox or WclControlKind.ContentControl or WclControlKind.ScrollViewer &&
+            var isControlTemplate = descriptor.Kind is WclControlKind.Button or WclControlKind.CheckBox or WclControlKind.ContentControl or WclControlKind.ScrollViewer or WclControlKind.ItemsControl or WclControlKind.ListView &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "Template" &&
                 propertyElement.ControlTemplate is not null;
