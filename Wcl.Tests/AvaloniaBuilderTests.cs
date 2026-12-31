@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Avalonia.Automation;
@@ -397,6 +398,38 @@ public sealed class AvaloniaBuilderTests
         Assert.True(WclVisualStateManager.GoToState(button, "SizeStates", "SizeExpanded"));
         Assert.Equal(TimeSpan.FromMilliseconds(400), widthTransition.Duration);
         Assert.Equal(180d, nativeSurface.Width);
+    }
+
+    [Fact]
+    public void GridDefinitionMinimumsRejectInfinityWhileMaximumsAllowPositiveInfinity()
+    {
+        const string invalidMinimum = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition MinHeight="Infinity" />
+                    </Grid.RowDefinitions>
+                </Grid>
+            </Window>
+            """;
+        var minException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidMinimum)));
+        Assert.Contains("Invalid Grid definition constraint", minException.Message, StringComparison.Ordinal);
+        Assert.True(minException.Location.Line > 0);
+
+        const string validMaximum = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition MaxHeight="Infinity" />
+                    </Grid.RowDefinitions>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validMaximum));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        Assert.True(double.IsPositiveInfinity(Assert.Single(grid.RowDefinitions).MaxHeight));
     }
 
     [Fact]
@@ -913,6 +946,205 @@ public sealed class AvaloniaBuilderTests
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("finite and non-negative", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeLegacyAndStyleOpacityRejectOutOfRangeAndGroupedNumericText()
+    {
+        static WclException BuildRuntimeFailure(string opacity)
+        {
+            var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Opacity=\"{opacity}\" /></Window>";
+            return Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        }
+
+        static WclException BuildLegacyFailure(string opacity)
+        {
+            var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Opacity=\"{opacity}\" /></Window>";
+            return Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+        }
+
+        foreach (var invalid in new[] { "-0.1", "1.1", "0,1", "NaN", "Infinity", "1e9999" })
+        {
+            var runtimeException = BuildRuntimeFailure(invalid);
+            if (invalid is "-0.1" or "1.1")
+                Assert.Contains("Opacity must be finite and between zero and one", runtimeException.Message, StringComparison.Ordinal);
+            else
+                Assert.Contains("Invalid numeric value", runtimeException.Message, StringComparison.Ordinal);
+            Assert.True(runtimeException.Location.Line > 0);
+
+            var legacyException = BuildLegacyFailure(invalid);
+            Assert.Contains("Invalid value", legacyException.Message, StringComparison.Ordinal);
+            Assert.True(legacyException.Location.Line > 0);
+        }
+
+        const string invalidStyle = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="Button">
+                        <Setter Property="Opacity" Value="0,1" />
+                    </Style>
+                </Window.Resources>
+                <Button />
+            </Window>
+            """;
+        var styleException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidStyle)));
+        Assert.Contains("Invalid Style Setter value", styleException.Message, StringComparison.Ordinal);
+        Assert.True(styleException.Location.Line > 0);
+
+        const string staticResourceXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button Opacity="{StaticResource ExcessiveOpacity}" />
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("ExcessiveOpacity", 1.5d);
+        var resourceException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: resources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(staticResourceXaml)));
+        Assert.Contains("Opacity value between zero and one", resourceException.Message, StringComparison.Ordinal);
+        Assert.True(resourceException.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RuntimeAndLegacyGridLengthParsingUseInvariantNumericSyntax()
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
+
+            const string validXaml = """
+                <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="1.5*" />
+                        </Grid.RowDefinitions>
+                    </Grid>
+                </Window>
+                """;
+            var runtimeWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
+            var runtimePresenter = Assert.IsType<WclAvaloniaPresenter>(runtimeWindow.Content);
+            var runtimeGrid = Assert.IsType<WclGrid>(runtimePresenter.RuntimeRoot);
+            Assert.Equal(1.5, Assert.Single(runtimeGrid.RowDefinitions).Height.Value);
+
+            var legacyWindow = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(validXaml));
+            var legacyGrid = Assert.IsType<Grid>(legacyWindow.Content);
+            Assert.Equal(1.5, Assert.Single(legacyGrid.RowDefinitions).Height.Value);
+
+            const string invalidXaml = """
+                <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="1,5*" />
+                        </Grid.RowDefinitions>
+                    </Grid>
+                </Window>
+                """;
+            Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidXaml)));
+            Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(invalidXaml)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [Fact]
+    public void RuntimeBuilderAcceptsAutoDimensionsButRejectsNonFiniteDimensionLiterals()
+    {
+        const string validXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button Width="Auto" Height="Auto" />
+            </Window>
+            """;
+        var validWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
+        var validButton = Assert.IsType<Wcl.Controls.WclButton>(validWindow.Content);
+        Assert.True(double.IsNaN(validButton.Width));
+        Assert.True(double.IsNaN(validButton.Height));
+
+        static WclException BuildFailure(string width)
+        {
+            var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Width=\"{width}\" /></Window>";
+            return Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        }
+
+        foreach (var invalid in new[] { "NaN", "Infinity", "+Infinity", "-Infinity", "1e9999" })
+        {
+            var exception = BuildFailure(invalid);
+            Assert.Contains("Invalid value", exception.Message, StringComparison.Ordinal);
+            Assert.True(exception.Location.Line > 0);
+        }
+    }
+
+    [Fact]
+    public void RuntimeAndLegacyBuildersRejectInvalidThicknessAndNonFiniteSpacing()
+    {
+        static WclException BuildRuntimeFailure(string element, string property, string value)
+        {
+            var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><{element} {property}=\"{value}\" /></Window>";
+            return Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        }
+
+        static WclException BuildLegacyFailure(string element, string property, string value)
+        {
+            var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><{element} {property}=\"{value}\" /></Window>";
+            return Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+        }
+
+        foreach (var invalidThickness in new[] { "-1", "NaN", "Infinity", "1e308,1e308" })
+        {
+            var runtimeException = BuildRuntimeFailure("Border", "Margin", invalidThickness);
+            Assert.True(runtimeException.Location.Line > 0);
+            var legacyException = BuildLegacyFailure("Button", "Margin", invalidThickness);
+            Assert.True(legacyException.Location.Line > 0);
+        }
+
+        foreach (var invalidSpacing in new[] { "NaN", "Infinity", "Auto", "-1" })
+        {
+            var runtimeException = BuildRuntimeFailure("StackPanel", "Spacing", invalidSpacing);
+            Assert.True(runtimeException.Location.Line > 0);
+            var legacyException = BuildLegacyFailure("StackPanel", "Spacing", invalidSpacing);
+            Assert.True(legacyException.Location.Line > 0);
+        }
+    }
+
+    [Fact]
+    public void RuntimeBuilderValidatesProgrammaticStaticResourcesBeforeApplyingNumericProperties()
+    {
+        const string thicknessXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Border Margin="{StaticResource InvalidThickness}" />
+            </Window>
+            """;
+        var thicknessResources = new WclResourceDictionary();
+        thicknessResources.Add("InvalidThickness", new WclThickness(-1));
+        var thicknessException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: thicknessResources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(thicknessXaml)));
+        Assert.Contains("invalid Thickness", thicknessException.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(thicknessException.Location.Line > 0);
+
+        const string doubleXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Button Width="{StaticResource InvalidDouble}" />
+            </Window>
+            """;
+        var doubleResources = new WclResourceDictionary();
+        doubleResources.Add("InvalidDouble", double.PositiveInfinity);
+        var doubleException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: doubleResources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(doubleXaml)));
+        Assert.Contains("finite Double", doubleException.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(doubleException.Location.Line > 0);
     }
 
     [Fact]

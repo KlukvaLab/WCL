@@ -58,7 +58,13 @@ StackPanel.Orientation and StackPanel.Spacing are also supported. Grid supports
 RowDefinitions, ColumnDefinitions, RowDefinition.Height / MinHeight / MaxHeight,
 ColumnDefinition.Width / MinWidth / MaxWidth, RowSpacing, ColumnSpacing, and attached
 Grid.Row, Grid.Column, Grid.RowSpan, and Grid.ColumnSpan on direct children.
-Grid lengths support Auto, fixed pixel values, and weighted Star sizing. x:Name and the
+Grid lengths support Auto, fixed pixel values, and weighted Star sizing. Numeric XAML
+literals use invariant syntax (a period as the decimal separator, without thousands
+separators) regardless of the host locale. Grid lengths are parsed identically by the
+Runtime and legacy Avalonia builders. Width / Height accept Auto or finite non-negative
+numbers; Opacity is finite and constrained to 0..1. Thickness sides and their horizontal /
+vertical totals must be finite and non-negative. Grid definition minimums are finite and
+non-negative, while maximums additionally allow positive infinity. x:Name and the
 unqualified Name alias are retained as the element name.
 
 Button.Click is represented in the IR. Executing code-behind is deliberately

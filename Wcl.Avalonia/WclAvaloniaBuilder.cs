@@ -620,7 +620,7 @@ public sealed class WclAvaloniaBuilder
                         case "IsEnabled": runtimeBorder.IsEnabled = bool.Parse(value); break;
                         case "IsHitTestVisible": runtimeBorder.IsHitTestVisible = bool.Parse(value); break;
                         case "ClipToBounds": runtimeBorder.ClipToBounds = bool.Parse(value); break;
-                        case "Opacity": runtimeBorder.Opacity = double.Parse(value, CultureInfo.InvariantCulture); break;
+                        case "Opacity": runtimeBorder.Opacity = ParseOpacity(value); break;
                         case "Visibility": runtimeBorder.Visibility = Enum.Parse<WclVisibility>(value, true); break;
                         case "Grid.Row" or "Grid.Column" or "Grid.RowSpan" or "Grid.ColumnSpan":
                             // Grid owns attached-property placement; the parent Grid applies it
@@ -2770,8 +2770,8 @@ public sealed class WclAvaloniaBuilder
                     throw new WclException("Grid.RowDefinitions may contain only empty RowDefinition elements.", definition.Source);
                 EnsureOnlyDefinitionProperties(definition, "Height", "MinHeight", "MaxHeight");
                 var row = new WclRowDefinition(ParseWclGridLength(definition.FindProperty("Height")?.Value ?? "*", definition.Source));
-                if (definition.FindProperty("MinHeight") is { } min) row.MinHeight = ParseDefinitionConstraint(min.Value, min.Source);
-                if (definition.FindProperty("MaxHeight") is { } max) row.MaxHeight = ParseDefinitionConstraint(max.Value, max.Source);
+                if (definition.FindProperty("MinHeight") is { } min) row.MinHeight = ParseDefinitionConstraint(min.Value, min.Source, allowPositiveInfinity: false);
+                if (definition.FindProperty("MaxHeight") is { } max) row.MaxHeight = ParseDefinitionConstraint(max.Value, max.Source, allowPositiveInfinity: true);
                 grid.RowDefinitions.Add(row);
             }
         }
@@ -2784,8 +2784,8 @@ public sealed class WclAvaloniaBuilder
                     throw new WclException("Grid.ColumnDefinitions may contain only empty ColumnDefinition elements.", definition.Source);
                 EnsureOnlyDefinitionProperties(definition, "Width", "MinWidth", "MaxWidth");
                 var column = new WclColumnDefinition(ParseWclGridLength(definition.FindProperty("Width")?.Value ?? "*", definition.Source));
-                if (definition.FindProperty("MinWidth") is { } min) column.MinWidth = ParseDefinitionConstraint(min.Value, min.Source);
-                if (definition.FindProperty("MaxWidth") is { } max) column.MaxWidth = ParseDefinitionConstraint(max.Value, max.Source);
+                if (definition.FindProperty("MinWidth") is { } min) column.MinWidth = ParseDefinitionConstraint(min.Value, min.Source, allowPositiveInfinity: false);
+                if (definition.FindProperty("MaxWidth") is { } max) column.MaxWidth = ParseDefinitionConstraint(max.Value, max.Source, allowPositiveInfinity: true);
                 grid.ColumnDefinitions.Add(column);
             }
         }
@@ -2795,9 +2795,7 @@ public sealed class WclAvaloniaBuilder
     {
         try
         {
-            var parsed = GridLength.Parse(value.Trim());
-            if (!double.IsFinite(parsed.Value) || parsed.Value < 0)
-                throw new FormatException("Grid length must be finite and non-negative.");
+            var parsed = ParseInvariantGridLength(value);
             if (parsed.IsAuto) return WclGridLength.Auto;
             if (parsed.IsStar) return WclGridLength.Star(parsed.Value);
             return WclGridLength.Pixel(parsed.Value);
@@ -2808,13 +2806,22 @@ public sealed class WclAvaloniaBuilder
         }
     }
 
-    private static double ParseDefinitionConstraint(string value, WclSourceLocation source)
+    private static double ParseDefinitionConstraint(
+        string value,
+        WclSourceLocation source,
+        bool allowPositiveInfinity)
     {
         try
         {
             var parsed = double.Parse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
-            if (double.IsNaN(parsed) || double.IsNegativeInfinity(parsed) || parsed < 0)
-                throw new FormatException("A definition constraint must be non-negative and finite or positive infinity.");
+            if (double.IsNaN(parsed) || parsed < 0 ||
+                (!double.IsFinite(parsed) && !(allowPositiveInfinity && double.IsPositiveInfinity(parsed))))
+            {
+                var expected = allowPositiveInfinity
+                    ? "non-negative and finite or positive infinity"
+                    : "finite and non-negative";
+                throw new FormatException($"A definition constraint must be {expected}.");
+            }
             return parsed;
         }
         catch (Exception exception) when (exception is FormatException or OverflowException)
@@ -3056,10 +3063,10 @@ public sealed class WclAvaloniaBuilder
                         control.Height = ParseSize(value);
                         break;
                     case "MinWidth" when control is Window window:
-                        window.MinWidth = ParseSize(value);
+                        window.MinWidth = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "MinHeight" when control is Window window:
-                        window.MinHeight = ParseSize(value);
+                        window.MinHeight = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "IsChecked" when control is CheckBox checkBox:
                         checkBox.IsChecked = bool.Parse(value);
@@ -3092,7 +3099,7 @@ public sealed class WclAvaloniaBuilder
                         control.IsEnabled = bool.Parse(value);
                         break;
                     case "Opacity":
-                        control.Opacity = double.Parse(value, CultureInfo.InvariantCulture);
+                        control.Opacity = ParseOpacity(value);
                         break;
                     case "Visibility":
                         control.IsVisible = Enum.Parse<WclVisibility>(value, ignoreCase: true) == WclVisibility.Visible;
@@ -3127,25 +3134,25 @@ public sealed class WclAvaloniaBuilder
                         stackPanel.Orientation = Enum.Parse<Orientation>(value, ignoreCase: true);
                         break;
                     case "Spacing" when control is StackPanel stackPanel:
-                        stackPanel.Spacing = ParseSize(value);
+                        stackPanel.Spacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "RowSpacing" when control is Grid grid:
-                        grid.RowSpacing = ParseSize(value);
+                        grid.RowSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "ColumnSpacing" when control is Grid grid:
-                        grid.ColumnSpacing = ParseSize(value);
+                        grid.ColumnSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "Orientation" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
                         runtimeStack.Orientation = Enum.Parse<WclOrientation>(value, ignoreCase: true);
                         break;
                     case "Spacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
-                        runtimeStack.Spacing = ParseSize(value);
+                        runtimeStack.Spacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "RowSpacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
-                        runtimeGrid.RowSpacing = ParseSize(value);
+                        runtimeGrid.RowSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     case "ColumnSpacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
-                        runtimeGrid.ColumnSpacing = ParseSize(value);
+                        runtimeGrid.ColumnSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     // RuntimeRoot synchronization already applies this normalized origin
                     // to the presenter. Do not try to interpret it as a native Grid property.
@@ -3194,8 +3201,8 @@ public sealed class WclAvaloniaBuilder
                 var height = definition.FindProperty("Height");
                 EnsureOnlyDefinitionProperties(definition, "Height", "MinHeight", "MaxHeight");
                 var row = new RowDefinition(ParseGridLength(height?.Value ?? "*", height?.Source ?? definition.Source));
-                if (definition.FindProperty("MinHeight") is { } min) row.MinHeight = ParseDefinitionConstraint(min.Value, min.Source);
-                if (definition.FindProperty("MaxHeight") is { } max) row.MaxHeight = ParseDefinitionConstraint(max.Value, max.Source);
+                if (definition.FindProperty("MinHeight") is { } min) row.MinHeight = ParseDefinitionConstraint(min.Value, min.Source, allowPositiveInfinity: false);
+                if (definition.FindProperty("MaxHeight") is { } max) row.MaxHeight = ParseDefinitionConstraint(max.Value, max.Source, allowPositiveInfinity: true);
                 grid.RowDefinitions.Add(row);
             }
         }
@@ -3209,8 +3216,8 @@ public sealed class WclAvaloniaBuilder
                 var width = definition.FindProperty("Width");
                 EnsureOnlyDefinitionProperties(definition, "Width", "MinWidth", "MaxWidth");
                 var column = new ColumnDefinition(ParseGridLength(width?.Value ?? "*", width?.Source ?? definition.Source));
-                if (definition.FindProperty("MinWidth") is { } min) column.MinWidth = ParseDefinitionConstraint(min.Value, min.Source);
-                if (definition.FindProperty("MaxWidth") is { } max) column.MaxWidth = ParseDefinitionConstraint(max.Value, max.Source);
+                if (definition.FindProperty("MinWidth") is { } min) column.MinWidth = ParseDefinitionConstraint(min.Value, min.Source, allowPositiveInfinity: false);
+                if (definition.FindProperty("MaxWidth") is { } max) column.MaxWidth = ParseDefinitionConstraint(max.Value, max.Source, allowPositiveInfinity: true);
                 grid.ColumnDefinitions.Add(column);
             }
         }
@@ -3221,15 +3228,30 @@ public sealed class WclAvaloniaBuilder
     {
         try
         {
-            var parsed = GridLength.Parse(value.Trim());
-            if (parsed.Value < 0 || double.IsNaN(parsed.Value) || double.IsInfinity(parsed.Value))
-                throw new FormatException("Grid length must be finite and non-negative.");
-            return parsed;
+            return ParseInvariantGridLength(value);
         }
         catch (Exception exception) when (exception is FormatException or ArgumentException or OverflowException)
         {
             throw new WclException($"Invalid Grid length '{value}'.", source, exception);
         }
+    }
+
+    private static GridLength ParseInvariantGridLength(string value)
+    {
+        var text = value.Trim();
+        if (string.Equals(text, "Auto", StringComparison.OrdinalIgnoreCase))
+            return new GridLength(1, GridUnitType.Auto);
+
+        var isStar = text.EndsWith('*');
+        var numericText = isStar ? text[..^1].Trim() : text;
+        if (isStar && numericText.Length == 0)
+            return new GridLength(1, GridUnitType.Star);
+
+        if (!double.TryParse(numericText, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
+            !double.IsFinite(number) || number < 0)
+            throw new FormatException("Grid length must be Auto or a finite non-negative invariant number, optionally followed by '*'.");
+
+        return new GridLength(number, isStar ? GridUnitType.Star : GridUnitType.Pixel);
     }
 
     private static int ReadGridIndex(WclElement child, string propertyName, int defaultValue)
@@ -3684,13 +3706,7 @@ public sealed class WclAvaloniaBuilder
         return parsed;
     }
 
-    private static double ParseStyleOpacity(string value)
-    {
-        var opacity = double.Parse(value.Trim(), CultureInfo.InvariantCulture);
-        if (!double.IsFinite(opacity) || opacity is < 0 or > 1)
-            throw new FormatException("Opacity must be finite and between zero and one.");
-        return opacity;
-    }
+    private static double ParseStyleOpacity(string value) => ParseOpacity(value.Trim());
 
     private void ApplyElementStyle(FrameworkElement target, WclElement element)
     {
@@ -4221,14 +4237,24 @@ public sealed class WclAvaloniaBuilder
             if (!double.TryParse(property.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ||
                 !double.IsFinite(parsed))
                 throw new WclException($"Invalid numeric value '{property.Value}' for '{property.Name}'.", property.Source);
+            if (property.Name == "Opacity" && !IsValidOpacity(parsed))
+                throw new WclException("Opacity must be finite and between zero and one.", property.Source);
             return parsed;
         }
 
-        return ResolveResourceValue(property) is double number
-            ? number
-            : throw new WclException(
+        if (ResolveResourceValue(property) is not double number)
+            throw new WclException(
                 $"StaticResource '{property.StaticResourceReference.Key}' has a value type that is not Double, but property '{property.Name}' requires Double.",
                 property.Source);
+        if (!double.IsFinite(number))
+            throw new WclException(
+                $"StaticResource '{property.StaticResourceReference.Key}' must contain a finite Double value.",
+                property.Source);
+        if (property.Name == "Opacity" && !IsValidOpacity(number))
+            throw new WclException(
+                $"StaticResource '{property.StaticResourceReference.Key}' must contain an Opacity value between zero and one.",
+                property.Source);
+        return number;
     }
 
     private double ParseSizeProperty(WclProperty property)
@@ -4285,11 +4311,15 @@ public sealed class WclAvaloniaBuilder
         if (property.StaticResourceReference is null)
             return ParseRuntimeThickness(property.Value.Trim(), property.Source);
 
-        return ResolveResourceValue(property) is WclThickness thickness
-            ? thickness
-            : throw new WclException(
+        if (ResolveResourceValue(property) is not WclThickness thickness)
+            throw new WclException(
                 $"StaticResource '{property.StaticResourceReference.Key}' has a value type that is not Thickness, but property '{property.Name}' requires Thickness.",
                 property.Source);
+        if (!thickness.IsValid)
+            throw new WclException(
+                $"StaticResource '{property.StaticResourceReference.Key}' contains an invalid Thickness value.",
+                property.Source);
+        return thickness;
     }
 
     private Thickness ParseThicknessProperty(WclProperty property)
@@ -4330,11 +4360,30 @@ public sealed class WclAvaloniaBuilder
         if (string.Equals(value, "Auto", StringComparison.OrdinalIgnoreCase))
             return double.NaN;
 
-        var size = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
-        if (size < 0)
-            throw new FormatException("Size cannot be negative.");
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) ||
+            !double.IsFinite(size) || size < 0)
+            throw new FormatException("Size must be Auto or a finite non-negative number.");
         return size;
     }
+
+    private static double ParseNonNegativeFiniteMetric(string value)
+    {
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var metric) ||
+            !double.IsFinite(metric) || metric < 0)
+            throw new FormatException("Value must be a finite non-negative number.");
+        return metric;
+    }
+
+    private static double ParseOpacity(string value)
+    {
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) ||
+            !IsValidOpacity(opacity))
+            throw new FormatException("Opacity must be finite and between zero and one.");
+        return opacity;
+    }
+
+    private static bool IsValidOpacity(double value) =>
+        double.IsFinite(value) && value is >= 0 and <= 1;
 
     private static Thickness ParseThickness(string value, WclSourceLocation source)
     {
@@ -4346,7 +4395,7 @@ public sealed class WclAvaloniaBuilder
             .Select(piece => double.Parse(piece, NumberStyles.Float, CultureInfo.InvariantCulture))
             .ToArray();
 
-        return numbers.Length switch
+        var thickness = numbers.Length switch
         {
             1 => new Thickness(numbers[0]),
             2 => new Thickness(numbers[0], numbers[1]),
@@ -4355,6 +4404,12 @@ public sealed class WclAvaloniaBuilder
                 $"Thickness '{value}' must contain 1, 2, or 4 numbers.",
                 source)
         };
+
+        var runtimeThickness = new WclThickness(
+            thickness.Left, thickness.Top, thickness.Right, thickness.Bottom);
+        if (!runtimeThickness.IsValid)
+            throw new FormatException("Thickness values and their horizontal/vertical totals must be finite and non-negative.");
+        return thickness;
     }
     private static void VerifyAvaloniaUiThread()
     {

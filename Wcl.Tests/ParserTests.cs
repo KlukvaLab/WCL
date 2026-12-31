@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Wcl.IR;
 using Wcl.Parser;
@@ -480,6 +481,27 @@ public sealed class ParserTests
         Assert.Equal("Text", binding.Path);
         Assert.Equal("Source", binding.ElementName);
         Assert.Null(binding.AncestorType);
+    }
+
+    [Fact]
+    public void ParsesGridViewColumnWidthUsingInvariantNumericSyntax()
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
+            static string Xaml(string width) =>
+                "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><ListView><ListView.View><GridView><GridView.Columns><GridViewColumn Header=\"Name\" DisplayMemberBinding=\"{Binding Name}\" Width=\"" + width + "\" /></GridView.Columns></GridView></ListView.View></ListView></Window>";
+
+            var gridView = Assert.IsType<WclGridViewDefinition>(WclXamlParser.Parse(Xaml("1.5")).Root.Children[0]
+                .PropertyElements.Single().GridView);
+            Assert.Equal(1.5, Assert.Single(gridView.Columns).Width);
+            Assert.Throws<WclException>(() => WclXamlParser.Parse(Xaml("1,5")));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [Fact]

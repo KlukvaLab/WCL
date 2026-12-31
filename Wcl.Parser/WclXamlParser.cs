@@ -805,7 +805,7 @@ public static class WclXamlParser
                     var relativeValue = relativePart[(relativeSeparator + 1)..].Trim();
                     if (relativeKey == "AncestorType" && ancestorType is null && IsSimpleTypeName(relativeValue))
                         ancestorType = relativeValue;
-                    else if (relativeKey == "AncestorLevel" && int.TryParse(relativeValue, out var parsedLevel) && parsedLevel > 0)
+                    else if (relativeKey == "AncestorLevel" && int.TryParse(relativeValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedLevel) && parsedLevel > 0)
                         ancestorLevel = parsedLevel;
                     else throw new WclException($"Unsupported RelativeSource option '{relativeKey}'.", source);
                 }
