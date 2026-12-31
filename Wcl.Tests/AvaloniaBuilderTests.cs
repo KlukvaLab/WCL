@@ -861,7 +861,7 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2974,6 +2974,87 @@ public sealed class AvaloniaBuilderTests
         resources.Set("LiveVertical", WclScrollBarVisibility.Visible);
         Assert.True(checkBoxes[1].IsThreeState);
         Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewers[0].VerticalScrollBarVisibility);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicSelectionResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="CheckBox">
+                        <Setter Property="IsChecked" Value="{DynamicResource StyleChecked}" />
+                    </Style>
+                    <Style TargetType="ComboBox">
+                        <Setter Property="SelectedIndex" Value="{DynamicResource StyleComboIndex}" />
+                    </Style>
+                    <Style TargetType="ListView">
+                        <Setter Property="SelectedIndex" Value="{DynamicResource StyleListIndex}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <CheckBox IsChecked="{StaticResource StaticChecked}" />
+                    <CheckBox IsChecked="{DynamicResource LiveChecked}" />
+                    <CheckBox />
+                    <ComboBox SelectedIndex="{StaticResource StaticComboIndex}"><ComboBoxItem Content="A" /></ComboBox>
+                    <ComboBox SelectedIndex="{DynamicResource LiveComboIndex}"><ComboBoxItem Content="B" /></ComboBox>
+                    <ComboBox><ComboBoxItem Content="C" /></ComboBox>
+                    <ListView SelectedIndex="{StaticResource StaticListIndex}"><ListViewItem Content="A" /></ListView>
+                    <ListView><ListViewItem Content="B" /></ListView>
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("StaticChecked", true);
+        resources.Add("LiveChecked", false);
+        resources.Add("StyleChecked", false);
+        resources.Add("StaticComboIndex", 0);
+        resources.Add("LiveComboIndex", 0);
+        resources.Add("StyleComboIndex", 0);
+        resources.Add("StaticListIndex", 0);
+        resources.Add("StyleListIndex", 0);
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var checkBoxes = root.VisualChildren.OfType<Wcl.Runtime.WclCheckBox>().ToArray();
+        var comboBoxes = root.VisualChildren.OfType<Wcl.Runtime.WclComboBox>().ToArray();
+        var listViews = root.VisualChildren.OfType<Wcl.Runtime.WclListView>().ToArray();
+
+        Assert.True(checkBoxes[0].IsChecked);
+        Assert.False(checkBoxes[1].IsChecked);
+        Assert.False(checkBoxes[2].IsChecked);
+        Assert.Equal(0, comboBoxes[0].SelectedIndex);
+        Assert.Equal(0, comboBoxes[1].SelectedIndex);
+        Assert.Equal(0, comboBoxes[2].SelectedIndex);
+        Assert.Equal(0, listViews[0].SelectedIndex);
+        Assert.Equal(0, listViews[1].SelectedIndex);
+
+        resources.Set("LiveChecked", true);
+        resources.Set("StyleChecked", true);
+        resources.Set("LiveComboIndex", -1);
+        resources.Set("StyleComboIndex", -1);
+        resources.Set("StyleListIndex", -1);
+        Assert.True(checkBoxes[1].IsChecked);
+        Assert.True(checkBoxes[2].IsChecked);
+        Assert.Equal(-1, comboBoxes[1].SelectedIndex);
+        Assert.Equal(-1, comboBoxes[2].SelectedIndex);
+        Assert.Equal(-1, listViews[1].SelectedIndex);
+
+        window.Show();
+        window.Close();
+        resources.Set("LiveChecked", false);
+        resources.Set("StyleChecked", false);
+        resources.Set("LiveComboIndex", 0);
+        resources.Set("StyleComboIndex", 0);
+        resources.Set("StyleListIndex", 0);
+        Assert.True(checkBoxes[1].IsChecked);
+        Assert.True(checkBoxes[2].IsChecked);
+        Assert.Equal(-1, comboBoxes[1].SelectedIndex);
+        Assert.Equal(-1, comboBoxes[2].SelectedIndex);
+        Assert.Equal(-1, listViews[1].SelectedIndex);
     }
 
     [Fact]

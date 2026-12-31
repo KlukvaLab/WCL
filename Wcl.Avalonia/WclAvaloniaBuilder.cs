@@ -2280,7 +2280,11 @@ public sealed class WclAvaloniaBuilder
                                     property.Source);
                         break;
                     case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
-                        checkBox.IsChecked = bool.Parse(value);
+                        checkBox.IsChecked = property.StaticResourceReference is null
+                            ? bool.Parse(value)
+                            : ResolveResourceValue(property) is bool isChecked
+                                ? isChecked
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean for CheckBox.IsChecked.", property.Source);
                         break;
                     case "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
                         checkBox.IsThreeState = property.StaticResourceReference is null
@@ -2290,10 +2294,18 @@ public sealed class WclAvaloniaBuilder
                                 : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean for CheckBox.IsThreeState.", property.Source);
                         break;
                     case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
-                        comboBox.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        comboBox.SelectedIndex = property.StaticResourceReference is null
+                            ? int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)
+                            : ResolveResourceValue(property) is int comboIndex
+                                ? comboIndex
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to an Int32 for ComboBox.SelectedIndex.", property.Source);
                         break;
                     case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclListView listView:
-                        listView.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        listView.SelectedIndex = property.StaticResourceReference is null
+                            ? int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)
+                            : ResolveResourceValue(property) is int listIndex
+                                ? listIndex
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to an Int32 for ListView.SelectedIndex.", property.Source);
                         break;
                     case "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer:
                         scrollViewer.HorizontalScrollBarVisibility = property.StaticResourceReference is null
@@ -3338,6 +3350,8 @@ public sealed class WclAvaloniaBuilder
                         "IsReadOnly" when resource is bool isReadOnly => isReadOnly,
                         "AcceptsReturn" when resource is bool acceptsReturn => acceptsReturn,
                         "TextWrapping" when resource is WclTextWrapping wrapping => wrapping,
+                        "IsChecked" when resource is bool isChecked => isChecked,
+                        "SelectedIndex" when resource is int selectedIndex => selectedIndex,
                         "IsThreeState" when resource is bool isThreeState => isThreeState,
                         "BringIntoViewOnFocusChange" when resource is bool bringIntoView => bringIntoView,
                         "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" when resource is WclScrollBarVisibility scrollVisibility => scrollVisibility,
@@ -3530,6 +3544,21 @@ public sealed class WclAvaloniaBuilder
                         maxLengthResource.Key,
                         value => dynamicMaxLengthTextBox.SetValueFromStyle(
                             Wcl.Runtime.WclTextBox.MaxLengthProperty, setter, ParseTextBoxMaxLength(value, source)),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "IsChecked" when setter.Value is WclDynamicResourceReference isCheckedResource && target is Wcl.Runtime.WclCheckBox dynamicIsCheckedBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        isCheckedResource.Key,
+                        value => dynamicIsCheckedBox.SetValueFromStyle(Wcl.Runtime.WclCheckBox.IsCheckedProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "SelectedIndex" when setter.Value is WclDynamicResourceReference comboIndexResource && target is Wcl.Runtime.WclComboBox dynamicComboBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<int>(
+                        comboIndexResource.Key,
+                        value => dynamicComboBox.SetValueFromStyle(Wcl.Runtime.WclComboBox.SelectedIndexProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "SelectedIndex" when setter.Value is WclDynamicResourceReference listIndexResource && target is Wcl.Runtime.WclListView dynamicListView:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<int>(
+                        listIndexResource.Key,
+                        value => dynamicListView.SetValueFromStyle(Wcl.Runtime.WclListView.SelectedIndexProperty, setter, value),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "IsThreeState" when setter.Value is WclDynamicResourceReference threeStateResource && target is Wcl.Runtime.WclCheckBox dynamicCheckBox:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
@@ -3848,6 +3877,30 @@ public sealed class WclAvaloniaBuilder
                     key, value => maxLengthTextBox.MaxLength = ParseTextBoxMaxLength(value, property.Source),
                     runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => checkBox.IsChecked = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
+                    key, value => comboBox.SelectedIndex = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclListView listView:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
+                    key, value => listView.SelectedIndex = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkedBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => checkedBox.IsChecked = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
+                    key, value => comboBox.SelectedIndex = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclListView listView:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
+                    key, value => listView.SelectedIndex = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
                     key, value => checkBox.IsThreeState = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -3892,7 +3945,7 @@ public sealed class WclAvaloniaBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -3987,10 +4040,10 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }
