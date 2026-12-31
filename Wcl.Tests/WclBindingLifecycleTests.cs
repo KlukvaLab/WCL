@@ -199,6 +199,39 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void BindingRecoversAfterIntermediateGetterFailureUsingRetainedSubscription()
+    {
+        var oldLeaf = new ObservableValue("initial");
+        var oldNode = new ObservablePath(oldLeaf);
+        var source = new ObservableBindingRoot(oldNode);
+        var target = new WclTextBlock { DataContext = source };
+        var diagnostics = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Node.Nested.Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            fallbackValue: "fallback", hasFallbackValue: true,
+            diagnosticSink: diagnostics);
+
+        source.ThrowOnNodeGet = true;
+        source.NotifyNodeChanged();
+
+        Assert.Equal("fallback", target.Text);
+        Assert.Equal(1, source.ActiveSubscriptions);
+        Assert.Equal(0, oldNode.ActiveSubscriptions);
+        Assert.Equal(0, oldLeaf.ActiveSubscriptions);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingSourceReadFailed,
+            Assert.Single(diagnostics.Diagnostics).Code);
+
+        var recoveredLeaf = new ObservableValue("recovered");
+        source.ThrowOnNodeGet = false;
+        source.Node = new ObservablePath(recoveredLeaf);
+
+        Assert.Equal("recovered", target.Text);
+        Assert.Equal(1, source.ActiveSubscriptions);
+        Assert.Equal(1, recoveredLeaf.ActiveSubscriptions);
+        Assert.Equal(0, oldLeaf.ActiveSubscriptions);
+    }
+
+    [Fact]
     public void DisposeInvalidatesQueuedWorkerNotification()
     {
         var dispatcher = new QueuedBindingDispatcher();
@@ -1778,23 +1811,36 @@ public sealed class WclBindingLifecycleTests
     {
         private ObservablePath _node = node;
         private PropertyChangedEventHandler? _propertyChanged;
+        public bool ThrowOnNodeGet { get; set; }
+        public int ActiveSubscriptions { get; private set; }
 
         public ObservablePath Node
         {
-            get => _node;
+            get => ThrowOnNodeGet ? throw new InvalidOperationException("Node getter failed.") : _node;
             set
             {
                 if (ReferenceEquals(_node, value)) return;
                 _node = value;
-                _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Node)));
+                NotifyNodeChanged();
             }
         }
 
         public event PropertyChangedEventHandler? PropertyChanged
         {
-            add => _propertyChanged += value;
-            remove => _propertyChanged -= value;
+            add
+            {
+                _propertyChanged += value;
+                ActiveSubscriptions++;
+            }
+            remove
+            {
+                _propertyChanged -= value;
+                ActiveSubscriptions--;
+            }
         }
+
+        public void NotifyNodeChanged() =>
+            _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Node)));
     }
 
     private sealed class ObservablePath(ObservableValue nested) : INotifyPropertyChanged

@@ -88,7 +88,7 @@ public sealed class WclBindingExpression : IDisposable
             if (_nameScope is not null) _nameScope.Changed += OnSourceScopeChanged;
             if (_trackVisualTree) _target.VisualTreeChanged += OnVisualTreeChanged;
             if (_nameScope is null && !_trackVisualTree) _target.DataContextChanged += OnDataContextChanged;
-            RefreshPath();
+            RefreshPath(keepCurrentSubscriptionOnReadFailure: false);
         }
         catch
         {
@@ -518,7 +518,8 @@ public sealed class WclBindingExpression : IDisposable
         }
     }
 
-    private void RefreshPath(int changedSegment = 0, int? expectedDispatchGeneration = null)
+    private void RefreshPath(int changedSegment = 0, int? expectedDispatchGeneration = null,
+        bool keepCurrentSubscriptionOnReadFailure = true)
     {
         _target.VerifyAccess();
         int refreshGeneration;
@@ -543,6 +544,8 @@ public sealed class WclBindingExpression : IDisposable
         ClearSubscriptionsFrom(changedSegment);
         if (!IsRefreshCurrent(refreshGeneration)) return;
         object? value;
+        var cleanupStart = changedSegment;
+        var failingSegment = changedSegment;
         try
         {
             object? current = changedSegment == 0 ? _sourceResolver() : GetValueAt(changedSegment - 1);
@@ -550,6 +553,7 @@ public sealed class WclBindingExpression : IDisposable
             if (current is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
             for (var index = changedSegment; index < _segments.Length; index++)
             {
+                failingSegment = index;
                 if (!IsRefreshCurrent(refreshGeneration)) return;
                 if (current is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
                 var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
@@ -579,6 +583,12 @@ public sealed class WclBindingExpression : IDisposable
                     subscription.Attach();
                     if (!IsRefreshCurrent(refreshGeneration)) return;
                 }
+
+                // Once the current object is successfully observed, keep that observer
+                // if its property getter fails. It is the only notification that can
+                // tell us when a transient getter failure has recovered. Later path
+                // segments are still detached because they came from the failed read.
+                cleanupStart = index + 1;
                 if (_twoWay && index == _segments.Length - 1 && property.SetMethod is not { IsPublic: true })
                     throw new InvalidOperationException($"TwoWay binding path '{Path}' must end in a public writable property.");
                 current = property.GetValue(current);
@@ -594,12 +604,12 @@ public sealed class WclBindingExpression : IDisposable
         catch (Exception exception)
         {
             if (!IsRefreshCurrent(refreshGeneration)) return;
-            ClearSubscriptionsFrom(changedSegment);
+            ClearSubscriptionsFrom(keepCurrentSubscriptionOnReadFailure ? cleanupStart : changedSegment);
             if (!IsRefreshCurrent(refreshGeneration)) return;
             ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingSourceReadFailed,
                 WclDiagnosticSeverity.Warning,
                 $"Binding '{Path}' could not read its source; the configured fallback value was applied.",
-                "SourceRefresh", _segments[Math.Min(changedSegment, _segments.Length - 1)], exception);
+                "SourceRefresh", _segments[Math.Min(failingSegment, _segments.Length - 1)], exception);
             ApplyFallbackIfCurrent(refreshGeneration);
             return;
         }
