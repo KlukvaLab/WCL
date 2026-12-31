@@ -84,7 +84,7 @@ public sealed class WclListViewTests
         listView.UpdateSelectedIndicesFromPlatform(new[] { 2, 0, 2 });
 
         Assert.Equal(new[] { 0, 2 }, listView.SelectedIndices);
-        Assert.Equal(new[] { "Alpha", "Gamma" }, listView.SelectedItems.Select(item => item.Content));
+        Assert.Equal(new[] { "Alpha", "Gamma" }, listView.SelectedDisplayItems.Select(item => item.Content));
         Assert.Equal(0, listView.SelectedIndex);
         Assert.Equal(new[] { "Alpha", "Gamma" }, listView.SelectedSourceItems
             .Cast<WclListViewItemData>().Select(item => item.Content));
@@ -171,6 +171,87 @@ public sealed class WclListViewTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("SelectionMode", exception.Message);
+    }
+
+    [Fact]
+    public void RuntimeListViewSynchronizesTwoWaySelectedIndicesBindingForChangesWithSamePrimaryIndex()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView ItemsSource="{Binding Entries}" SelectionMode="Multiple"
+                              SelectedIndices="{Binding SelectedIndices, Mode=TwoWay}" DisplayMemberPath="Name" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new SelectedIndicesBindingModel();
+        model.Entries.Add(new ListViewPerson("Ada"));
+        model.Entries.Add(new ListViewPerson("Grace"));
+        model.Entries.Add(new ListViewPerson("Linus"));
+        model.SelectedIndices = new[] { 0, 2 };
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Equal(new[] { 0, 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { 0, 2 }, native.SelectedItems!.Cast<ListViewPerson>().Select(model.Entries.IndexOf));
+
+        // The primary index remains zero; the collection binding must still observe this delta.
+        native.SelectedItems!.Add(model.Entries[1]);
+        Assert.Equal(0, runtime.SelectedIndex);
+        Assert.Equal(new[] { 0, 1, 2 }, model.SelectedIndices);
+
+        model.SelectedIndices = new[] { 1, 2 };
+        Assert.Equal(new[] { 1, 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { 1, 2 }, native.SelectedItems!.Cast<ListViewPerson>().Select(model.Entries.IndexOf));
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeListViewSynchronizesTwoWaySelectedItemsBindingWithTypedSourceCollection()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView ItemsSource="{Binding Entries}" SelectionMode="Multiple"
+                              SelectedItems="{Binding SelectedItems, Mode=TwoWay}" DisplayMemberPath="Name" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new SelectedItemsBindingModel();
+        var ada = new ListViewPerson("Ada");
+        var grace = new ListViewPerson("Grace");
+        var linus = new ListViewPerson("Linus");
+        model.Entries.Add(ada);
+        model.Entries.Add(grace);
+        model.Entries.Add(linus);
+        model.SelectedItems = new[] { ada, linus };
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Equal(new[] { ada, linus }, runtime.SelectedItems);
+        Assert.Equal(new[] { ada, linus }, runtime.SelectedSourceItems);
+        Assert.True(native.SelectedItems!.Contains(ada));
+        Assert.True(native.SelectedItems!.Contains(linus));
+
+        native.SelectedItems!.Add(grace);
+        Assert.Equal(new[] { ada, grace, linus }, model.SelectedItems);
+        Assert.Equal(0, runtime.SelectedIndex);
+
+        native.SelectedItems.Remove(linus);
+        Assert.Equal(new[] { ada, grace }, model.SelectedItems);
+
+        model.SelectedItems = new[] { ada, grace };
+        Assert.Equal(new[] { ada, grace }, runtime.SelectedItems);
+        Assert.Equal(new[] { 0, 1 }, runtime.SelectedIndices);
+        Assert.True(native.SelectedItems.Contains(ada));
+        Assert.True(native.SelectedItems.Contains(grace));
+        window.Close();
     }
 
     [Fact]
@@ -627,6 +708,44 @@ public sealed class WclListViewTests
     private sealed class DynamicListViewModel
     {
         public System.Collections.ObjectModel.ObservableCollection<ListViewPerson> Entries { get; } = new();
+    }
+
+    private sealed class SelectedIndicesBindingModel : INotifyPropertyChanged
+    {
+        private IReadOnlyList<int> _selectedIndices = Array.Empty<int>();
+
+        public System.Collections.ObjectModel.ObservableCollection<ListViewPerson> Entries { get; } = new();
+
+        public IReadOnlyList<int> SelectedIndices
+        {
+            get => _selectedIndices;
+            set
+            {
+                _selectedIndices = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedIndices)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class SelectedItemsBindingModel : INotifyPropertyChanged
+    {
+        private IReadOnlyList<ListViewPerson> _selectedItems = Array.Empty<ListViewPerson>();
+
+        public System.Collections.ObjectModel.ObservableCollection<ListViewPerson> Entries { get; } = new();
+
+        public IReadOnlyList<ListViewPerson> SelectedItems
+        {
+            get => _selectedItems;
+            set
+            {
+                _selectedItems = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedItems)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     private sealed class ListViewBindingModel : INotifyPropertyChanged

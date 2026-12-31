@@ -85,7 +85,7 @@ public static class WclCompatibilityRegistry
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "Foreground", "ItemsSource", "DisplayMemberPath", "HorizontalAlignment",
                     "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" }),
             ["ListView"] = Create("ListView", "WCL.ListView", WclControlKind.ListView,
-                new[] { "Style", "Width", "Height", "Margin", "Padding", "SelectedIndex", "SelectionMode", "ItemsSource", "DisplayMemberPath", "HorizontalAlignment",
+                new[] { "Style", "Width", "Height", "Margin", "Padding", "SelectedIndex", "SelectedIndices", "SelectedItems", "SelectionMode", "ItemsSource", "DisplayMemberPath", "HorizontalAlignment",
                     "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" },
                 new[] { "SelectionChanged" }),
             ["ListViewItem"] = Create("ListViewItem", "WCL.ListViewItem", WclControlKind.ListViewItem,

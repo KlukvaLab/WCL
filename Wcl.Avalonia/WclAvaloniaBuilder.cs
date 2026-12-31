@@ -1590,7 +1590,8 @@ public sealed class WclAvaloniaBuilder
         (propertyName == "Text" && target is Wcl.Runtime.WclTextBox) ||
         (propertyName == "IsChecked" && target is Wcl.Runtime.WclCheckBox) ||
         (propertyName == "SelectedIndex" && target is Wcl.Runtime.WclComboBox) ||
-        (propertyName == "SelectedIndex" && target is Wcl.Runtime.WclListView);
+        (propertyName == "SelectedIndex" && target is Wcl.Runtime.WclListView) ||
+        (propertyName is "SelectedIndices" or "SelectedItems" && target is Wcl.Runtime.WclListView);
 
     private void BindRuntimeValue(
         FrameworkElement runtimeElement,
@@ -2463,6 +2464,18 @@ public sealed class WclAvaloniaBuilder
                     {
                         var index = BindingInteger(x, property);
                         listView.SelectedIndex = index >= -1 && index < listView.Items.Count ? index : -1;
+                    },
+                    "SelectedIndices" when runtimeElement is Wcl.Runtime.WclListView listView => x =>
+                    {
+                        if (x is null) listView.SetSelectedIndices(Array.Empty<int>());
+                        else if (x is IEnumerable<int> indices) listView.SetSelectedIndices(indices);
+                        else throw new WclException("ListView.SelectedIndices Binding must resolve to an integer sequence.", property.Source);
+                    },
+                    "SelectedItems" when runtimeElement is Wcl.Runtime.WclListView listView => x =>
+                    {
+                        if (x is null) listView.SetSelectedItems(Array.Empty<object>());
+                        else if (x is System.Collections.IEnumerable items && x is not string) listView.SetSelectedItems(items);
+                        else throw new WclException("ListView.SelectedItems Binding must resolve to an item sequence.", property.Source);
                     },
                     "Width" => x => runtimeElement.Width = BindingSize(x, property),
                     "Height" => x => runtimeElement.Height = BindingSize(x, property),

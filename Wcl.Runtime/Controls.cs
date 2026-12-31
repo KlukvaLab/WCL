@@ -327,8 +327,11 @@ public class WclListView : WclControl
     /// <summary>Gets the immutable, ascending snapshot of all selected indices.</summary>
     public IReadOnlyList<int> SelectedIndices { get { VerifyAccess(); return _selectedIndices; } }
 
-    /// <summary>Gets the selected display items in index order.</summary>
-    public IReadOnlyList<WclListViewItemData> SelectedItems
+    /// <summary>Gets the original selected source objects in ascending item-index order.</summary>
+    public IReadOnlyList<object?> SelectedItems => SelectedSourceItems;
+
+    /// <summary>Gets the selected display records in ascending item-index order.</summary>
+    public IReadOnlyList<WclListViewItemData> SelectedDisplayItems
     {
         get { VerifyAccess(); return Array.AsReadOnly(_selectedIndices.Select(GetItem).Where(item => item is not null).Cast<WclListViewItemData>().ToArray()); }
     }
@@ -342,6 +345,29 @@ public class WclListView : WclControl
             var source = _itemsView.SourceItems;
             return Array.AsReadOnly(_selectedIndices.Where(index => index < source.Count).Select(index => source[index]).ToArray());
         }
+    }
+
+    /// <summary>Applies an application-origin selection snapshot without raising a platform write-back notification.</summary>
+    public void SetSelectedIndices(IEnumerable<int> values)
+    {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(values);
+        ApplySelection(NormalizeSelection(values), notifyBinding: false);
+    }
+
+    /// <summary>Applies an application-origin source-item selection snapshot without raising a platform write-back notification.</summary>
+    public void SetSelectedItems(System.Collections.IEnumerable values)
+    {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(values);
+        var source = _itemsView.SourceItems;
+        var indices = values.Cast<object?>()
+            .Select(item => FindSelectionIndex(source, item))
+            .Where(index => index >= 0)
+            .Distinct()
+            .Order()
+            .ToArray();
+        ApplySelection(NormalizeSelection(indices), notifyBinding: false);
     }
 
     /// <summary>Updates the selection from native user interaction and notifies a TwoWay SelectedIndex binding.</summary>
@@ -468,8 +494,13 @@ public class WclListView : WclControl
         }
 
         RaiseSelectionChanged(oldIndex, newIndex, oldItem, GetItem(newIndex), previous, _selectedIndices);
-        if (notifyBinding && oldIndex != newIndex)
-            NotifyBindingTargetValueChanged(nameof(SelectedIndex), newIndex);
+        if (notifyBinding)
+        {
+            NotifyBindingTargetValueChanged(nameof(SelectedIndices), _selectedIndices);
+            NotifyBindingTargetValueChanged(nameof(SelectedItems), SelectedItems);
+            if (oldIndex != newIndex)
+                NotifyBindingTargetValueChanged(nameof(SelectedIndex), newIndex);
+        }
         NotifyStateChanged();
     }
 

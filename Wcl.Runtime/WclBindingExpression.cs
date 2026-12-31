@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -360,6 +362,9 @@ public sealed class WclBindingExpression : IDisposable
             result = value;
             return true;
         }
+        if (value is IEnumerable enumerable && value is not string &&
+            TryConvertCollectionValue(enumerable, effectiveType, out result))
+            return true;
         try
         {
             if (effectiveType.IsEnum)
@@ -416,6 +421,62 @@ public sealed class WclBindingExpression : IDisposable
             result = null;
             return false;
         }
+    }
+
+    private static bool TryConvertCollectionValue(IEnumerable values, Type targetType, out object? result)
+    {
+        result = null;
+        if (targetType.IsArray)
+        {
+            if (targetType.GetArrayRank() != 1) return false;
+            var elementType = targetType.GetElementType()!;
+            var items = values.Cast<object?>().ToArray();
+            var array = Array.CreateInstance(elementType, items.Length);
+            for (var index = 0; index < items.Length; index++)
+            {
+                var item = items[index];
+                if (item is null ? elementType.IsValueType && Nullable.GetUnderlyingType(elementType) is null
+                    : !elementType.IsInstanceOfType(item)) return false;
+                array.SetValue(item, index);
+            }
+            result = array;
+            return true;
+        }
+
+        var enumerableType = targetType.IsGenericType &&
+            targetType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+                ? targetType
+                : targetType.GetInterfaces().FirstOrDefault(type => type.IsGenericType &&
+                    type.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        if (enumerableType is null) return false;
+
+        var itemType = enumerableType.GetGenericArguments()[0];
+        var itemValues = values.Cast<object?>().ToArray();
+        foreach (var item in itemValues)
+        {
+            if (item is null ? itemType.IsValueType && Nullable.GetUnderlyingType(itemType) is null
+                : !itemType.IsInstanceOfType(item)) return false;
+        }
+
+        var listType = typeof(List<>).MakeGenericType(itemType);
+        var typedList = (IList)Activator.CreateInstance(listType)!;
+        foreach (var item in itemValues) typedList.Add(item);
+        if (targetType.IsAssignableFrom(listType))
+        {
+            result = typedList;
+            return true;
+        }
+
+        var observableType = typeof(ObservableCollection<>).MakeGenericType(itemType);
+        if (targetType.IsAssignableFrom(observableType))
+        {
+            var observable = (IList)Activator.CreateInstance(observableType)!;
+            foreach (var item in itemValues) observable.Add(item);
+            result = observable;
+            return true;
+        }
+
+        return false;
     }
 
     private static bool IsNumericType(Type type) => Type.GetTypeCode(type) is
