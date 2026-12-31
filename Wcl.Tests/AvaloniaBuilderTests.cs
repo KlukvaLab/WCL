@@ -4896,6 +4896,199 @@ public sealed class AvaloniaBuilderTests
 
 
     [Fact]
+    public void RuntimeBuilderRejectsInvalidXamlSolidColorBrushResourceAtDeclaration()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <SolidColorBrush x:Key="BrokenBrush" Color="not-a-color" />
+                </Window.Resources>
+                <TextBlock Text="Unused resource" />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("Invalid color or brush", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RuntimeStyleRejectsBrushSetterForUnsupportedTargetProperty()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Background" Value="#123456" />
+                    </Style>
+                </Window.Resources>
+                <Grid><TextBlock Text="Not supported" /></Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("not supported for TargetType 'TextBlock'", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RuntimeBuilderValidatesProgrammaticBrushResourcesAndPreservesLastValidBrush()
+    {
+        const string staticXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBlock Foreground="{StaticResource BrokenAccent}" />
+            </Window>
+            """;
+        var staticResources = new WclResourceDictionary();
+        staticResources.Add("BrokenAccent", new WclSolidColorBrush("not-a-color"));
+        var staticException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: staticResources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(staticXaml)));
+        Assert.Contains("Invalid color or brush", staticException.Message, StringComparison.Ordinal);
+        Assert.True(staticException.Location.Line > 0);
+
+        const string dynamicXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <TextBlock Text="Live brush" Foreground="{DynamicResource LiveAccent}" />
+                </Grid>
+            </Window>
+            """;
+        var dynamicResources = new WclResourceDictionary();
+        dynamicResources.Add("LiveAccent", new WclSolidColorBrush("#123456"));
+        var window = new WclAvaloniaBuilder(applicationResources: dynamicResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(dynamicXaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var textBlock = Assert.IsType<TextBlock>(Assert.Single(presenter.Children));
+        Assert.Equal(Brush.Parse("#123456"), textBlock.Foreground);
+
+        var invalidColor = Assert.Throws<WclException>(() =>
+            dynamicResources.Set("LiveAccent", new WclSolidColorBrush("not-a-color")));
+        Assert.Contains("Invalid color or brush", invalidColor.Message, StringComparison.Ordinal);
+        Assert.True(invalidColor.Location.Line > 0);
+        Assert.Equal(Brush.Parse("#123456"), textBlock.Foreground);
+
+        var emptyColor = Assert.Throws<WclException>(() =>
+            dynamicResources.Set("LiveAccent", new WclSolidColorBrush("  ")));
+        Assert.Contains("non-empty brush color", emptyColor.Message, StringComparison.Ordinal);
+        Assert.True(emptyColor.Location.Line > 0);
+        Assert.Equal(Brush.Parse("#123456"), textBlock.Foreground);
+
+        dynamicResources.Set("LiveAccent", new WclSolidColorBrush("#ABCDEF"));
+        Assert.Equal(Brush.Parse("#ABCDEF"), textBlock.Foreground);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeStyleSettersSupportStaticDynamicAndLiteralBrushValues()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <SolidColorBrush x:Key="ButtonFill" Color="#112233" />
+                    <Style TargetType="Button">
+                        <Setter Property="Background" Value="{StaticResource ButtonFill}" />
+                    </Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource LiveTextBrush}" />
+                    </Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#CC224466" />
+                    </Style>
+                </Window.Resources>
+                <Grid>
+                    <Button Content="Static style brush" />
+                    <TextBlock Text="Dynamic style brush" />
+                    <Border />
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("LiveTextBrush", new WclSolidColorBrush("#445566"));
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var textBlock = Assert.IsType<TextBlock>(presenter.Children[1]);
+        var border = Assert.IsType<Border>(presenter.Children[2]);
+
+        Assert.Equal(Brush.Parse("#112233"), button.Background);
+        Assert.Equal(Brush.Parse("#445566"), textBlock.Foreground);
+        Assert.Equal(Brush.Parse("#CC224466"), border.Background);
+
+        resources.Set("LiveTextBrush", new WclSolidColorBrush("#778899"));
+        Assert.Equal(Brush.Parse("#778899"), textBlock.Foreground);
+
+        var invalidUpdate = Assert.Throws<WclException>(() =>
+            resources.Set("LiveTextBrush", new WclSolidColorBrush("definitely-not-a-brush")));
+        Assert.Contains("Invalid color or brush", invalidUpdate.Message, StringComparison.Ordinal);
+        Assert.True(invalidUpdate.Location.Line > 0);
+        Assert.Equal(Brush.Parse("#778899"), textBlock.Foreground);
+
+        resources.Set("LiveTextBrush", new WclSolidColorBrush("#AABBCC"));
+        Assert.Equal(Brush.Parse("#AABBCC"), textBlock.Foreground);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeContentPresenterStyleSupportsBackgroundBrush()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Background" Value="#334455" />
+                    </Style>
+                </Window.Resources>
+                <Grid>
+                    <ContentPresenter Content="Presenter content" />
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var nativeBorder = Assert.IsType<Border>(Assert.Single(presenter.Children));
+
+        Assert.Equal(Brush.Parse("#334455"), nativeBorder.Background);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeStyleStaticBrushResourceRejectsInvalidProgrammaticColor()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="Button">
+                        <Setter Property="Background" Value="{StaticResource BrokenStyleBrush}" />
+                    </Style>
+                </Window.Resources>
+                <Grid><Button /></Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("BrokenStyleBrush", new WclSolidColorBrush("not-a-color"));
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder(applicationResources: resources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("Invalid color or brush", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void RuntimeBuilderMaterializesBooleanDynamicResourceForIsHitTestVisible()
     {
         const string xaml = """
