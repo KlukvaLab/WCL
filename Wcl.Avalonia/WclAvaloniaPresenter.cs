@@ -1123,7 +1123,19 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
         WclAvaloniaRuntimeLifetime.Subscribe(this,
             (EventHandler<SelectionChangedEventArgs>)((_, _) =>
             {
-                if (!_syncing) UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
+                if (_syncing) return;
+                if (SelectionMode == WclListViewSelectionMode.Multiple)
+                {
+                    var selectedIndices = (NativeControl.SelectedItems?.Cast<object?>() ?? Enumerable.Empty<object?>())
+                        .Select(item => item is null ? -1 : NativeControl.Items.IndexOf(item))
+                        .Where(index => index >= 0)
+                        .ToArray();
+                    UpdateSelectedIndicesFromPlatform(selectedIndices);
+                }
+                else
+                {
+                    UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
+                }
             }),
             handler => NativeControl.SelectionChanged += handler, handler => NativeControl.SelectionChanged -= handler);
         SyncToNative();
@@ -1218,7 +1230,29 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
                 _nativeDisplayMemberPathSnapshot = DisplayMemberPath;
                 _nativeGridViewSnapshot = GridView;
             }
-            NativeControl.SelectedIndex = SelectedIndex;
+            NativeControl.SelectionMode = SelectionMode switch
+            {
+                WclListViewSelectionMode.Single => global::Avalonia.Controls.SelectionMode.Single,
+                WclListViewSelectionMode.Multiple => global::Avalonia.Controls.SelectionMode.Multiple,
+                _ => throw new InvalidOperationException($"Unsupported WCL ListView selection mode '{SelectionMode}'.")
+            };
+            if (SelectionMode == WclListViewSelectionMode.Multiple)
+            {
+                var selectedItems = NativeControl.SelectedItems;
+                selectedItems?.Clear();
+                if (selectedItems is not null)
+                {
+                    foreach (var index in SelectedIndices)
+                    {
+                        if (index >= 0 && index < NativeControl.Items.Count)
+                            selectedItems.Add(NativeControl.Items[index]);
+                    }
+                }
+            }
+            else
+            {
+                NativeControl.SelectedIndex = SelectedIndex;
+            }
             WclAvaloniaControlSync.Sync(this, NativeControl);
         }
         finally

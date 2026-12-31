@@ -197,6 +197,13 @@ public sealed record WclListViewItemData(string Content, bool IsEnabled = true);
 /// <summary>A backend-neutral ListView column.</summary>
 public sealed record WclListViewColumn(string Header, string DisplayMemberPath, double? Width);
 
+/// <summary>The selection modes currently supported by the WCL ListView runtime.</summary>
+public enum WclListViewSelectionMode
+{
+    Single,
+    Multiple
+}
+
 /// <summary>Event arguments for a WCL ListView selection change.</summary>
 public sealed class WclListViewSelectionChangedEventArgs : WclRoutedEventArgs
 {
@@ -205,21 +212,40 @@ public sealed class WclListViewSelectionChangedEventArgs : WclRoutedEventArgs
         int newSelectedIndex,
         WclListViewItemData? oldSelectedItem,
         WclListViewItemData? newSelectedItem)
+        : this(oldSelectedIndex, newSelectedIndex, oldSelectedItem, newSelectedItem,
+            oldSelectedIndex >= 0 ? new[] { oldSelectedIndex } : Array.Empty<int>(),
+            newSelectedIndex >= 0 ? new[] { newSelectedIndex } : Array.Empty<int>())
+    {
+    }
+
+    public WclListViewSelectionChangedEventArgs(
+        int oldSelectedIndex,
+        int newSelectedIndex,
+        WclListViewItemData? oldSelectedItem,
+        WclListViewItemData? newSelectedItem,
+        IReadOnlyList<int> oldSelectedIndices,
+        IReadOnlyList<int> newSelectedIndices)
         : base(WclListView.SelectionChangedEvent)
     {
         OldSelectedIndex = oldSelectedIndex;
         NewSelectedIndex = newSelectedIndex;
         OldSelectedItem = oldSelectedItem;
         NewSelectedItem = newSelectedItem;
+        SelectedIndices = Array.AsReadOnly(newSelectedIndices.ToArray());
+        AddedIndices = Array.AsReadOnly(newSelectedIndices.Except(oldSelectedIndices).Order().ToArray());
+        RemovedIndices = Array.AsReadOnly(oldSelectedIndices.Except(newSelectedIndices).Order().ToArray());
     }
 
     public int OldSelectedIndex { get; }
     public int NewSelectedIndex { get; }
     public WclListViewItemData? OldSelectedItem { get; }
     public WclListViewItemData? NewSelectedItem { get; }
+    public IReadOnlyList<int> SelectedIndices { get; }
+    public IReadOnlyList<int> AddedIndices { get; }
+    public IReadOnlyList<int> RemovedIndices { get; }
 }
 
-/// <summary>Backend-neutral ListView with static items and single index selection.</summary>
+/// <summary>Backend-neutral ListView with static items, live sources, and single or multiple selection.</summary>
 public class WclListView : WclControl
 {
     public static readonly DependencyProperty<int> SelectedIndexProperty =
@@ -239,15 +265,37 @@ public class WclListView : WclControl
     private void OnItemsViewChanged(object? sender, WclItemsSourceViewChangedEventArgs args) => RefreshItemsSource(args);
 
     private IReadOnlyList<WclListViewItemData> _items = Array.AsReadOnly(Array.Empty<WclListViewItemData>());
+    private IReadOnlyList<int> _selectedIndices = Array.AsReadOnly(Array.Empty<int>());
     private readonly WclItemsSourceView _itemsView;
     private WclDataTemplate? _itemTemplate;
     private IReadOnlyList<WclListViewColumn>? _gridView;
+    private WclListViewSelectionMode _selectionMode = WclListViewSelectionMode.Single;
+    private bool _updatingSelectedIndices;
+    private bool _settingStaticItems;
 
     /// <summary>Gets or sets the backend-neutral GridView column model.</summary>
     public IReadOnlyList<WclListViewColumn>? GridView
     {
         get { VerifyAccess(); return _gridView; }
         set { VerifyAccess(); if (ReferenceEquals(_gridView, value)) return; _gridView = value; NotifyStateChanged(); }
+    }
+
+    /// <summary>Gets or sets the ListView selection mode.</summary>
+    public WclListViewSelectionMode SelectionMode
+    {
+        get { VerifyAccess(); return _selectionMode; }
+        set
+        {
+            VerifyAccess();
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Unsupported ListView selection mode.");
+            if (_selectionMode == value) return;
+            _selectionMode = value;
+            if (value == WclListViewSelectionMode.Single && _selectedIndices.Count > 1)
+                ApplySelection(_selectedIndices.Take(1).ToArray(), notifyBinding: false);
+            else
+                NotifyStateChanged();
+        }
     }
 
     public WclDataTemplate? ItemTemplate
@@ -273,63 +321,97 @@ public class WclListView : WclControl
     /// <summary>Gets the immutable snapshot of the ListView's static items.</summary>
     public IReadOnlyList<WclListViewItemData> Items { get { VerifyAccess(); return _items; } }
 
-    /// <summary>Gets or sets the selected item index, or -1 when no item is selected.</summary>
+    /// <summary>Gets or sets the primary selected index, or -1 when no item is selected.</summary>
     public int SelectedIndex { get => GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
 
-    /// <summary>Updates the selection from native user interaction and notifies TwoWay bindings.</summary>
-    public void UpdateSelectedIndexFromPlatform(int value)
+    /// <summary>Gets the immutable, ascending snapshot of all selected indices.</summary>
+    public IReadOnlyList<int> SelectedIndices { get { VerifyAccess(); return _selectedIndices; } }
+
+    /// <summary>Gets the selected display items in index order.</summary>
+    public IReadOnlyList<WclListViewItemData> SelectedItems
+    {
+        get { VerifyAccess(); return Array.AsReadOnly(_selectedIndices.Select(GetItem).Where(item => item is not null).Cast<WclListViewItemData>().ToArray()); }
+    }
+
+    /// <summary>Gets the original source objects represented by the current selection.</summary>
+    public IReadOnlyList<object?> SelectedSourceItems
+    {
+        get
+        {
+            VerifyAccess();
+            var source = _itemsView.SourceItems;
+            return Array.AsReadOnly(_selectedIndices.Where(index => index < source.Count).Select(index => source[index]).ToArray());
+        }
+    }
+
+    /// <summary>Updates the selection from native user interaction and notifies a TwoWay SelectedIndex binding.</summary>
+    public void UpdateSelectedIndexFromPlatform(int value) =>
+        UpdateSelectedIndicesFromPlatform(value < 0 ? Array.Empty<int>() : new[] { value });
+
+    /// <summary>Updates the complete selection from native user interaction.</summary>
+    public void UpdateSelectedIndicesFromPlatform(IEnumerable<int> values)
     {
         VerifyAccess();
-        if (SelectedIndex == value) return;
-        SelectedIndex = value;
-        NotifyBindingTargetValueChanged(nameof(SelectedIndex), value);
+        ArgumentNullException.ThrowIfNull(values);
+        var normalized = NormalizeSelection(values);
+        ApplySelection(normalized, notifyBinding: true);
     }
 
-    /// <summary>Gets the selected item, or null when no item is selected.</summary>
+    /// <summary>Gets the primary selected item, or null when no item is selected.</summary>
     public WclListViewItemData? SelectedItem
     {
-        get { VerifyAccess(); return SelectedIndex >= 0 && SelectedIndex < _items.Count ? _items[SelectedIndex] : null; }
+        get { VerifyAccess(); return GetItem(SelectedIndex); }
     }
 
-    /// <summary>Gets the original ItemsSource object at the selected index, or the static item when no source is active.</summary>
+    /// <summary>Gets the original source object at the primary selected index.</summary>
     public object? SelectedSourceItem
     {
         get { VerifyAccess(); return SelectedIndex >= 0 && SelectedIndex < _itemsView.SourceItems.Count ? _itemsView.SourceItems[SelectedIndex] : null; }
     }
 
-    /// <summary>Replaces all static items while retaining a valid selected index.</summary>
+    /// <summary>Replaces all static items while retaining selected indices that remain valid.</summary>
     public void SetItems(IEnumerable<WclListViewItemData> items)
     {
         VerifyAccess();
         ArgumentNullException.ThrowIfNull(items);
-        ItemsSource = null;
-        var oldIndex = SelectedIndex;
-        var oldItem = SelectedItem;
         var replacement = items.ToArray();
         if (replacement.Any(item => item is null))
             throw new ArgumentException("ListView items cannot contain null entries.", nameof(items));
 
-        if (oldIndex >= replacement.Length)
-            SelectedIndex = -1;
-
-        _itemsView.SetStaticItems(replacement);
+        var retainedIndices = _selectedIndices.Where(index => index < replacement.Length).ToArray();
         _items = Array.AsReadOnly(replacement);
-        if (oldIndex >= 0 && oldIndex < replacement.Length && !Equals(oldItem, SelectedItem))
-            RaiseSelectionChanged(oldIndex, oldIndex, oldItem, SelectedItem);
-
+        _settingStaticItems = true;
+        try
+        {
+            _itemsView.SetStaticItems(replacement);
+        }
+        finally
+        {
+            _settingStaticItems = false;
+        }
+        ApplySelection(retainedIndices, notifyBinding: false);
         NotifyStateChanged();
     }
 
     private void RefreshItemsSource(WclItemsSourceViewChangedEventArgs args)
     {
         VerifyAccess();
-        var selected = SelectedIndex >= 0 && SelectedIndex < args.PreviousItems.Count
-            ? args.PreviousItems[SelectedIndex] : null;
+        if (_settingStaticItems) return;
+        var previouslySelected = _selectedIndices
+            .Where(index => index < args.PreviousItems.Count)
+            .Select(index => args.PreviousItems[index])
+            .Where(item => item is not null)
+            .ToArray();
         var replacement = _itemsView.DisplayValues
             .Select((value, index) => new WclListViewItemData(value, _itemsView.SourceItems[index] is not null)).ToArray();
         _items = Array.AsReadOnly(replacement);
-        var nextIndex = FindSelectionIndex(args.CurrentItems, selected);
-        if (SelectedIndex != nextIndex) SelectedIndex = nextIndex;
+        var nextIndices = previouslySelected
+            .Select(item => FindSelectionIndex(args.CurrentItems, item))
+            .Where(index => index >= 0)
+            .Distinct()
+            .Order()
+            .ToArray();
+        ApplySelection(nextIndices, notifyBinding: false);
         NotifyStateChanged();
     }
 
@@ -352,14 +434,58 @@ public class WclListView : WclControl
         return -1;
     }
 
+    private int[] NormalizeSelection(IEnumerable<int> values)
+    {
+        var selected = values.Distinct().Order().ToArray();
+        foreach (var index in selected)
+        {
+            if (index < 0 || index >= _items.Count)
+                throw new ArgumentOutOfRangeException(nameof(values), index,
+                    "Selected indices must refer to existing ListView items.");
+        }
+        return _selectionMode == WclListViewSelectionMode.Single ? selected.Take(1).ToArray() : selected;
+    }
+
+    private void ApplySelection(IReadOnlyList<int> indices, bool notifyBinding)
+    {
+        var normalized = NormalizeSelection(indices);
+        var previous = _selectedIndices;
+        if (previous.SequenceEqual(normalized)) return;
+
+        var oldIndex = SelectedIndex;
+        var oldItem = GetItem(oldIndex);
+        var newIndex = normalized.Length == 0 ? -1 : normalized[0];
+        _selectedIndices = Array.AsReadOnly(normalized);
+        _updatingSelectedIndices = true;
+        try
+        {
+            if (SelectedIndex != newIndex)
+                SelectedIndex = newIndex;
+        }
+        finally
+        {
+            _updatingSelectedIndices = false;
+        }
+
+        RaiseSelectionChanged(oldIndex, newIndex, oldItem, GetItem(newIndex), previous, _selectedIndices);
+        if (notifyBinding && oldIndex != newIndex)
+            NotifyBindingTargetValueChanged(nameof(SelectedIndex), newIndex);
+        NotifyStateChanged();
+    }
+
     private static void OnSelectedIndexChanged(DependencyObject target, int oldValue, int newValue)
     {
         var listView = (WclListView)target;
         if (newValue >= listView.Items.Count)
             throw new ArgumentOutOfRangeException(nameof(newValue), newValue,
                 "SelectedIndex must be -1 or refer to an existing ListView item.");
+        if (listView._updatingSelectedIndices) return;
+
+        var previous = listView._selectedIndices;
+        var next = newValue < 0 ? Array.Empty<int>() : new[] { newValue };
+        listView._selectedIndices = Array.AsReadOnly(next);
         listView.RaiseSelectionChanged(oldValue, newValue,
-            listView.GetItem(oldValue), listView.GetItem(newValue));
+            listView.GetItem(oldValue), listView.GetItem(newValue), previous, listView._selectedIndices);
         listView.NotifyStateChanged();
     }
 
@@ -367,8 +493,11 @@ public class WclListView : WclControl
         index >= 0 && index < _items.Count ? _items[index] : null;
 
     private void RaiseSelectionChanged(int oldIndex, int newIndex,
-        WclListViewItemData? oldItem, WclListViewItemData? newItem) =>
-        RaiseEvent(new WclListViewSelectionChangedEventArgs(oldIndex, newIndex, oldItem, newItem));
+        WclListViewItemData? oldItem, WclListViewItemData? newItem,
+        IReadOnlyList<int>? oldIndices = null, IReadOnlyList<int>? newIndices = null) =>
+        RaiseEvent(new WclListViewSelectionChangedEventArgs(oldIndex, newIndex, oldItem, newItem,
+            oldIndices ?? (oldIndex >= 0 ? new[] { oldIndex } : Array.Empty<int>()),
+            newIndices ?? (newIndex >= 0 ? new[] { newIndex } : Array.Empty<int>())));
 }
 
 /// <summary>One static text item in the initial WCL ItemsControl subset.</summary>

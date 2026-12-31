@@ -2561,6 +2561,12 @@ public sealed class WclAvaloniaBuilder
                                 ? isThreeState
                                 : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean for CheckBox.IsThreeState.", property.Source);
                         break;
+                    case "SelectionMode" when runtimeElement is Wcl.Runtime.WclListView listView:
+                        if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||
+                            !Enum.IsDefined(selectionMode))
+                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are Single and Multiple.", property.Source);
+                        listView.SelectionMode = selectionMode;
+                        break;
                     case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
                         comboBox.SelectedIndex = property.StaticResourceReference is null
                             ? int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)
@@ -3099,6 +3105,14 @@ public sealed class WclAvaloniaBuilder
                         break;
                     case "SelectedIndex" when control is ListBox listView:
                         listView.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        break;
+                    case "SelectionMode" when control is ListBox listView:
+                        if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||
+                            !Enum.IsDefined(selectionMode))
+                            throw new WclException($"Unsupported ListView.SelectionMode value '{value}'. Supported values are Single and Multiple.", property.Source);
+                        listView.SelectionMode = selectionMode == WclListViewSelectionMode.Single
+                            ? global::Avalonia.Controls.SelectionMode.Single
+                            : global::Avalonia.Controls.SelectionMode.Multiple;
                         break;
                     case "HorizontalScrollBarVisibility" when control is global::Avalonia.Controls.ScrollViewer scrollViewer:
                         scrollViewer.HorizontalScrollBarVisibility = Enum.Parse<global::Avalonia.Controls.Primitives.ScrollBarVisibility>(value, true);

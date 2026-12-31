@@ -67,6 +67,113 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeListViewMultipleSelectionExposesImmutableDeltasAndPreservesSelectedItems()
+    {
+        var listView = new WclListView();
+        listView.SetItems(new[]
+        {
+            new WclListViewItemData("Alpha"),
+            new WclListViewItemData("Beta"),
+            new WclListViewItemData("Gamma")
+        });
+        listView.SelectionMode = WclListViewSelectionMode.Multiple;
+        var changes = new List<WclListViewSelectionChangedEventArgs>();
+        listView.AddHandler(WclListView.SelectionChangedEvent,
+            (_, args) => changes.Add(Assert.IsType<WclListViewSelectionChangedEventArgs>(args)));
+
+        listView.UpdateSelectedIndicesFromPlatform(new[] { 2, 0, 2 });
+
+        Assert.Equal(new[] { 0, 2 }, listView.SelectedIndices);
+        Assert.Equal(new[] { "Alpha", "Gamma" }, listView.SelectedItems.Select(item => item.Content));
+        Assert.Equal(0, listView.SelectedIndex);
+        Assert.Equal(new[] { "Alpha", "Gamma" }, listView.SelectedSourceItems
+            .Cast<WclListViewItemData>().Select(item => item.Content));
+        var firstChange = Assert.Single(changes);
+        Assert.Equal(new[] { 0, 2 }, firstChange.SelectedIndices);
+        Assert.Equal(new[] { 0, 2 }, firstChange.AddedIndices);
+        Assert.Empty(firstChange.RemovedIndices);
+
+        listView.UpdateSelectedIndicesFromPlatform(new[] { 1, 0 });
+        Assert.Equal(new[] { 0, 1 }, listView.SelectedIndices);
+        var secondChange = changes[1];
+        Assert.Equal(new[] { 1 }, secondChange.AddedIndices);
+        Assert.Equal(new[] { 2 }, secondChange.RemovedIndices);
+
+        listView.SelectionMode = WclListViewSelectionMode.Single;
+        Assert.Equal(new[] { 0 }, listView.SelectedIndices);
+        listView.SelectedIndex = 2;
+        Assert.Equal(new[] { 2 }, listView.SelectedIndices);
+        Assert.Equal("Gamma", listView.SelectedItem!.Content);
+    }
+
+    [Fact]
+    public void RuntimeListViewMultipleSelectionTracksSourceObjectsAndNativeSelection()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView SelectionMode="Multiple" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new DynamicListViewModel();
+        var ada = new ListViewPerson("Ada");
+        var grace = new ListViewPerson("Grace");
+        var linus = new ListViewPerson("Linus");
+        model.Entries.Add(ada);
+        model.Entries.Add(grace);
+        model.Entries.Add(linus);
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Equal(WclListViewSelectionMode.Multiple, runtime.SelectionMode);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple, native.SelectionMode);
+        runtime.UpdateSelectedIndicesFromPlatform(new[] { 2, 0 });
+        Assert.Equal(new[] { 0, 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { ada, linus }, runtime.SelectedSourceItems);
+        Assert.True(native.SelectedItems!.Contains(ada));
+        Assert.True(native.SelectedItems!.Contains(linus));
+
+        var inserted = new ListViewPerson("Inserted");
+        model.Entries.Insert(0, inserted);
+        Assert.Equal(new[] { 1, 3 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { ada, linus }, runtime.SelectedSourceItems);
+        Assert.True(native.SelectedItems!.Contains(ada));
+        Assert.True(native.SelectedItems!.Contains(linus));
+
+        model.Entries.Remove(ada);
+        Assert.Equal(new[] { 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { linus }, runtime.SelectedSourceItems);
+
+        native.SelectedItems!.Add(inserted);
+        Assert.Equal(new[] { 0, 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { inserted, linus }, runtime.SelectedSourceItems);
+
+        runtime.SelectionMode = WclListViewSelectionMode.Single;
+        Assert.Equal(new[] { 0 }, runtime.SelectedIndices);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Single, native.SelectionMode);
+        Assert.Equal(0, native.SelectedIndex);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeListViewRejectsUnsupportedSelectionMode()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ListView SelectionMode="Extended"><ListViewItem Content="Only" /></ListView>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("SelectionMode", exception.Message);
+    }
+
+    [Fact]
     public void RuntimeListViewGridViewBuildsColumnBoundRows()
     {
         const string xaml = """
@@ -341,7 +448,7 @@ public sealed class WclListViewTests
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
-                    <ListView SelectedIndex="0" SelectionChanged="OnSelectionChanged">
+                    <ListView SelectedIndex="0" SelectionMode="Multiple" SelectionChanged="OnSelectionChanged">
                         <ListViewItem Content="Alpha" />
                         <ListViewItem Content="Beta" />
                     </ListView>
@@ -462,7 +569,7 @@ public sealed class WclListViewTests
     {
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-                <ListView SelectedIndex="0" SelectionChanged="OnSelectionChanged">
+                <ListView SelectedIndex="0" SelectionMode="Multiple" SelectionChanged="OnSelectionChanged">
                     <ListViewItem Content="North" />
                     <ListViewItem Content="South" />
                 </ListView>
@@ -474,6 +581,7 @@ public sealed class WclListViewTests
 
         Assert.Equal(2, listView.Items.Count);
         Assert.Equal(0, listView.SelectedIndex);
+        Assert.Equal(global::Avalonia.Controls.SelectionMode.Multiple, listView.SelectionMode);
         Assert.Equal("North", Assert.IsAssignableFrom<ListBoxItem>(listView.Items[0]).Content);
         listView.SelectedIndex = 1;
         Assert.Contains("OnSelectionChanged", resolver.InvokedHandlers);
