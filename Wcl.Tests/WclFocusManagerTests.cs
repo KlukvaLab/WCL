@@ -46,6 +46,73 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void SpatialNavigationMovesToNearestElementByDirectionWithoutWrapping()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Vertical };
+        var first = new WclButton { Height = 20, Width = 40 };
+        var second = new WclButton { Height = 20, Width = 40 };
+        var third = new WclButton { Height = 20, Width = 40 };
+        root.AddChild(first);
+        root.AddChild(second);
+        root.AddChild(third);
+        root.Measure(new WclSize(100, 100));
+        root.Arrange(new WclRect(0, 0, 100, 100));
+
+        var host = new AcceptingFocusHost();
+        using var focusManager = new WclFocusManager(root, host);
+        Assert.True(focusManager.TryFocus(first));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Down));
+        Assert.Same(second, focusManager.FocusedElement);
+        Assert.Equal(WclFocusNavigationMethod.Directional, host.Methods[^1]);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Down));
+        Assert.Same(third, focusManager.FocusedElement);
+        Assert.False(focusManager.MoveFocus(WclFocusNavigationDirection.Down));
+        Assert.Same(third, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Up));
+        Assert.Same(second, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void SpatialNavigationSupportsLeftAndRight()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Horizontal };
+        var first = new WclButton { Width = 20, Height = 40 };
+        var second = new WclButton { Width = 20, Height = 40 };
+        var third = new WclButton { Width = 20, Height = 40 };
+        root.AddChild(first); root.AddChild(second); root.AddChild(third);
+        root.Measure(new WclSize(100, 100));
+        root.Arrange(new WclRect(0, 0, 100, 100));
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(third));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Left));
+        Assert.Same(second, focusManager.FocusedElement);
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Left));
+        Assert.Same(first, focusManager.FocusedElement);
+        Assert.False(focusManager.MoveFocus(WclFocusNavigationDirection.Left));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(second, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void SpatialNavigationPrefersOverlappingBeamThenNearestCandidate()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Vertical };
+        var start = new WclButton { Width = 40, Height = 20 };
+        var nearOffAxis = new WclButton { Width = 40, Height = 20, Margin = new WclThickness(60, 0, 0, 0) };
+        var aligned = new WclButton { Width = 40, Height = 20 };
+        root.AddChild(start);
+        root.AddChild(nearOffAxis);
+        root.AddChild(aligned);
+        root.Measure(new WclSize(200, 100));
+        root.Arrange(new WclRect(0, 0, 200, 100));
+
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(start));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Down));
+        Assert.Same(aligned, focusManager.FocusedElement);
+    }
+
+    [Fact]
     public void TabStopsExcludeNegativeIndexDisabledAndNonVisibleElementsIncludingAncestors()
     {
         var root = new WclStackPanel();

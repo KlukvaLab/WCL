@@ -227,8 +227,24 @@ public sealed class WclAvaloniaPresenter : Panel
             if (routedArgs.Handled) args.Handled = true;
         }
 
-        if (args.Handled || args.Key != Key.Tab || _runtimeFocusManager is null)
+        if (args.Handled || _runtimeFocusManager is null)
             return;
+
+        var spatialDirection = args.Key switch
+        {
+            Key.Left => WclFocusNavigationDirection.Left,
+            Key.Right => WclFocusNavigationDirection.Right,
+            Key.Up => WclFocusNavigationDirection.Up,
+            Key.Down => WclFocusNavigationDirection.Down,
+            _ => (WclFocusNavigationDirection?)null
+        };
+        if (spatialDirection is { } spatialMoveDirection && args.KeyModifiers == KeyModifiers.None &&
+            _runtimeFocusManager.MoveFocus(spatialMoveDirection))
+        {
+            args.Handled = true;
+            return;
+        }
+        if (args.Key != Key.Tab) return;
         if (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift)
             return;
 

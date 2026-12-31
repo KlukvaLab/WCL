@@ -6,7 +6,15 @@ public enum WclFocusNavigationDirection
     /// <summary>Move to the next tab stop, wrapping from the last to the first.</summary>
     Next,
     /// <summary>Move to the previous tab stop, wrapping from the first to the last.</summary>
-    Previous
+    Previous,
+    /// <summary>Move to the nearest eligible element above the current element.</summary>
+    Up,
+    /// <summary>Move to the nearest eligible element below the current element.</summary>
+    Down,
+    /// <summary>Move to the nearest eligible element to the left of the current element.</summary>
+    Left,
+    /// <summary>Move to the nearest eligible element to the right of the current element.</summary>
+    Right
 }
 
 /// <summary>Describes why Runtime focus is being transferred.</summary>
@@ -223,23 +231,64 @@ public sealed class WclFocusManager : IDisposable
         return true;
     }
 
-    /// <summary>Moves focus to the next or previous Runtime tab stop, wrapping at either end.</summary>
+    /// <summary>Moves focus to the geometrically nearest eligible element in the requested direction.</summary>
+    /// <remarks>Directional navigation requires valid arranged geometry. It does not wrap and does not use transforms or clipping geometry.</remarks>
     public bool MoveFocus(WclFocusNavigationDirection direction)
     {
         VerifyUsable();
         if (!Enum.IsDefined(direction))
             throw new ArgumentOutOfRangeException(nameof(direction));
-
-        var tabStops = GetTabStops();
-        if (tabStops.Count == 0)
+        if (direction is WclFocusNavigationDirection.Next or WclFocusNavigationDirection.Previous)
+            return MoveTabFocus(direction);
+        if (_focusedElement is null || !_focusedElement.IsArrangeValid)
             return false;
 
+        var origin = GetAbsoluteBounds(_focusedElement);
+        FrameworkElement? best = null;
+        var bestBeam = false;
+        var bestPrimary = double.PositiveInfinity;
+        var bestSecondary = double.PositiveInfinity;
+        foreach (var candidate in GetTabStops())
+        {
+            if (ReferenceEquals(candidate, _focusedElement) || !candidate.IsArrangeValid)
+                continue;
+            var bounds = GetAbsoluteBounds(candidate);
+            var dx = (bounds.X + bounds.Width / 2) - (origin.X + origin.Width / 2);
+            var dy = (bounds.Y + bounds.Height / 2) - (origin.Y + origin.Height / 2);
+            var inDirection = direction switch
+            {
+                WclFocusNavigationDirection.Left => dx < 0,
+                WclFocusNavigationDirection.Right => dx > 0,
+                WclFocusNavigationDirection.Up => dy < 0,
+                WclFocusNavigationDirection.Down => dy > 0,
+                _ => false
+            };
+            if (!inDirection) continue;
+
+            var horizontal = direction is WclFocusNavigationDirection.Left or WclFocusNavigationDirection.Right;
+            var primary = horizontal ? Math.Abs(dx) : Math.Abs(dy);
+            var secondary = horizontal ? Math.Abs(dy) : Math.Abs(dx);
+            var beam = horizontal
+                ? bounds.Y < origin.Y + origin.Height && bounds.Y + bounds.Height > origin.Y
+                : bounds.X < origin.X + origin.Width && bounds.X + bounds.Width > origin.X;
+            if (best is null || (beam && !bestBeam) ||
+                (beam == bestBeam && (primary < bestPrimary ||
+                 (primary.Equals(bestPrimary) && secondary < bestSecondary))))
+            {
+                best = candidate; bestBeam = beam; bestPrimary = primary; bestSecondary = secondary;
+            }
+        }
+
+        return best is not null && TryFocusCore(best, WclFocusNavigationMethod.Directional);
+    }
+
+    private bool MoveTabFocus(WclFocusNavigationDirection direction)
+    {
+        var tabStops = GetTabStops();
+        if (tabStops.Count == 0) return false;
         var currentIndex = _focusedElement is null ? -1 : IndexOfReference(tabStops, _focusedElement);
         var step = direction == WclFocusNavigationDirection.Next ? 1 : -1;
-        var startIndex = currentIndex >= 0
-            ? currentIndex
-            : direction == WclFocusNavigationDirection.Next ? -1 : 0;
-
+        var startIndex = currentIndex >= 0 ? currentIndex : direction == WclFocusNavigationDirection.Next ? -1 : 0;
         for (var offset = 1; offset <= tabStops.Count; offset++)
         {
             var index = (startIndex + (step * offset)) % tabStops.Count;
@@ -247,15 +296,27 @@ public sealed class WclFocusManager : IDisposable
             var candidate = tabStops[index];
             if (ReferenceEquals(candidate, _focusedElement))
             {
-                if (tabStops.Count == 1)
-                    return true;
+                if (tabStops.Count == 1) return true;
                 continue;
             }
-            if (TryFocusCore(candidate, WclFocusNavigationMethod.Tab))
-                return true;
+            if (TryFocusCore(candidate, WclFocusNavigationMethod.Tab)) return true;
         }
-
         return false;
+    }
+
+    private static WclRect GetAbsoluteBounds(FrameworkElement element)
+    {
+        var rect = element.ArrangedRect;
+        var x = rect.X; var y = rect.Y;
+        for (UIElement? parent = element.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is FrameworkElement frameworkParent)
+            {
+                x += frameworkParent.ArrangedRect.X;
+                y += frameworkParent.ArrangedRect.Y;
+            }
+        }
+        return new WclRect(x, y, rect.Width, rect.Height);
     }
 
     /// <summary>Clears the platform and Runtime focus state for the current element.</summary>
