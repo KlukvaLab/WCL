@@ -174,7 +174,7 @@ public static class WclCompatibilityRegistry
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "ItemTemplateSelector" &&
                 propertyElement.DataTemplateSelector is not null;
-            var isControlTemplate = descriptor.Kind is WclControlKind.Button or WclControlKind.CheckBox &&
+            var isControlTemplate = descriptor.Kind is WclControlKind.Button or WclControlKind.CheckBox or WclControlKind.ContentControl &&
                 propertyElement.OwnerType == element.TypeName &&
                 propertyElement.Name == "Template" &&
                 propertyElement.ControlTemplate is not null;

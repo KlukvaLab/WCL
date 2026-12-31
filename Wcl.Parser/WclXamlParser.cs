@@ -445,7 +445,7 @@ public static class WclXamlParser
                 }
                 else if (propertyName == "Template")
                 {
-                    if (ownerType is not ("Button" or "CheckBox"))
+                    if (ownerType is not ("Button" or "CheckBox" or "ContentControl"))
                         throw new WclException($"ControlTemplate is not supported on '{ownerType}' in this WCL subset.", GetLocation(child));
                     var templateElements = child.Elements().ToArray();
                     if (templateElements.Length != 1 || templateElements[0].Name.LocalName != "ControlTemplate" ||

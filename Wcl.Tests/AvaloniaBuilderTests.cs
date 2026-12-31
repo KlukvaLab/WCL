@@ -3955,6 +3955,73 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeContentControlAppliesControlTemplateAndTemplateBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ContentControl Content="Original" Padding="3">
+                        <ContentControl.Template>
+                            <ControlTemplate>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter Content="{TemplateBinding Content}" />
+                                </Border>
+                            </ControlTemplate>
+                        </ContentControl.Template>
+                    </ContentControl>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var contentControl = Assert.IsAssignableFrom<WclControl>(presenter.RuntimeRoot.VisualChildren[0]);
+        var nativeContentControl = Assert.IsType<global::Avalonia.Controls.ContentControl>(presenter.Children[0]);
+        var templateRoot = Assert.IsType<Border>(nativeContentControl.Content);
+        Assert.Equal(new Thickness(3), templateRoot.Padding);
+        var contentHost = Assert.IsType<Border>(templateRoot.Child);
+        Assert.Equal("Original", Assert.IsType<TextBlock>(contentHost.Child).Text);
+
+        contentControl.Content = "Updated";
+        Assert.Same(templateRoot, nativeContentControl.Content);
+        Assert.Equal("Updated", Assert.IsType<TextBlock>(contentHost.Child).Text);
+    }
+
+    [Fact]
+    public void RuntimeContentControlRejectsContentAndControlTemplatesTogether()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ContentControl>
+                    <ContentControl.ContentTemplate><DataTemplate><TextBlock Text="Data" /></DataTemplate></ContentControl.ContentTemplate>
+                    <ContentControl.Template><ControlTemplate><Border /></ControlTemplate></ContentControl.Template>
+                </ContentControl>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("both ContentTemplate and ControlTemplate", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeContentControlRejectsVisualChildAlongsideControlTemplate()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ContentControl>
+                    <ContentControl.Template><ControlTemplate><Border /></ControlTemplate></ContentControl.Template>
+                    <TextBlock Text="Child" />
+                </ContentControl>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("cannot combine visual child content and a template", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void RuntimeCheckBoxAutomaticallyUpdatesCheckStatesForAllThreeValues()
     {
         const string xaml = """

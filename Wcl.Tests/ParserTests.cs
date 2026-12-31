@@ -571,6 +571,28 @@ public sealed class ParserTests
     }
 
     [Fact]
+    public void ParsesContentControlControlTemplateAndTemplateBindingAsTypedIr()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ContentControl>
+                    <ContentControl.Template>
+                        <ControlTemplate>
+                            <Border><ContentPresenter Content="{TemplateBinding Content}" /></Border>
+                        </ControlTemplate>
+                    </ContentControl.Template>
+                </ContentControl>
+            </Window>
+            """;
+
+        var contentControl = WclXamlParser.Parse(xaml).Root.Children[0];
+        var definition = Assert.Single(contentControl.PropertyElements).ControlTemplate;
+        Assert.NotNull(definition);
+        Assert.Equal("Border", definition!.VisualRoot.TypeName);
+        Assert.Equal("Content", definition.VisualRoot.Children[0].FindProperty("Content")!.TemplateBindingReference!.Path);
+    }
+
+    [Fact]
     public void RejectsUnsupportedControlTemplateAttributes()
     {
         const string xaml = """

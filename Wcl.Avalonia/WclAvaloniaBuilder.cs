@@ -683,10 +683,14 @@ public sealed class WclAvaloniaBuilder
                 throw new WclException("ContentControl Content cannot be set both as an attribute and as a child element.", element.Source);
 
             var dataTemplate = CreateRuntimeDataTemplate(element, runtimeContentControl);
-            if (dataTemplate is not null && element.Children.Count == 1)
-                throw new WclException("ContentControl cannot combine visual child content and ContentTemplate in this WCL subset.", element.Source);
+            var controlTemplate = CreateRuntimeControlTemplate(element);
+            if (dataTemplate is not null && controlTemplate is not null)
+                throw new WclException("ContentControl cannot declare both ContentTemplate and ControlTemplate in this WCL subset.", element.Source);
+            if ((dataTemplate is not null || controlTemplate is not null) && element.Children.Count == 1)
+                throw new WclException("ContentControl cannot combine visual child content and a template in this WCL subset.", element.Source);
             ApplyRuntimeLeafProperties(runtimeContentControl, element);
             if (dataTemplate is not null) runtimeContentControl.ContentTemplate = dataTemplate;
+            if (controlTemplate is not null) runtimeContentControl.Template = controlTemplate;
             if (element.Children.Count == 1)
             {
                 var runtimeChild = BuildRuntimeChild(element.Children[0], out var nativeChild);

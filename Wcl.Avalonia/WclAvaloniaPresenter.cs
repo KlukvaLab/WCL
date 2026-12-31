@@ -1436,7 +1436,7 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
     }
 }
 
-internal sealed class WclAvaloniaContentControlProxy : WclContentControl, IWclAvaloniaRuntimeControl
+internal sealed class WclAvaloniaContentControlProxy : WclControl, IWclAvaloniaRuntimeControl
 {
     protected override bool PaddingHandledByPlatform => true;
     public WclAvaloniaContentControlProxy(ContentControl nativeControl)
