@@ -272,6 +272,8 @@ public class WclListView : WclControl
     private WclDataTemplate? _itemTemplate;
     private IReadOnlyList<WclListViewColumn>? _gridView;
     private WclListViewSelectionMode _selectionMode = WclListViewSelectionMode.Single;
+    private string _groupMemberPath = string.Empty;
+    private bool _isVirtualizing = true;
     private bool _updatingSelectedIndices;
     private bool _settingStaticItems;
 
@@ -280,6 +282,37 @@ public class WclListView : WclControl
     {
         get { VerifyAccess(); return _gridView; }
         set { VerifyAccess(); if (ReferenceEquals(_gridView, value)) return; _gridView = value; NotifyStateChanged(); }
+    }
+
+    /// <summary>Gets or sets the public property path used to group source items. Empty disables grouping.</summary>
+    public string GroupMemberPath
+    {
+        get { VerifyAccess(); return _groupMemberPath; }
+        set
+        {
+            VerifyAccess();
+            value ??= string.Empty;
+            var segments = value.Split('.');
+            if (value.Length > 2_048 || segments.Length > 32 ||
+                (value.Length > 0 && segments.Any(segment => segment.Length == 0)))
+                throw new ArgumentException("GroupMemberPath must be a dotted public-property path of at most 2,048 characters and 32 segments.", nameof(value));
+            if (string.Equals(_groupMemberPath, value, StringComparison.Ordinal)) return;
+            _groupMemberPath = value;
+            NotifyStateChanged();
+        }
+    }
+
+    /// <summary>Gets or sets whether off-screen item containers are virtualized. Enabled by default.</summary>
+    public bool IsVirtualizing
+    {
+        get { VerifyAccess(); return _isVirtualizing; }
+        set
+        {
+            VerifyAccess();
+            if (_isVirtualizing == value) return;
+            _isVirtualizing = value;
+            NotifyStateChanged();
+        }
     }
 
     /// <summary>Gets or sets the ListView selection mode.</summary>

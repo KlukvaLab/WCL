@@ -2450,8 +2450,9 @@ public sealed class WclAvaloniaBuilder
                     "VerticalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.VerticalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "BringIntoViewOnFocusChange" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.BringIntoViewOnFocusChange = BindingBoolean(x, property),
                     "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox => x => checkBox.IsThreeState = BindingBoolean(x, property),
-            "ItemsSource" when runtimeElement is Wcl.Runtime.WclItemsControl itemsControl => x => itemsControl.ItemsSource = x as System.Collections.IEnumerable ?? (x is null ? null : throw new WclException("ItemsSource binding must resolve to an IEnumerable.", property.Source)),
+                    "ItemsSource" when runtimeElement is Wcl.Runtime.WclItemsControl itemsControl => x => itemsControl.ItemsSource = x as System.Collections.IEnumerable ?? (x is null ? null : throw new WclException("ItemsSource binding must resolve to an IEnumerable.", property.Source)),
                     "ItemsSource" when runtimeElement is Wcl.Runtime.WclListView listView => x => listView.ItemsSource = x as System.Collections.IEnumerable ?? (x is null ? null : throw new WclException("ItemsSource binding must resolve to an IEnumerable.", property.Source)),
+                    "IsVirtualizing" when runtimeElement is Wcl.Runtime.WclListView listView => x => listView.IsVirtualizing = BindingBoolean(x, property),
                     "ItemsSource" when runtimeElement is Wcl.Runtime.WclComboBox comboBox => x => comboBox.ItemsSource = x as System.Collections.IEnumerable ?? (x is null ? null : throw new WclException("ItemsSource binding must resolve to an IEnumerable.", property.Source)),
                     "Content" when runtimeElement is WclContentPresenter contentPresenter => x => contentPresenter.Content = x,
                     "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox => x => checkBox.IsChecked = BindingNullableBoolean(x, property),
@@ -2495,10 +2496,9 @@ public sealed class WclAvaloniaBuilder
                 BindRuntimeValue(runtimeElement, property, binding, apply);
                 continue;
             }
-            // DisplayMemberPath is evaluated by the native Avalonia item template,
-            // outside WCL's restricted binding-property policy. Do not let untrusted
-            // documents install a reflective path that could run application getters.
-            if (restrictBindingProperties && property.Name == "DisplayMemberPath")
+            // These paths are evaluated by the native Avalonia item projection. Do not
+            // let untrusted documents install reflective getters on application objects.
+            if (restrictBindingProperties && property.Name is "DisplayMemberPath" or "GroupMemberPath")
                 continue;
 
             try
@@ -2510,6 +2510,12 @@ public sealed class WclAvaloniaBuilder
                         break;
                     case "DisplayMemberPath" when runtimeElement is Wcl.Runtime.WclListView listView:
                         listView.DisplayMemberPath = property.Value;
+                        break;
+                    case "GroupMemberPath" when runtimeElement is Wcl.Runtime.WclListView listView:
+                        listView.GroupMemberPath = property.Value;
+                        break;
+                    case "IsVirtualizing" when runtimeElement is Wcl.Runtime.WclListView listView:
+                        listView.IsVirtualizing = bool.Parse(value);
                         break;
                     case "DisplayMemberPath" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
                         comboBox.DisplayMemberPath = property.Value;
@@ -2978,15 +2984,13 @@ public sealed class WclAvaloniaBuilder
                 break;
 
             case WclControlKind.ListView:
-                var listView = (ListBox)control;
-                foreach (var item in ParseRuntimeListViewItems(element))
-                {
-                    listView.Items.Add(new Wcl.Controls.WclListViewItem
+                var listView = (Wcl.Controls.WclListView)control;
+                listView.SetSourceItems(ParseRuntimeListViewItems(element)
+                    .Select(item => (object?)new Wcl.Controls.WclListViewItem
                     {
                         Content = item.Content,
                         IsEnabled = item.IsEnabled
-                    });
-                }
+                    }));
                 break;
 
             case WclControlKind.ListViewItem:
@@ -3116,8 +3120,17 @@ public sealed class WclAvaloniaBuilder
                     case "SelectedIndex" when control is ComboBox comboBox:
                         comboBox.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
                         break;
+                    case "SelectedIndex" when control is Wcl.Controls.WclListView listView:
+                        listView.SelectedSourceIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        break;
                     case "SelectedIndex" when control is ListBox listView:
                         listView.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        break;
+                    case "GroupMemberPath" when control is Wcl.Controls.WclListView listView:
+                        listView.GroupMemberPath = value;
+                        break;
+                    case "IsVirtualizing" when control is Wcl.Controls.WclListView listView:
+                        listView.IsVirtualizing = bool.Parse(value);
                         break;
                     case "SelectionMode" when control is ListBox listView:
                         if (!Enum.TryParse<WclListViewSelectionMode>(value, true, out var selectionMode) ||

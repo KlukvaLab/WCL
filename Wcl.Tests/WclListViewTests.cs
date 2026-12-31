@@ -160,6 +160,152 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeListViewGroupsSourceItemsWithoutChangingFlatSelectionIndices()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView Height="180" ItemsSource="{Binding Entries}" DisplayMemberPath="Name"
+                              GroupMemberPath="Department" SelectionMode="Multiple" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new GroupedListViewModel();
+        var ada = new GroupedListViewPerson("Ada", "Operations");
+        var grace = new GroupedListViewPerson("Grace", "Research");
+        var linus = new GroupedListViewPerson("Linus", "Operations");
+        var margaret = new GroupedListViewPerson("Margaret", "Design");
+        var alan = new GroupedListViewPerson("Alan", "Research");
+        model.Entries.Add(ada);
+        model.Entries.Add(grace);
+        model.Entries.Add(linus);
+        model.Entries.Add(margaret);
+        model.Entries.Add(alan);
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.Equal(5, runtime.Items.Count);
+        Assert.Equal(8, native.Items.Count);
+        Assert.Equal(new[] { -1, 0, 2, -1, 1, 4, -1, 3 }, native.NativeIndexToSourceIndex);
+        Assert.Collection(native.Items.OfType<Wcl.Controls.WclListViewGroupHeader>(),
+            header => { Assert.Equal("Operations", header.Header); Assert.Equal(2, header.ItemCount); Assert.False(header.IsEnabled); },
+            header => { Assert.Equal("Research", header.Header); Assert.Equal(2, header.ItemCount); Assert.False(header.IsEnabled); },
+            header => { Assert.Equal("Design", header.Header); Assert.Equal(1, header.ItemCount); Assert.False(header.IsEnabled); });
+
+        runtime.UpdateSelectedIndicesFromPlatform(new[] { 4, 0, 2 });
+        Assert.Equal(new[] { 0, 2, 4 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { 0, 2, 4 }, native.SelectedSourceIndices);
+        Assert.Equal(new[] { 1, 2, 5 }, native.Selection.SelectedIndexes);
+        Assert.Equal(new[] { ada, linus, alan }, runtime.SelectedSourceItems);
+
+        native.Selection.Select(native.NativeIndexForSourceIndex(1));
+        Assert.Equal(new[] { 0, 1, 2, 4 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { ada, grace, linus, alan }, runtime.SelectedSourceItems);
+
+        // Source insertions update the grouped view and keep selected references at their new flat indexes.
+        var eve = new GroupedListViewPerson("Eve", "Operations");
+        model.Entries.Insert(0, eve);
+        Assert.Equal(new[] { 1, 2, 3, 5 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { ada, grace, linus, alan }, runtime.SelectedSourceItems);
+        Assert.Equal(new[] { -1, 0, 1, 3, -1, 2, 5, -1, 4 }, native.NativeIndexToSourceIndex);
+        Assert.Equal(new[] { 1, 2, 3, 5 }, native.SelectedSourceIndices);
+
+        runtime.GroupMemberPath = string.Empty;
+        Assert.Equal(6, native.Items.Count);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, native.NativeIndexToSourceIndex);
+        Assert.Equal(runtime.SelectedIndices, native.SelectedSourceIndices);
+        window.Close();
+    }
+
+    [Fact]
+    public void RuntimeListViewRejectsInvalidGroupMemberPath()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView ItemsSource="{Binding Entries}" GroupMemberPath="Missing.Department" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new GroupedListViewModel();
+        model.Entries.Add(new GroupedListViewPerson("Ada", "Operations"));
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model));
+        Assert.Contains("GroupMemberPath", exception.Message);
+    }
+
+    [Fact]
+    public void RuntimeListViewUsesVirtualizingPanelByDefaultAndSupportsOptOut()
+    {
+        const string virtualizedXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ListView Height="170" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new VirtualizedListViewModel();
+        for (var index = 0; index < 250; index++)
+            model.Entries.Add(new ListViewPerson($"Item {index}"));
+
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        Application.Current!.Styles.Add(fluentTheme);
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(virtualizedXaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+        Assert.True(runtime.IsVirtualizing);
+        Assert.True(native.IsVirtualizing);
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        native.ApplyTemplate();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var virtualizingPanel = Assert.IsType<VirtualizingStackPanel>(native.ItemsPanelRoot);
+        Assert.True(virtualizingPanel.FirstRealizedIndex >= 0);
+        Assert.True(virtualizingPanel.LastRealizedIndex < native.Items.Count - 1);
+        Assert.True(virtualizingPanel.Children.Count < native.Items.Count);
+
+        runtime.IsVirtualizing = false;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(native.IsVirtualizing);
+        Assert.IsType<StackPanel>(native.ItemsPanelRoot);
+        window.Close();
+        Application.Current.Styles.Remove(fluentTheme);
+    }
+
+    [Fact]
+    public void DirectBuilderSupportsFlatSelectionIndicesWhenListViewIsGrouped()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <ListView GroupMemberPath="IsEnabled" IsVirtualizing="False" SelectionMode="Single" SelectedIndex="1">
+                    <ListViewItem Content="Disabled" IsEnabled="False" />
+                    <ListViewItem Content="North" IsEnabled="True" />
+                    <ListViewItem Content="South" IsEnabled="True" />
+                </ListView>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
+
+        Assert.Equal(new[] { -1, 0, -1, 1, 2 }, native.NativeIndexToSourceIndex);
+        Assert.False(native.IsVirtualizing);
+        Assert.Equal(1, native.SelectedSourceIndex);
+        Assert.Equal(3, native.SelectedIndex);
+        Assert.Equal("North", Assert.IsType<Wcl.Controls.WclListViewItem>(native.Items[3]).Content);
+        window.Close();
+    }
+
+    [Fact]
     public void NativeListViewSelectionModelSupportsRangesAndToggleMode()
     {
         var extendedSelection = new Wcl.Controls.WclListView
@@ -886,6 +1032,18 @@ public sealed class WclListViewTests
 
         public EventHandler<RoutedEventArgs> ResolveSelectionChanged(string handlerName, WclElement source) =>
             (_, _) => InvokedHandlers.Add(handlerName);
+    }
+
+    private sealed record GroupedListViewPerson(string Name, string Department);
+
+    private sealed class GroupedListViewModel
+    {
+        public System.Collections.ObjectModel.ObservableCollection<GroupedListViewPerson> Entries { get; } = new();
+    }
+
+    private sealed class VirtualizedListViewModel
+    {
+        public System.Collections.ObjectModel.ObservableCollection<ListViewPerson> Entries { get; } = new();
     }
 
     private sealed record ListViewPerson(string Name);

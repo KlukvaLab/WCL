@@ -1101,6 +1101,7 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private IReadOnlyList<WclListViewItemData>? _nativeItemsSnapshot;
     private WclDataTemplate? _nativeTemplateSnapshot;
     private string? _nativeDisplayMemberPathSnapshot;
+    private string? _nativeGroupMemberPathSnapshot;
     private IReadOnlyList<WclListViewColumn>? _nativeGridViewSnapshot;
     private bool _syncing;
     private bool _isDetached;
@@ -1125,17 +1126,9 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             {
                 if (_syncing) return;
                 if (SelectionMode is WclListViewSelectionMode.Multiple or WclListViewSelectionMode.Extended)
-                {
-                    var selectedIndices = (NativeControl.SelectedItems?.Cast<object?>() ?? Enumerable.Empty<object?>())
-                        .Select(item => item is null ? -1 : NativeControl.Items.IndexOf(item))
-                        .Where(index => index >= 0)
-                        .ToArray();
-                    UpdateSelectedIndicesFromPlatform(selectedIndices);
-                }
+                    UpdateSelectedIndicesFromPlatform(NativeControl.SelectedSourceIndices);
                 else
-                {
-                    UpdateSelectedIndexFromPlatform(NativeControl.SelectedIndex);
-                }
+                    UpdateSelectedIndexFromPlatform(NativeControl.SelectedSourceIndex);
             }),
             handler => NativeControl.SelectionChanged += handler, handler => NativeControl.SelectionChanged -= handler);
         SyncToNative();
@@ -1184,7 +1177,8 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
-        var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items);
+        var itemsChanged = !ReferenceEquals(_nativeItemsSnapshot, Items) ||
+            !string.Equals(_nativeGroupMemberPathSnapshot, GroupMemberPath, StringComparison.Ordinal);
         var templateChanged = !ReferenceEquals(_nativeTemplateSnapshot, ItemTemplate) ||
             _nativeDisplayMemberPathSnapshot != DisplayMemberPath ||
             !ReferenceEquals(_nativeGridViewSnapshot, GridView);
@@ -1194,19 +1188,17 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
         _syncing = true;
         try
         {
+            NativeControl.GroupMemberPath = GroupMemberPath;
+            NativeControl.IsVirtualizing = IsVirtualizing;
             if (itemsChanged)
             {
-                NativeControl.Items.Clear();
-                if ((GridView is not null || ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null)
-                {
-                    foreach (var item in SourceItems) NativeControl.Items.Add(item);
-                }
-                else
-                {
-                    foreach (var item in Items)
-                        NativeControl.Items.Add(new global::Wcl.Controls.WclListViewItem { Content = item.Content, IsEnabled = item.IsEnabled });
-                }
+                IEnumerable<object?> sourceItems =
+                    (GridView is not null || ItemTemplate is not null || !string.IsNullOrWhiteSpace(DisplayMemberPath)) && ItemsSource is not null
+                        ? SourceItems
+                        : Items.Select(item => (object?)new global::Wcl.Controls.WclListViewItem { Content = item.Content, IsEnabled = item.IsEnabled });
+                NativeControl.SetSourceItems(sourceItems);
                 _nativeItemsSnapshot = Items;
+                _nativeGroupMemberPathSnapshot = GroupMemberPath;
             }
 
             if (templateChanged)
@@ -1239,20 +1231,16 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             };
             if (SelectionMode is WclListViewSelectionMode.Multiple or WclListViewSelectionMode.Extended)
             {
-                var selectedItems = NativeControl.SelectedItems;
-                selectedItems?.Clear();
-                if (selectedItems is not null)
+                NativeControl.Selection.Clear();
+                foreach (var sourceIndex in SelectedIndices)
                 {
-                    foreach (var index in SelectedIndices)
-                    {
-                        if (index >= 0 && index < NativeControl.Items.Count)
-                            selectedItems.Add(NativeControl.Items[index]);
-                    }
+                    var nativeIndex = NativeControl.NativeIndexForSourceIndex(sourceIndex);
+                    if (nativeIndex >= 0) NativeControl.Selection.Select(nativeIndex);
                 }
             }
             else
             {
-                NativeControl.SelectedIndex = SelectionMode == WclListViewSelectionMode.None ? -1 : SelectedIndex;
+                NativeControl.SelectedSourceIndex = SelectionMode == WclListViewSelectionMode.None ? -1 : SelectedIndex;
             }
             WclAvaloniaControlSync.Sync(this, NativeControl);
         }
