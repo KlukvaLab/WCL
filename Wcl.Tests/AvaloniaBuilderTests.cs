@@ -861,7 +861,7 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, MaxLength, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, IsReadOnly, MaxLength, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2791,6 +2791,58 @@ public sealed class AvaloniaBuilderTests
         window.Close();
         applicationResources.Set("LiveLimit", 64);
         Assert.Equal(48, boxes[2].MaxLength);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicTextBoxIsReadOnlyResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Boolean x:Key="StaticReadOnly">True</x:Boolean>
+                    <Style TargetType="TextBox">
+                        <Setter Property="IsReadOnly" Value="{StaticResource StaticReadOnly}" />
+                    </Style>
+                    <Style x:Key="DynamicStyle" TargetType="TextBox">
+                        <Setter Property="IsReadOnly" Value="{DynamicResource StyleReadOnly}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <TextBox />
+                    <TextBox IsReadOnly="{StaticResource DirectReadOnly}" />
+                    <TextBox IsReadOnly="{DynamicResource LiveReadOnly}" />
+                    <TextBox Style="{StaticResource DynamicStyle}" />
+                </StackPanel>
+            </Window>
+            """;
+        var applicationResources = new WclResourceDictionary();
+        applicationResources.Add("DirectReadOnly", false);
+        applicationResources.Add("LiveReadOnly", true);
+        applicationResources.Add("StyleReadOnly", false);
+
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var boxes = root.VisualChildren
+            .Select(child => Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(child))
+            .ToArray();
+        var nativeBoxes = boxes.Select(box => Assert.IsType<Wcl.Controls.WclTextBox>(
+            box.GetType().GetProperty("NativeControl")!.GetValue(box))).ToArray();
+
+        Assert.Equal(new[] { true, false, true, false }, boxes.Select(box => box.IsReadOnly));
+        Assert.Equal(new[] { true, false, true, false }, nativeBoxes.Select(box => box.IsReadOnly));
+
+        applicationResources.Set("LiveReadOnly", false);
+        applicationResources.Set("StyleReadOnly", true);
+        Assert.Equal(new[] { true, false, false, true }, boxes.Select(box => box.IsReadOnly));
+        Assert.Equal(new[] { true, false, false, true }, nativeBoxes.Select(box => box.IsReadOnly));
+
+        window.Show();
+        window.Close();
+        applicationResources.Set("LiveReadOnly", true);
+        Assert.False(boxes[2].IsReadOnly);
     }
 
     [Fact]

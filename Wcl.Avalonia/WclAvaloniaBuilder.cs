@@ -2254,7 +2254,13 @@ public sealed class WclAvaloniaBuilder
                         textBox.AcceptsReturn = bool.Parse(value);
                         break;
                     case "IsReadOnly" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
-                        textBox.IsReadOnly = bool.Parse(value);
+                        textBox.IsReadOnly = property.StaticResourceReference is null
+                            ? bool.Parse(value)
+                            : ResolveResourceValue(property) is bool isReadOnly
+                                ? isReadOnly
+                                : throw new WclException(
+                                    $"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean for TextBox.IsReadOnly.",
+                                    property.Source);
                         break;
                     case "MaxLength" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
                         textBox.MaxLength = property.StaticResourceReference is null
@@ -3305,6 +3311,7 @@ public sealed class WclAvaloniaBuilder
                         "AccessKeyManager.AccessKey" when resource is string accessKey => accessKey.Trim(),
                         "PlaceholderText" when resource is string placeholderText => placeholderText,
                         "MaxLength" when resource is int maxLength => ParseTextBoxMaxLength(maxLength, setter.Source),
+                        "IsReadOnly" when resource is bool isReadOnly => isReadOnly,
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
                     };
                 }
@@ -3473,6 +3480,11 @@ public sealed class WclAvaloniaBuilder
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<string>(
                         placeholderResource.Key,
                         value => dynamicTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.PlaceholderTextProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "IsReadOnly" when setter.Value is WclDynamicResourceReference readOnlyResource && target is Wcl.Runtime.WclTextBox dynamicReadOnlyTextBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        readOnlyResource.Key,
+                        value => dynamicReadOnlyTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.IsReadOnlyProperty, setter, value),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "MaxLength" when setter.Value is WclDynamicResourceReference maxLengthResource && target is Wcl.Runtime.WclTextBox dynamicMaxLengthTextBox:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<int>(
@@ -3758,6 +3770,10 @@ public sealed class WclAvaloniaBuilder
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<string>(
                     key, value => textBox.PlaceholderText = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "IsReadOnly" when runtimeElement is Wcl.Runtime.WclTextBox readOnlyTextBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => readOnlyTextBox.IsReadOnly = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "MaxLength" when runtimeElement is Wcl.Runtime.WclTextBox maxLengthTextBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
                     key, value => maxLengthTextBox.MaxLength = ParseTextBoxMaxLength(value, property.Source),
@@ -3791,7 +3807,7 @@ public sealed class WclAvaloniaBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, MaxLength, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, IsReadOnly, MaxLength, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -3886,10 +3902,10 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "MaxLength" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "IsReadOnly" or "MaxLength" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, MaxLength, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, IsReadOnly, MaxLength, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }
