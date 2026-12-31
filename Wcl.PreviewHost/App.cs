@@ -15,6 +15,7 @@ internal sealed class App : Application
 {
     public static string XamlPath { get; set; } = string.Empty;
     public static WclThemeVariant Theme { get; set; } = WclThemeVariant.Light;
+    public static bool AllowDocumentEvents { get; set; }
     public static PreviewSessionLog? SessionLog { get; set; }
     private readonly PreviewHostFailureState _failureState = new();
 
@@ -69,9 +70,7 @@ internal sealed class App : Application
             {
                 SessionLog?.Write("INFO", $"Loading XAML: {XamlPath}");
                 var document = WclXamlParser.ParseFile(XamlPath);
-                desktop.MainWindow = new WclAvaloniaBuilder(
-                        new PreviewEventHandlerResolver(), diagnosticSink: SessionLog)
-                    .BuildRuntimeWindow(document);
+                desktop.MainWindow = BuildPreviewWindow(document, Theme, AllowDocumentEvents, SessionLog);
                 _failureState.TryMarkRunning();
             }
             catch (Exception exception)
@@ -82,6 +81,37 @@ internal sealed class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    internal static Window BuildPreviewWindow(
+        Wcl.IR.WclDocument document,
+        WclThemeVariant theme,
+        bool allowDocumentEvents,
+        Wcl.Runtime.IWclRuntimeDiagnosticSink? diagnosticSink = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!Enum.IsDefined(theme))
+            throw new ArgumentOutOfRangeException(nameof(theme));
+
+        var runtimeTheme = theme == WclThemeVariant.Dark
+            ? Wcl.Runtime.WclTheme.Dark
+            : Wcl.Runtime.WclTheme.Light;
+
+        if (!allowDocumentEvents)
+        {
+            return new WclAvaloniaBuilder(diagnosticSink: diagnosticSink)
+                .BuildUntrustedRuntimeWindow(document, runtimeTheme, diagnosticSink);
+        }
+
+        // The opt-in only enables PreviewHost's fixed, allowlisted demo resolver.
+        // Binding access remains restricted; no application DataContext or WCL
+        // application resource dictionary is supplied in either mode.
+        return new WclAvaloniaBuilder(
+                eventHandlerResolver: new PreviewEventHandlerResolver(),
+                allowDocumentEvents: true,
+                restrictBindingProperties: true,
+                diagnosticSink: diagnosticSink)
+            .BuildRuntimeWindow(document, dataContext: null, applicationTheme: runtimeTheme);
     }
 
     private static void ReportStartupFailure(Exception exception)

@@ -911,9 +911,14 @@ public sealed class WclBindingLifecycleTests
 
         target.UpdateTextFromPlatform("1e9999");
         Assert.Equal(2.5d, source.Value);
-        var diagnostic = Assert.Single(sink.Diagnostics);
-        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
-        Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+        target.UpdateTextFromPlatform("1e-9999");
+        Assert.Equal(2.5d, source.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+            Assert.Equal("TwoWayWriteBack", diagnostic.Operation);
+        });
     }
 
     [Fact]
@@ -931,8 +936,81 @@ public sealed class WclBindingLifecycleTests
 
         target.UpdateTextFromPlatform("1e999");
         Assert.Equal(3.5f, source.Value);
-        var diagnostic = Assert.Single(sink.Diagnostics);
-        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code);
+        target.UpdateTextFromPlatform("1e-999");
+        Assert.Equal(3.5f, source.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic =>
+            Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, diagnostic.Code));
+    }
+
+    [Fact]
+    public void TwoWayNumericTextUsesInvariantDecimalSyntaxRegardlessOfCurrentCulture()
+    {
+        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+            var source = new NullableDecimalWriteBackModel { Amount = 12.5m };
+            var target = new WclTextBox { DataContext = source };
+            var sink = new RecordingDiagnosticSink();
+            using var binding = WclBindingExpression.Bind(target, "Amount",
+                value => target.Text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                twoWay: true, diagnosticSink: sink);
+
+            target.UpdateTextFromPlatform("1,5");
+            Assert.Equal(12.5m, source.Amount);
+            Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, Assert.Single(sink.Diagnostics).Code);
+
+            target.UpdateTextFromPlatform("1e-1000");
+            Assert.Equal(12.5m, source.Amount);
+            Assert.Equal(2, sink.Diagnostics.Count);
+
+            target.UpdateTextFromPlatform("1,234.5");
+            Assert.Equal(12.5m, source.Amount);
+            Assert.Equal(3, sink.Diagnostics.Count);
+
+            target.UpdateTextFromPlatform("1.5");
+            Assert.Equal(1.5m, source.Amount);
+            Assert.Equal(3, sink.Diagnostics.Count);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
+    [Fact]
+    public void TwoWayTypedNumericConversionRejectsPrecisionLossButAcceptsExactValues()
+    {
+        var source = new NullableDecimalWriteBackModel { Amount = 0m };
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Amount", _ => { },
+            twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(0.1d);
+        Assert.Equal(0.1m, source.Amount);
+
+        target.EmitTargetValue(0.12345678901234567d);
+        Assert.Equal(0.1m, source.Amount);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, Assert.Single(sink.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void TwoWayTypedDecimalToDoubleRejectsUnrepresentablePrecision()
+    {
+        var source = new FloatingPointWriteBackModel { Value = 0d };
+        var target = new NumericPayloadTextBox { DataContext = source };
+        var sink = new RecordingDiagnosticSink();
+        using var binding = WclBindingExpression.Bind(target, "Value", _ => { },
+            twoWay: true, diagnosticSink: sink);
+
+        target.EmitTargetValue(0.1m);
+        Assert.Equal(0.1d, source.Value);
+
+        target.EmitTargetValue(0.1234567890123456789012345678m);
+        Assert.Equal(0.1d, source.Value);
+        Assert.Equal(WclRuntimeDiagnosticCodes.BindingConversionFailed, Assert.Single(sink.Diagnostics).Code);
     }
 
     [Fact]
@@ -1096,6 +1174,11 @@ public sealed class WclBindingLifecycleTests
     private sealed class NumericWriteBackModel
     {
         public int Count { get; set; } = 7;
+    }
+
+    private sealed class NumericPayloadTextBox : WclTextBox
+    {
+        public void EmitTargetValue(object? value) => NotifyBindingTargetValueChanged(nameof(Text), value);
     }
 
     private sealed class NullableDecimalWriteBackModel

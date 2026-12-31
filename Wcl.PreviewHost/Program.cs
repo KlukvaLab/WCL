@@ -15,6 +15,7 @@ internal static class Program
             App.SessionLog = log;
             App.XamlPath = options.XamlPath;
             App.Theme = options.Theme;
+            App.AllowDocumentEvents = options.AllowDocumentEvents;
             AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
                 log.Write("FATAL", $"Unhandled process exception (terminating: {eventArgs.IsTerminating}).", eventArgs.ExceptionObject as Exception);
             TaskScheduler.UnobservedTaskException += (_, eventArgs) =>

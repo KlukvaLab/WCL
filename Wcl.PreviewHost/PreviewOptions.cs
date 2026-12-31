@@ -2,12 +2,13 @@ using Wcl.Theme;
 
 namespace Wcl.PreviewHost;
 
-internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme)
+internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents)
 {
     public static PreviewOptions Parse(IReadOnlyList<string> args)
     {
         string? path = null;
         var theme = WclThemeVariant.Light;
+        var allowDocumentEvents = false;
 
         for (var index = 0; index < args.Count; index++)
         {
@@ -17,6 +18,10 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme)
                     if (++index >= args.Count)
                         throw new ArgumentException("Expected a file path after --xaml.");
                     path = args[index];
+                    break;
+
+                case "--allow-document-events":
+                    allowDocumentEvents = true;
                     break;
 
                 case "--theme":
@@ -33,7 +38,7 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme)
                 case "--help":
                 case "-h":
                     throw new ArgumentException(
-                        "Usage: Wcl.PreviewHost [--xaml file.xaml] [--theme light|dark]");
+                        "Usage: Wcl.PreviewHost [--xaml file.xaml] [--theme light|dark] [--allow-document-events]");
 
                 default:
                     if (args[index].StartsWith("-", StringComparison.Ordinal))
@@ -46,6 +51,6 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme)
         }
 
         path ??= Path.Combine(AppContext.BaseDirectory, "Samples", "Hello.xaml");
-        return new PreviewOptions(Path.GetFullPath(path), theme);
+        return new PreviewOptions(Path.GetFullPath(path), theme, allowDocumentEvents);
     }
 }

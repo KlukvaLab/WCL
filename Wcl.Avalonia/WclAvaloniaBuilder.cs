@@ -1587,6 +1587,11 @@ public sealed class WclAvaloniaBuilder
         if (binding.Mode == WclBindingMode.TwoWay && !SupportsTwoWayBindingTarget(runtimeElement, property.Name))
             throw new WclException($"TwoWay binding is not supported for target property '{property.Name}' on '{runtimeElement.GetType().Name}'.", property.Source);
 
+        if (binding.StringFormat is not null && binding.Mode == WclBindingMode.TwoWay)
+            throw new WclException(
+                "StringFormat cannot be used with TwoWay Binding because formatted text has no defined reverse conversion.",
+                property.Source);
+
         if (binding.StringFormat is { } format)
         {
             var textualTarget = property.Name == "Text" && runtimeElement is WclTextBlock or Wcl.Runtime.WclTextBox;

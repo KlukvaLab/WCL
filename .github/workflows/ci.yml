@@ -24,5 +24,7 @@ jobs:
         run: dotnet restore Wcl.sln
       - name: Build Preview Host
         run: dotnet build Wcl.PreviewHost/Wcl.PreviewHost.csproj --configuration Release --no-restore
-      - name: Run tests
+      - name: Run Runtime and integration tests
         run: dotnet test Wcl.Tests/Wcl.Tests.csproj --configuration Release --no-restore
+      - name: Run Skia rendering tests
+        run: dotnet test Wcl.SkiaTests/Wcl.SkiaTests.csproj --configuration Release --no-restore

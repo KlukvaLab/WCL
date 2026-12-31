@@ -12,6 +12,27 @@ Or, from this project directory:
 dotnet run -- --xaml Samples/VisualStates.xaml
 ```
 
+## Trust boundary for custom XAML
+
+PreviewHost treats a supplied XAML file as untrusted by default. Document event
+handlers are not resolved or attached; the builder also uses its restricted
+Binding-property allow-list and supplies neither an application DataContext nor
+a WCL application resource dictionary. This applies to the default bundled sample as well.
+
+To explicitly opt in to document event wiring, pass
+`--allow-document-events`:
+
+```bash
+dotnet run --project wcl/Wcl.PreviewHost -- --xaml ./path/to/view.xaml --allow-document-events
+```
+
+This switch does not enable arbitrary code execution. PreviewHost still uses
+its fixed resolver, which only recognizes `OnDemoButtonClick`; it does not load
+assemblies or resolve arbitrary method names. Binding restrictions, the null
+DataContext, and the absence of WCL application resources remain in force. Only use
+the switch when you trust the document and intend to enable the PreviewHost demo
+handler.
+
 ## Startup errors
 
 XAML file loading, parsing, and Runtime window construction happen inside the

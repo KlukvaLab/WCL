@@ -2575,6 +2575,46 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderStringFormatUsesCurrentCultureForOneWayText()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBlock Text="{Binding OptionalNumber, StringFormat=Number: {0:F2}}" />
+            </Window>
+            """;
+        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+            var model = new NullableBindingModel { OptionalNumber = 1234 };
+            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var text = Assert.IsType<TextBlock>(window.Content);
+
+            Assert.Equal("Number: 1234,00", text.Text);
+            window.Close();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsStringFormatOnTwoWayTextBinding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBox Text="{Binding Amount, Mode=TwoWay, StringFormat=Amount: {0:N2}}" />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new NullableBindingModel { OptionalNumber = 12 }));
+
+        Assert.Contains("StringFormat cannot be used with TwoWay Binding", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsTwoWayBindingOnUnsupportedTargets()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding Name, Mode=TwoWay}" /></Window>""";

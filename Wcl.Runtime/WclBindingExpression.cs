@@ -343,6 +343,17 @@ public sealed class WclBindingExpression : IDisposable
                 }
                 result = enumValue;
             }
+            else if (IsNumericType(effectiveType) && value is string numericText)
+            {
+                if (!TryParseInvariantNumericText(numericText, effectiveType, out result))
+                    return false;
+            }
+            else if (IsNumericType(effectiveType) && IsNumericType(value.GetType()))
+            {
+                result = Convert.ChangeType(value, effectiveType, System.Globalization.CultureInfo.InvariantCulture);
+                if (!IsLosslessNumericConversion(value, result!, value.GetType()))
+                    return false;
+            }
             else
             {
                 result = Convert.ChangeType(value, effectiveType, System.Globalization.CultureInfo.InvariantCulture);
@@ -354,6 +365,65 @@ public sealed class WclBindingExpression : IDisposable
             result = null;
             return false;
         }
+    }
+
+    private static bool IsNumericType(Type type) => Type.GetTypeCode(type) is
+        TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or
+        TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64 or TypeCode.UInt64 or
+        TypeCode.Single or TypeCode.Double or TypeCode.Decimal;
+
+    private static bool TryParseInvariantNumericText(string text, Type targetType, out object? result)
+    {
+        const System.Globalization.NumberStyles integerStyles = System.Globalization.NumberStyles.Integer;
+        const System.Globalization.NumberStyles floatingStyles = System.Globalization.NumberStyles.Float;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+        if (targetType == typeof(byte) && byte.TryParse(text, integerStyles, culture, out var byteValue))
+            result = byteValue;
+        else if (targetType == typeof(sbyte) && sbyte.TryParse(text, integerStyles, culture, out var sbyteValue))
+            result = sbyteValue;
+        else if (targetType == typeof(short) && short.TryParse(text, integerStyles, culture, out var shortValue))
+            result = shortValue;
+        else if (targetType == typeof(ushort) && ushort.TryParse(text, integerStyles, culture, out var ushortValue))
+            result = ushortValue;
+        else if (targetType == typeof(int) && int.TryParse(text, integerStyles, culture, out var intValue))
+            result = intValue;
+        else if (targetType == typeof(uint) && uint.TryParse(text, integerStyles, culture, out var uintValue))
+            result = uintValue;
+        else if (targetType == typeof(long) && long.TryParse(text, integerStyles, culture, out var longValue))
+            result = longValue;
+        else if (targetType == typeof(ulong) && ulong.TryParse(text, integerStyles, culture, out var ulongValue))
+            result = ulongValue;
+        else if (targetType == typeof(float) && float.TryParse(text, floatingStyles, culture, out var singleValue) &&
+                 float.IsFinite(singleValue) && (singleValue != 0f || !HasNonZeroSignificand(text)))
+            result = singleValue;
+        else if (targetType == typeof(double) && double.TryParse(text, floatingStyles, culture, out var doubleValue) &&
+                 double.IsFinite(doubleValue) && (doubleValue != 0d || !HasNonZeroSignificand(text)))
+            result = doubleValue;
+        else if (targetType == typeof(decimal) && decimal.TryParse(text, floatingStyles, culture, out var decimalValue) &&
+                 (decimalValue != 0m || !HasNonZeroSignificand(text)))
+            result = decimalValue;
+        else
+        {
+            result = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasNonZeroSignificand(string text)
+    {
+        var exponentIndex = text.IndexOfAny(['e', 'E']);
+        var significand = exponentIndex >= 0 ? text[..exponentIndex] : text;
+        return significand.Any(character => character is >= '1' and <= '9');
+    }
+
+    private static bool IsLosslessNumericConversion(object originalValue, object convertedValue, Type originalType)
+    {
+        var roundTrip = Convert.ChangeType(convertedValue, originalType,
+            System.Globalization.CultureInfo.InvariantCulture);
+        return originalValue.Equals(roundTrip);
     }
 
     private static bool IsFiniteFloatingPointValue(Type effectiveType, object value) =>
