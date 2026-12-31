@@ -2521,7 +2521,7 @@ public sealed class AvaloniaBuilderTests
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
                     <TextBlock TextWrapping="{Binding Wrapping}" />
-                    <TextBox TextWrapping="{Binding Wrapping}" AcceptsReturn="{Binding AcceptsReturn}" />
+                    <TextBox TextWrapping="{Binding Wrapping}" AcceptsReturn="{Binding AcceptsReturn}" IsReadOnly="{Binding ReadOnly}" />
                     <CheckBox IsThreeState="{Binding ThreeState}" />
                     <Button Padding="{Binding ButtonPadding}" />
                     <ScrollViewer VerticalScrollBarVisibility="{Binding ScrollBars}" />
@@ -2532,6 +2532,7 @@ public sealed class AvaloniaBuilderTests
         {
             Wrapping = WclTextWrapping.NoWrap,
             AcceptsReturn = false,
+            ReadOnly = false,
             ThreeState = false,
             ButtonPadding = new WclThickness(2),
             ScrollBars = WclScrollBarVisibility.Auto
@@ -2555,6 +2556,8 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(global::Avalonia.Media.TextWrapping.NoWrap, nativeText.TextWrapping);
         Assert.False(textBox.AcceptsReturn);
         Assert.False(nativeTextBox.AcceptsReturn);
+        Assert.False(textBox.IsReadOnly);
+        Assert.False(nativeTextBox.IsReadOnly);
         Assert.False(checkBox.IsThreeState);
         Assert.False(nativeCheckBox.IsThreeState);
         Assert.Equal(new WclThickness(2), button.Padding);
@@ -2564,6 +2567,7 @@ public sealed class AvaloniaBuilderTests
 
         model.Wrapping = WclTextWrapping.Wrap;
         model.AcceptsReturn = true;
+        model.ReadOnly = true;
         model.ThreeState = true;
         model.ButtonPadding = new WclThickness(12, 6);
         model.ScrollBars = WclScrollBarVisibility.Hidden;
@@ -2574,6 +2578,8 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(global::Avalonia.Media.TextWrapping.Wrap, nativeTextBox.TextWrapping);
         Assert.True(textBox.AcceptsReturn);
         Assert.True(nativeTextBox.AcceptsReturn);
+        Assert.True(textBox.IsReadOnly);
+        Assert.True(nativeTextBox.IsReadOnly);
         Assert.True(checkBox.IsThreeState);
         Assert.True(nativeCheckBox.IsThreeState);
         Assert.Equal(new WclThickness(12, 6), button.Padding);
@@ -2586,6 +2592,7 @@ public sealed class AvaloniaBuilderTests
     {
         private WclTextWrapping _wrapping;
         private bool _acceptsReturn;
+        private bool _readOnly;
         private bool _threeState;
         private WclThickness _buttonPadding;
         private WclScrollBarVisibility _scrollBars;
@@ -2593,10 +2600,53 @@ public sealed class AvaloniaBuilderTests
         public WclScrollBarVisibility ScrollBars { get => _scrollBars; set { if (_scrollBars == value) return; _scrollBars = value; Changed(); } }
         public WclTextWrapping Wrapping { get => _wrapping; set { if (_wrapping == value) return; _wrapping = value; Changed(); } }
         public bool AcceptsReturn { get => _acceptsReturn; set { if (_acceptsReturn == value) return; _acceptsReturn = value; Changed(); } }
+        public bool ReadOnly { get => _readOnly; set { if (_readOnly == value) return; _readOnly = value; Changed(); } }
         public bool ThreeState { get => _threeState; set { if (_threeState == value) return; _threeState = value; Changed(); } }
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         private void Changed([System.Runtime.CompilerServices.CallerMemberName] string? name = null) =>
             PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
+    }
+
+    [Fact]
+    public void RuntimeBuilderAppliesReadOnlyTextBoxLiteralAndStyleSetter()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="TextBox">
+                        <Setter Property="IsReadOnly" Value="True" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <TextBox />
+                    <TextBox IsReadOnly="False" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var styledTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[0]);
+        var localTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
+        var styledNative = Assert.IsType<Wcl.Controls.WclTextBox>(styledTextBox.GetType().GetProperty("NativeControl")!.GetValue(styledTextBox));
+        var localNative = Assert.IsType<Wcl.Controls.WclTextBox>(localTextBox.GetType().GetProperty("NativeControl")!.GetValue(localTextBox));
+
+        Assert.True(styledTextBox.IsReadOnly);
+        Assert.True(styledNative.IsReadOnly);
+        Assert.False(localTextBox.IsReadOnly);
+        Assert.False(localNative.IsReadOnly);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsTwoWayReadOnlyTextBoxBinding()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox IsReadOnly="{Binding ReadOnly, Mode=TwoWay}" /></Window>""";
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { ReadOnly = true }));
+
+        Assert.Contains("TwoWay binding is not supported for target property 'IsReadOnly'", exception.Message, StringComparison.Ordinal);
     }
 
     private sealed class NullableBindingModel : System.ComponentModel.INotifyPropertyChanged

@@ -685,6 +685,11 @@ public class WclTextBox : FrameworkElement
         DependencyProperty<bool>.Register<WclTextBox>(
             nameof(AcceptsReturn), new PropertyMetadata<bool>(false, propertyChanged: OnAcceptsReturnChanged));
 
+    /// <summary>Dependency property backing <see cref="IsReadOnly"/>.</summary>
+    public static readonly DependencyProperty<bool> IsReadOnlyProperty =
+        DependencyProperty<bool>.Register<WclTextBox>(
+            nameof(IsReadOnly), new PropertyMetadata<bool>(false, propertyChanged: OnIsReadOnlyChanged));
+
     /// <summary>Gets or sets the editable text.</summary>
     public string Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value ?? string.Empty); }
     /// <summary>Gets or sets the prompt displayed while the text box is empty.</summary>
@@ -693,6 +698,8 @@ public class WclTextBox : FrameworkElement
     public WclTextWrapping TextWrapping { get => GetValue(TextWrappingProperty); set => SetValue(TextWrappingProperty, value); }
     /// <summary>Gets or sets whether the editor accepts newline characters.</summary>
     public bool AcceptsReturn { get => GetValue(AcceptsReturnProperty); set => SetValue(AcceptsReturnProperty, value); }
+    /// <summary>Gets or sets whether the editor prevents user changes to its text.</summary>
+    public bool IsReadOnly { get => GetValue(IsReadOnlyProperty); set => SetValue(IsReadOnlyProperty, value); }
 
     private EventHandler? _textEdited;
 
@@ -736,6 +743,9 @@ public class WclTextBox : FrameworkElement
         textBox.InvalidateMeasure();
         textBox.NotifyStateChanged();
     }
+
+    private static void OnIsReadOnlyChanged(DependencyObject target, bool oldValue, bool newValue) =>
+        ((WclTextBox)target).NotifyStateChanged();
 }
 
 /// <summary>Controls whether a text block wraps text at its available line width.</summary>

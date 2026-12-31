@@ -2106,6 +2106,7 @@ public sealed class WclAvaloniaBuilder
                     "TextWrapping" when runtimeElement is WclTextBlock textBlock => x => textBlock.TextWrapping = BindingEnum<WclTextWrapping>(x, property),
                     "TextWrapping" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.TextWrapping = BindingEnum<WclTextWrapping>(x, property),
                     "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.AcceptsReturn = BindingBoolean(x, property),
+                    "IsReadOnly" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.IsReadOnly = BindingBoolean(x, property),
                     "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.HorizontalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "VerticalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.VerticalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "BringIntoViewOnFocusChange" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.BringIntoViewOnFocusChange = BindingBoolean(x, property),
@@ -2179,6 +2180,9 @@ public sealed class WclAvaloniaBuilder
                         break;
                     case "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
                         textBox.AcceptsReturn = bool.Parse(value);
+                        break;
+                    case "IsReadOnly" when runtimeElement is Wcl.Runtime.WclTextBox textBox:
+                        textBox.IsReadOnly = bool.Parse(value);
                         break;
                     case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
                         checkBox.IsChecked = bool.Parse(value);
@@ -2686,6 +2690,9 @@ public sealed class WclAvaloniaBuilder
                     case "IsThreeState" when control is CheckBox checkBox:
                         checkBox.IsThreeState = bool.Parse(value);
                         break;
+                    case "IsReadOnly" when control is TextBox textBox:
+                        textBox.IsReadOnly = bool.Parse(value);
+                        break;
                     case "SelectedIndex" when control is ComboBox comboBox:
                         comboBox.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
                         break;
@@ -3178,7 +3185,7 @@ public sealed class WclAvaloniaBuilder
             "FrameworkElement" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "Grid" or "StackPanel" or "ContentPresenter" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "Button" or "Border" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "PlaceholderText", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "TextWrapping", "PlaceholderText", "IsReadOnly", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "CheckBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "IsChecked", "IsThreeState", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
@@ -3229,7 +3236,7 @@ public sealed class WclAvaloniaBuilder
                         "HorizontalAlignment" => ParseStyleEnum<WclHorizontalAlignment>(setter.Value),
                         "VerticalAlignment" => ParseStyleEnum<WclVerticalAlignment>(setter.Value),
                         "Visibility" => ParseStyleEnum<WclVisibility>(setter.Value),
-                        "IsEnabled" or "IsHitTestVisible" => bool.Parse(setter.Value),
+                        "IsEnabled" or "IsHitTestVisible" or "IsReadOnly" => bool.Parse(setter.Value),
                         "IsChecked" or "IsThreeState" => bool.Parse(setter.Value),
                         "SelectedIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
                         "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" => ParseStyleEnum<WclScrollBarVisibility>(setter.Value),
@@ -3425,6 +3432,8 @@ public sealed class WclAvaloniaBuilder
                     textBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.TextWrappingProperty, setter, wrapping); break;
                 case "PlaceholderText" when setter.Value is string placeholderText && target is Wcl.Runtime.WclTextBox placeholderTextBox:
                     placeholderTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.PlaceholderTextProperty, setter, placeholderText); break;
+                case "IsReadOnly" when setter.Value is bool isReadOnly && target is Wcl.Runtime.WclTextBox readOnlyTextBox:
+                    readOnlyTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.IsReadOnlyProperty, setter, isReadOnly); break;
                 case "Text" when setter.Value is string text && target is WclTextBlock textBlock:
                     textBlock.SetValueFromStyle(WclTextBlock.TextProperty, setter, text); break;
                 case "TextWrapping" when setter.Value is WclTextWrapping wrapping && target is WclTextBlock textBlock:

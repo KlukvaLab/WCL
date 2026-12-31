@@ -105,7 +105,7 @@ public static class WclCompatibilityRegistry
             ["MenuFlyoutSeparator"] = Create("MenuFlyoutSeparator", "WCL.MenuFlyoutSeparator", WclControlKind.MenuFlyoutSeparator,
                 Array.Empty<string>()),
             ["TextBox"] = Create("TextBox", "WCL.TextBox", WclControlKind.TextBox,
-                new[] { "Style", "Width", "Height", "Margin", "Padding", "Background", "Foreground", "Text", "PlaceholderText", "TextWrapping", "AcceptsReturn",
+                new[] { "Style", "Width", "Height", "Margin", "Padding", "Background", "Foreground", "Text", "PlaceholderText", "TextWrapping", "AcceptsReturn", "IsReadOnly",
                     "HorizontalAlignment", "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" },
                 new[] { "TextChanged" })
         };
