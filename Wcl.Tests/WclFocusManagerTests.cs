@@ -427,6 +427,129 @@ public sealed class WclFocusManagerTests
     }
 
     [Fact]
+    public void TabNavigationRestoresRememberedElementWhenEnteringFocusScope()
+    {
+        var root = new WclStackPanel();
+        var beforeScope = new WclButton();
+        var scope = new WclStackPanel();
+        var first = new WclButton();
+        var remembered = new WclButton();
+        var afterScope = new WclButton();
+        WclFocusManager.SetIsFocusScope(scope, true);
+        scope.AddChild(first);
+        scope.AddChild(remembered);
+        root.AddChild(beforeScope);
+        root.AddChild(scope);
+        root.AddChild(afterScope);
+        using var focusManager = new WclFocusManager(root);
+
+        Assert.True(focusManager.TryFocus(remembered));
+        Assert.True(focusManager.TryFocus(beforeScope));
+
+        // The first stop is the entry point, but the scope restores its prior target.
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(remembered, focusManager.FocusedElement);
+        Assert.Same(scope, focusManager.ActiveFocusScope);
+
+        // Focus scopes do not trap Tab: navigation continues after the restored target.
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(afterScope, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void TabNavigationUsesFirstEligibleStopWhenRememberedScopeTargetIsDisabled()
+    {
+        var root = new WclStackPanel();
+        var beforeScope = new WclButton();
+        var scope = new WclStackPanel();
+        var first = new WclButton();
+        var remembered = new WclButton();
+        WclFocusManager.SetIsFocusScope(scope, true);
+        scope.AddChild(first);
+        scope.AddChild(remembered);
+        root.AddChild(beforeScope);
+        root.AddChild(scope);
+        using var focusManager = new WclFocusManager(root);
+
+        Assert.True(focusManager.TryFocus(remembered));
+        Assert.True(focusManager.TryFocus(beforeScope));
+        remembered.IsEnabled = false;
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(first, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void LeavingNestedFocusScopeDoesNotRestoreItsDescendantFromParentScope()
+    {
+        var root = new WclStackPanel();
+        var outerScope = new WclStackPanel();
+        var innerScope = new WclStackPanel();
+        var innerButton = new WclButton();
+        var outerButton = new WclButton();
+        WclFocusManager.SetIsFocusScope(outerScope, true);
+        WclFocusManager.SetIsFocusScope(innerScope, true);
+        innerScope.AddChild(innerButton);
+        outerScope.AddChild(innerScope);
+        outerScope.AddChild(outerButton);
+        root.AddChild(outerScope);
+        using var focusManager = new WclFocusManager(root);
+
+        Assert.True(focusManager.TryFocus(innerButton));
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Next));
+        Assert.Same(outerButton, focusManager.FocusedElement);
+        Assert.Same(outerScope, focusManager.ActiveFocusScope);
+    }
+
+    [Fact]
+    public void DirectionalNavigationKeepsGeometricTargetOnFirstEntryIntoFocusScope()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Horizontal };
+        var beforeScope = new WclButton { Width = 20, Height = 20 };
+        var scope = new WclStackPanel { Orientation = WclOrientation.Horizontal };
+        var nearest = new WclButton { Width = 20, Height = 20, TabIndex = 2 };
+        var later = new WclButton { Width = 20, Height = 20, TabIndex = 1 };
+        WclFocusManager.SetIsFocusScope(scope, true);
+        scope.AddChild(nearest);
+        scope.AddChild(later);
+        root.AddChild(beforeScope);
+        root.AddChild(scope);
+        root.Measure(new WclSize(100, 40));
+        root.Arrange(new WclRect(0, 0, 100, 40));
+        using var focusManager = new WclFocusManager(root);
+        Assert.True(focusManager.TryFocus(beforeScope));
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(nearest, focusManager.FocusedElement);
+    }
+
+    [Fact]
+    public void DirectionalNavigationRestoresRememberedElementWhenEnteringFocusScope()
+    {
+        var root = new WclStackPanel { Orientation = WclOrientation.Horizontal };
+        var beforeScope = new WclButton { Width = 20, Height = 20 };
+        var scope = new WclStackPanel { Orientation = WclOrientation.Horizontal };
+        var first = new WclButton { Width = 20, Height = 20 };
+        var remembered = new WclButton { Width = 20, Height = 20 };
+        WclFocusManager.SetIsFocusScope(scope, true);
+        scope.AddChild(first);
+        scope.AddChild(remembered);
+        root.AddChild(beforeScope);
+        root.AddChild(scope);
+        root.Measure(new WclSize(100, 40));
+        root.Arrange(new WclRect(0, 0, 100, 40));
+        var host = new AcceptingFocusHost();
+        using var focusManager = new WclFocusManager(root, host);
+
+        Assert.True(focusManager.TryFocus(remembered));
+        Assert.True(focusManager.TryFocus(beforeScope));
+
+        Assert.True(focusManager.MoveFocus(WclFocusNavigationDirection.Right));
+        Assert.Same(remembered, focusManager.FocusedElement);
+        Assert.Equal(WclFocusNavigationMethod.Directional, host.Methods[^1]);
+    }
+
+    [Fact]
     public void FocusScopeMemoryIsPrunedWhenItsVisualSubtreeIsRemoved()
     {
         var root = new WclStackPanel();

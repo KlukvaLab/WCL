@@ -311,8 +311,34 @@ public sealed class WclFocusManager : IDisposable
         return true;
     }
 
+    private bool TryFocusFromNavigation(FrameworkElement candidate, WclFocusNavigationMethod method)
+    {
+        var destinationScope = FindNearestFocusScope(candidate);
+        if (_focusedElement is not null && IsDescendantOrSelf(_focusedElement, destinationScope))
+            return TryFocusCore(candidate, method);
+
+        var remembered = GetFocusedElementForScope(destinationScope);
+        if (remembered is null)
+            return TryFocusCore(candidate, method);
+        if (IsEligibleTabStop(remembered) &&
+            !ReferenceEquals(remembered, _focusedElement) && TryFocusCore(remembered, method))
+            return true;
+
+        // A stale or host-rejected remembered target must not prevent entering the scope.
+        foreach (var fallback in GetTabStops())
+        {
+            if (IsDescendantOrSelf(fallback, destinationScope) &&
+                !ReferenceEquals(fallback, _focusedElement) &&
+                !ReferenceEquals(fallback, remembered) &&
+                TryFocusCore(fallback, method))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Moves focus to the geometrically nearest eligible element in the requested direction.</summary>
-    /// <remarks>Directional navigation requires valid arranged geometry. It maps RenderTransform and RenderTransformOrigin through ancestors, clips geometry against transformed ClipToBounds ancestors, and excludes fully covered candidates using the union of up to 32 front elements that explicitly declare fully opaque rectangular surfaces. It does not wrap.</remarks>
+    /// <remarks>Directional navigation requires valid arranged geometry. It maps RenderTransform and RenderTransformOrigin through ancestors, clips geometry against transformed ClipToBounds ancestors, and excludes fully covered candidates using the union of up to 32 front elements that explicitly declare fully opaque rectangular surfaces. When navigation enters a focus scope from outside, its remembered eligible descendant is restored; a scope without prior memory keeps the selected candidate. It does not wrap.</remarks>
     public bool MoveFocus(WclFocusNavigationDirection direction)
     {
         VerifyUsable();
@@ -367,7 +393,7 @@ public sealed class WclFocusManager : IDisposable
             }
         }
 
-        return best is not null && TryFocusCore(best, WclFocusNavigationMethod.Directional);
+        return best is not null && TryFocusFromNavigation(best, WclFocusNavigationMethod.Directional);
     }
 
     private bool MoveTabFocus(WclFocusNavigationDirection direction)
@@ -387,7 +413,7 @@ public sealed class WclFocusManager : IDisposable
                 if (tabStops.Count == 1) return true;
                 continue;
             }
-            if (TryFocusCore(candidate, WclFocusNavigationMethod.Tab)) return true;
+            if (TryFocusFromNavigation(candidate, WclFocusNavigationMethod.Tab)) return true;
         }
         return false;
     }

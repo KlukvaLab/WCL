@@ -112,6 +112,56 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void NativeTabNavigationRestoresRememberedElementWhenEnteringNestedFocusScope()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Before" />
+                    <StackPanel FocusManager.IsFocusScope="True">
+                        <Button Content="First" />
+                        <Button Content="Remembered" />
+                    </StackPanel>
+                    <Button Content="After" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var before = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var scopePresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[1]);
+        var first = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[0]);
+        var remembered = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[1]);
+        var after = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
+        var runtimeBefore = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var runtimeScope = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+        var runtimeRemembered = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(runtimeScope.VisualChildren[1]);
+        var runtimeAfter = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[2]);
+
+        window.Show();
+        try
+        {
+            var focusManager = Assert.IsType<Wcl.Runtime.WclFocusManager>(presenter.RuntimeFocusManager);
+            Assert.True(focusManager.TryFocus(runtimeRemembered));
+            Assert.True(focusManager.TryFocus(runtimeBefore));
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(remembered.IsFocused);
+            Assert.False(first.IsFocused);
+            Assert.Same(runtimeRemembered, focusManager.FocusedElement);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(after.IsFocused);
+            Assert.False(remembered.IsFocused);
+            Assert.Same(runtimeAfter, focusManager.FocusedElement);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeFocusScopeSupportsLiveOneWayBinding()
     {
         const string xaml = """
