@@ -1683,8 +1683,20 @@ public sealed class WclAvaloniaBuilder
                         runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                     return true;
                 }
-                if (property.TemplateBindingReference is not null)
-                    throw new WclException("AccessKeyManager.AccessKey does not support TemplateBinding in this WCL subset.", property.Source);
+                if (property.TemplateBindingReference is { } templateAccessKey)
+                {
+                    if (templateParents.Count == 0)
+                        throw new WclException("TemplateBinding can be used only inside a ControlTemplate.", property.Source);
+                    if (property.Name != templateAccessKey.Path)
+                        throw new WclException(
+                            $"TemplateBinding path '{templateAccessKey.Path}' must match target property '{property.Name}' in this WCL subset.",
+                            property.Source);
+                    _ = WclTemplateBindingExpression.Bind(
+                        templateParents.Peek(), runtimeElement, templateAccessKey.Path,
+                        value => ApplyAccessKeyValue((string?)value,
+                            "AccessKeyManager.AccessKey TemplateBinding must contain exactly one Unicode text element or be empty."));
+                    return true;
+                }
                 ApplyAccessKeyValue(property.Value,
                     "AccessKeyManager.AccessKey must contain exactly one Unicode text element or be empty.");
                 return true;

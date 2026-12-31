@@ -60,6 +60,7 @@ public sealed class WclTemplateBindingExpression : IDisposable
             nameof(FrameworkElement.Opacity) => () => source.Opacity,
             nameof(FrameworkElement.Focusable) => () => source.Focusable,
             nameof(FrameworkElement.TabIndex) => () => source.TabIndex,
+            "AccessKeyManager.AccessKey" => () => WclAccessKeyManager.GetAccessKey(source),
             "AutomationProperties.Name" => () => source.AutomationName,
             "AutomationProperties.HelpText" => () => source.AutomationHelpText,
             "AutomationProperties.AutomationId" => () => source.AutomationId,

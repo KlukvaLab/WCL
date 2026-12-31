@@ -397,6 +397,40 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeAccessKeyTemplateBindingTracksTemplatedParentChanges()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Йти" AccessKeyManager.AccessKey="й">
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border AccessKeyManager.AccessKey="{TemplateBinding AccessKeyManager.AccessKey}" />
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
+        var templateRoot = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.PresentedContent);
+
+        Assert.Equal("й", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(button));
+        Assert.Equal("й", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(templateRoot));
+
+        Wcl.Runtime.WclAccessKeyManager.SetAccessKey(button, "к");
+        Assert.Equal("к", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(templateRoot));
+
+        Wcl.Runtime.WclAccessKeyManager.SetAccessKey(button, string.Empty);
+        Assert.Equal(string.Empty, Wcl.Runtime.WclAccessKeyManager.GetAccessKey(templateRoot));
+
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeBuilderBindsAccessKeyScopeOwnerAcrossBranchesAndShowsSharedCues()
     {
         const string xaml = """
