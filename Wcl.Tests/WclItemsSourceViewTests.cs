@@ -104,6 +104,26 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ReentrantItemNotificationDuringSubscriptionRemovalDoesNotDuplicateHandler()
+    {
+        var item = new ReentrantItemRemovalModel("Ada");
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name", ItemsSource = new object?[] { item } };
+        Assert.Equal(1, item.ActiveSubscriptions);
+        Assert.Equal(1, item.HandlerCount);
+
+        item.RaiseNotificationOnNextRemove = true;
+        view.ItemsSource = new object?[] { item };
+
+        Assert.Equal("Ada", Assert.Single(view.DisplayValues));
+        Assert.Equal(1, item.ActiveSubscriptions);
+        Assert.Equal(1, item.HandlerCount);
+
+        view.Dispose();
+        Assert.Equal(0, item.ActiveSubscriptions);
+        Assert.Equal(0, item.HandlerCount);
+    }
+
+    [Fact]
     public void ThrowingCollectionSubscriptionAccessorKeepsEnumerableSnapshotUsable()
     {
         var source = new ThrowingCollectionSubscription("first", "second");
@@ -611,6 +631,33 @@ public sealed class WclItemsSourceViewTests
             {
                 _propertyChanged -= value;
                 ActiveSubscriptions--;
+            }
+        }
+    }
+
+    private sealed class ReentrantItemRemovalModel(string name) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private System.ComponentModel.PropertyChangedEventHandler? _propertyChanged;
+        public bool RaiseNotificationOnNextRemove { get; set; }
+        public int ActiveSubscriptions { get; private set; }
+        public int HandlerCount => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public string Name { get; } = name;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+                _propertyChanged += value;
+                ActiveSubscriptions++;
+            }
+            remove
+            {
+                _propertyChanged -= value;
+                ActiveSubscriptions--;
+                if (RaiseNotificationOnNextRemove)
+                {
+                    RaiseNotificationOnNextRemove = false;
+                    value?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Name)));
+                }
             }
         }
     }

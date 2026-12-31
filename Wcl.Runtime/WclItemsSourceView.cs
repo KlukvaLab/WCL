@@ -36,7 +36,7 @@ public sealed class WclItemsSourceView : IDisposable
     private int _generation;
     private bool _refreshPending;
     private long _pendingRefreshRevision;
-    private bool _attachingItemSubscriptions;
+    private bool _updatingItemSubscriptions;
     private bool _raisingChanged;
     private readonly Queue<WclItemsSourceViewChangedEventArgs> _pendingChanged = new();
     private const int MaximumSnapshotItems = 100_000;
@@ -302,10 +302,14 @@ public sealed class WclItemsSourceView : IDisposable
             return;
         }
 
-        DetachObservedItems();
-        _attachingItemSubscriptions = true;
+        // Event accessors are application code and may synchronously raise the event
+        // while a handler is being detached or attached. The snapshot is about to be
+        // rebuilt from the current source, so owner-thread notifications in this window
+        // are already represented by the upcoming projection and must not re-enter it.
+        _updatingItemSubscriptions = true;
         try
         {
+            DetachObservedItems();
             foreach (var item in source.OfType<INotifyPropertyChanged>())
             {
                 if (!_observedItems.Add(item)) continue;
@@ -323,7 +327,7 @@ public sealed class WclItemsSourceView : IDisposable
         }
         finally
         {
-            _attachingItemSubscriptions = false;
+            _updatingItemSubscriptions = false;
         }
 
         var previous = _sourceItems;
@@ -369,10 +373,9 @@ public sealed class WclItemsSourceView : IDisposable
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (_disposed || sender is not INotifyPropertyChanged) return;
-        // A custom add accessor may synchronously raise the event before it has
-        // finished attaching the handler. Display values are read after all adds,
-        // so an owner-thread notification in this narrow window needs no refresh.
-        if (_attachingItemSubscriptions && _dispatcher.CheckAccess()) return;
+        // Notifications raised synchronously by custom add/remove accessors while
+        // rebuilding the observer set are already covered by the snapshot being built.
+        if (_updatingItemSubscriptions && _dispatcher.CheckAccess()) return;
         // A notification already in flight may arrive after an item was detached.
         // Refreshing the current source is harmless and avoids reading the mutable
         // observer set from a worker thread.
