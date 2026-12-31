@@ -324,7 +324,10 @@ public sealed class WclBindingExpression : IDisposable
             }
             var existingValue = finalProperty.GetValue(current);
             if (!IsRefreshCurrent(writeGeneration)) return;
-            if (!Equals(existingValue, value)) finalProperty.SetValue(current, value);
+            var valueChanged = !Equals(existingValue, value);
+            // Equality is user code too; it may dispose the binding or replace its source.
+            if (!IsRefreshCurrent(writeGeneration)) return;
+            if (valueChanged) finalProperty.SetValue(current, value);
         }
         catch (Exception exception)
         {

@@ -989,6 +989,22 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void TwoWayWriteBackDoesNotInvokeSourceSetterAfterEqualityDisposesBinding()
+    {
+        var target = new WclTextBox();
+        var source = new EqualityWriteBackModel(() => target.DisposeBindings());
+        target.DataContext = source;
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty, twoWay: true);
+
+        target.UpdateTextFromPlatform("replacement");
+
+        Assert.Equal(0, source.SetterCalls);
+        Assert.Equal("prior", source.Value.ToString());
+        binding.Dispose();
+    }
+
+    [Fact]
     public void ReentrantTargetValueChangesAreSerializedDuringTwoWayWriteBack()
     {
         var source = new ReentrantTwoWayModel("initial");
@@ -1807,6 +1823,33 @@ public sealed class WclBindingLifecycleTests
             get => _second;
             set { if (_second == value) return; _second = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Second))); }
         }
+    }
+
+    private sealed class EqualityWriteBackModel(Action onEquals)
+    {
+        private object _value = new EqualityWriteBackValue(onEquals);
+        public int SetterCalls { get; private set; }
+        public object Value
+        {
+            get => _value;
+            set
+            {
+                SetterCalls++;
+                _value = value;
+            }
+        }
+    }
+
+    private sealed class EqualityWriteBackValue(Action onEquals)
+    {
+        public override bool Equals(object? obj)
+        {
+            onEquals();
+            return false;
+        }
+
+        public override int GetHashCode() => 0;
+        public override string ToString() => "prior";
     }
 
     private sealed class ReentrantTwoWayModel(string value) : INotifyPropertyChanged
