@@ -1986,62 +1986,122 @@ public sealed class WclAvaloniaBuilder
         }
     }
 
+    private static WclException InvalidBindingValue(WclProperty property, string expected, Exception? inner = null) =>
+        new($"Binding value for '{property.Name}' must be {expected}.", property.Source, inner);
+
     private static double BindingSize(object? value, WclProperty property)
     {
         if (value is null) return double.NaN;
-        if (value is double number && (double.IsNaN(number) || double.IsFinite(number))) return number;
-        var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
-        try { return ParseSize(text); }
-        catch (Exception exception) when (exception is FormatException or ArgumentException or OverflowException)
-        { return double.NaN; }
+
+        double size;
+        if (value is string text && string.Equals(text.Trim(), "Auto", StringComparison.OrdinalIgnoreCase))
+            size = double.NaN;
+        else if (!TryConvertBindingDouble(value, out size))
+            throw InvalidBindingValue(property, "Auto or a finite non-negative number");
+
+        if (double.IsNaN(size) || (double.IsFinite(size) && size >= 0))
+            return size;
+        throw InvalidBindingValue(property, "Auto or a finite non-negative number");
     }
 
     private static WclThickness BindingThickness(object? value, WclProperty property)
     {
-        if (value is WclThickness thickness) return thickness;
-        var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0";
-        try { return ParseRuntimeThickness(text, property.Source); }
-        catch (WclException) { return default; }
+        if (value is null) return default;
+
+        WclThickness thickness;
+        if (value is WclThickness typed)
+        {
+            thickness = typed;
+        }
+        else
+        {
+            try
+            {
+                thickness = ParseRuntimeThickness(
+                    Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
+                    property.Source);
+            }
+            catch (WclException) { throw; }
+            catch (Exception exception) when (exception is FormatException or ArgumentException or OverflowException)
+            {
+                throw InvalidBindingValue(property, "a WclThickness or one, two, or four non-negative numbers", exception);
+            }
+        }
+
+        if (thickness.IsValid) return thickness;
+        throw InvalidBindingValue(property, "a WclThickness with finite non-negative sides");
     }
 
     private static WclTransform? BindingTransform(object? value, WclProperty property) => value switch
     {
         null => null,
         WclTransform transform => transform,
-        _ => throw new WclException($"Binding value for '{property.Name}' must be a WCL transform or null.", property.Source)
+        _ => throw InvalidBindingValue(property, "a WCL transform or null")
     };
 
     private static WclPoint BindingPoint(object? value, WclProperty property)
     {
-        if (value is WclPoint point) return point;
         if (value is null) return new WclPoint(0.5, 0.5);
-        var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
-        var parts = text.Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length == 2 &&
-            double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
-            double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) &&
-            double.IsFinite(x) && double.IsFinite(y))
-            return new WclPoint(x, y);
-        throw new WclException($"Binding value for '{property.Name}' must be a WclPoint or two finite numbers.", property.Source);
+        if (value is WclPoint point)
+            return double.IsFinite(point.X) && double.IsFinite(point.Y)
+                ? point
+                : throw InvalidBindingValue(property, "a WclPoint with finite coordinates");
+
+        if (value is string text)
+        {
+            var parts = text.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 &&
+                double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
+                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) &&
+                double.IsFinite(x) && double.IsFinite(y))
+                return new WclPoint(x, y);
+        }
+
+        throw InvalidBindingValue(property, "a WclPoint or two finite comma-separated numbers");
     }
 
     private static double BindingDouble(object? value, WclProperty property)
     {
-        try
+        // Preserve the established null-to-zero conversion while rejecting malformed,
+        // non-finite, and out-of-range values before they reach the dependency property.
+        if (value is null) return 0d;
+        if (TryConvertBindingDouble(value, out var number) &&
+            double.IsFinite(number) && number is >= 0 and <= 1)
+            return number;
+        throw InvalidBindingValue(property, "a finite number between zero and one");
+    }
+
+    private static bool TryConvertBindingDouble(object value, out double result)
+    {
+        switch (value)
         {
-            var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-            if (double.IsFinite(number)) return number;
+            case double number: result = number; return true;
+            case float number: result = number; return true;
+            case decimal number: result = (double)number; return true;
+            case byte number: result = number; return true;
+            case sbyte number: result = number; return true;
+            case short number: result = number; return true;
+            case ushort number: result = number; return true;
+            case int number: result = number; return true;
+            case uint number: result = number; return true;
+            case long number: result = number; return true;
+            case ulong number: result = number; return true;
+            case string text:
+                return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+            default:
+                result = default;
+                return false;
         }
-        catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException) { }
-        return 1d;
     }
 
     private static int BindingInteger(object? value, WclProperty property)
     {
-        var text = Convert.ToString(value, CultureInfo.InvariantCulture);
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)
-            ? index
-            : -1;
+        if (value is null) return -1;
+        if (value is int integer) return integer;
+        if (int.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        throw InvalidBindingValue(property, "an integer");
     }
 
     private static int BindingMaxLength(object? value, WclProperty property) =>
@@ -2055,40 +2115,30 @@ public sealed class WclAvaloniaBuilder
         throw new WclException("TextBox.MaxLength must be a non-negative integer (zero means unlimited).", source);
     }
 
-    private static bool TryBindingBoolean(object? value, out bool result)
-    {
-        if (value is bool boolean)
-        {
-            result = boolean;
-            return true;
-        }
-        return bool.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), out result);
-    }
-
-    private static bool TryBindingInteger(object? value, out int result) =>
-        int.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Integer,
-            CultureInfo.InvariantCulture, out result);
-
     private static bool? BindingNullableBoolean(object? value, WclProperty property)
     {
         if (value is null) return null;
         if (value is bool boolean) return boolean;
-        if (bool.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), out var parsed)) return parsed;
-        throw new WclException($"Binding value for '{property.Name}' must be Boolean or null.", property.Source);
+        if (value is string text && bool.TryParse(text, out var parsed)) return parsed;
+        throw InvalidBindingValue(property, "Boolean or null");
     }
 
     private static bool BindingBoolean(object? value, WclProperty property)
     {
+        if (value is null) return false;
         if (value is bool boolean) return boolean;
-        if (bool.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), out var parsed)) return parsed;
-        return false;
+        if (value is string text && bool.TryParse(text, out var parsed)) return parsed;
+        throw InvalidBindingValue(property, "a Boolean value");
     }
 
     private static TEnum BindingEnum<TEnum>(object? value, WclProperty property) where TEnum : struct, Enum
     {
-        if (value is TEnum typed) return typed;
-        if (Enum.TryParse<TEnum>(Convert.ToString(value, CultureInfo.InvariantCulture), true, out var parsed) && Enum.IsDefined(parsed)) return parsed;
-        return default;
+        if (value is null) return default;
+        if (value is TEnum typed && Enum.IsDefined(typed)) return typed;
+        if (value is string text &&
+            Enum.TryParse<TEnum>(text, true, out var parsed) && Enum.IsDefined(parsed))
+            return parsed;
+        throw InvalidBindingValue(property, $"a defined {typeof(TEnum).Name} value");
     }
 
     private void ApplyRuntimeLeafProperties(FrameworkElement runtimeElement, WclElement element)

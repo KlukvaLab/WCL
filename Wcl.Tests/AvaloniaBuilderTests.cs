@@ -2304,6 +2304,63 @@ public sealed class AvaloniaBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderRejectsInvalidBindingConversionsWithSourceLocations()
+    {
+        static WclException BuildFailure(string element, string property, object value)
+        {
+            var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><{element} {property}=\"{{Binding Value}}\" /></Window>";
+            return Assert.Throws<WclException>(() =>
+                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { Value = value }));
+        }
+
+        var invalidBoolean = BuildFailure("Button", "IsEnabled", "enabled");
+        Assert.Contains("Binding value for 'IsEnabled' must be a Boolean", invalidBoolean.Message, StringComparison.Ordinal);
+        Assert.True(invalidBoolean.Location.Line > 0);
+
+        var invalidEnum = BuildFailure("Button", "HorizontalAlignment", "Middleish");
+        Assert.Contains("Binding value for 'HorizontalAlignment' must be a defined WclHorizontalAlignment", invalidEnum.Message, StringComparison.Ordinal);
+        Assert.True(invalidEnum.Location.Line > 0);
+
+        var invalidSize = BuildFailure("Button", "Width", "wide");
+        Assert.Contains("Binding value for 'Width' must be Auto or a finite non-negative number", invalidSize.Message, StringComparison.Ordinal);
+
+        var invalidThickness = BuildFailure("Border", "Margin", "1, nope");
+        Assert.Contains("Binding value for 'Margin' must be a WclThickness", invalidThickness.Message, StringComparison.Ordinal);
+        Assert.True(invalidThickness.Location.Line > 0);
+
+        var invalidTypedThickness = BuildFailure("Border", "Padding", new WclThickness(-1));
+        Assert.Contains("Binding value for 'Padding' must be a WclThickness with finite non-negative sides", invalidTypedThickness.Message, StringComparison.Ordinal);
+
+        var invalidPoint = BuildFailure("Border", "RenderTransformOrigin", new WclPoint(0.5, double.NaN));
+        Assert.Contains("Binding value for 'RenderTransformOrigin' must be a WclPoint with finite coordinates", invalidPoint.Message, StringComparison.Ordinal);
+
+        var invalidOpacity = BuildFailure("Button", "Opacity", 1.5);
+        Assert.Contains("Binding value for 'Opacity' must be a finite number between zero and one", invalidOpacity.Message, StringComparison.Ordinal);
+
+        var invalidIndex = BuildFailure("ComboBox", "SelectedIndex", "first");
+        Assert.Contains("Binding value for 'SelectedIndex' must be an integer", invalidIndex.Message, StringComparison.Ordinal);
+
+        var invalidNullableBoolean = BuildFailure("CheckBox", "IsChecked", "sometimes");
+        Assert.Contains("Binding value for 'IsChecked' must be Boolean or null", invalidNullableBoolean.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuilderBindingConversionFailureKeepsPreviousTargetValueAndCanRecover()
+    {
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Button Opacity="{Binding Fade}" /></Window>""";
+        var model = new FrameworkBindingModel { Fade = 0.4 };
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
+
+        var exception = Assert.Throws<WclException>(() => model.Fade = 1.5);
+        Assert.Contains("Binding value for 'Opacity' must be a finite number between zero and one", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0.4, button.Opacity);
+
+        model.Fade = 0.75;
+        Assert.Equal(0.75, button.Opacity);
+    }
+
+    [Fact]
     public void RuntimeBuilderMaterializesFrameworkBindingsForPanelsAndBorder()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel Width="{Binding PanelWidth}"><Border Width="{Binding BorderWidth}" /></StackPanel></Window>""";
