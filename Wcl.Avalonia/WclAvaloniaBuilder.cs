@@ -2283,7 +2283,11 @@ public sealed class WclAvaloniaBuilder
                         checkBox.IsChecked = bool.Parse(value);
                         break;
                     case "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
-                        checkBox.IsThreeState = bool.Parse(value);
+                        checkBox.IsThreeState = property.StaticResourceReference is null
+                            ? bool.Parse(value)
+                            : ResolveResourceValue(property) is bool isThreeState
+                                ? isThreeState
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean for CheckBox.IsThreeState.", property.Source);
                         break;
                     case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
                         comboBox.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
@@ -2292,13 +2296,25 @@ public sealed class WclAvaloniaBuilder
                         listView.SelectedIndex = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
                         break;
                     case "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer:
-                        scrollViewer.HorizontalScrollBarVisibility = Enum.Parse<WclScrollBarVisibility>(value, true);
+                        scrollViewer.HorizontalScrollBarVisibility = property.StaticResourceReference is null
+                            ? Enum.Parse<WclScrollBarVisibility>(value, true)
+                            : ResolveResourceValue(property) is WclScrollBarVisibility horizontalVisibility
+                                ? horizontalVisibility
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to WclScrollBarVisibility.", property.Source);
                         break;
                     case "VerticalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer:
-                        scrollViewer.VerticalScrollBarVisibility = Enum.Parse<WclScrollBarVisibility>(value, true);
+                        scrollViewer.VerticalScrollBarVisibility = property.StaticResourceReference is null
+                            ? Enum.Parse<WclScrollBarVisibility>(value, true)
+                            : ResolveResourceValue(property) is WclScrollBarVisibility verticalVisibility
+                                ? verticalVisibility
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to WclScrollBarVisibility.", property.Source);
                         break;
                     case "BringIntoViewOnFocusChange" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer:
-                        scrollViewer.BringIntoViewOnFocusChange = bool.Parse(value);
+                        scrollViewer.BringIntoViewOnFocusChange = property.StaticResourceReference is null
+                            ? bool.Parse(value)
+                            : ResolveResourceValue(property) is bool bringIntoView
+                                ? bringIntoView
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean.", property.Source);
                         break;
                     case "Text" when runtimeElement is WclTextBlock textBlock:
                         textBlock.Text = property.Value;
@@ -3322,6 +3338,9 @@ public sealed class WclAvaloniaBuilder
                         "IsReadOnly" when resource is bool isReadOnly => isReadOnly,
                         "AcceptsReturn" when resource is bool acceptsReturn => acceptsReturn,
                         "TextWrapping" when resource is WclTextWrapping wrapping => wrapping,
+                        "IsThreeState" when resource is bool isThreeState => isThreeState,
+                        "BringIntoViewOnFocusChange" when resource is bool bringIntoView => bringIntoView,
+                        "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" when resource is WclScrollBarVisibility scrollVisibility => scrollVisibility,
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
                     };
                 }
@@ -3511,6 +3530,26 @@ public sealed class WclAvaloniaBuilder
                         maxLengthResource.Key,
                         value => dynamicMaxLengthTextBox.SetValueFromStyle(
                             Wcl.Runtime.WclTextBox.MaxLengthProperty, setter, ParseTextBoxMaxLength(value, source)),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "IsThreeState" when setter.Value is WclDynamicResourceReference threeStateResource && target is Wcl.Runtime.WclCheckBox dynamicCheckBox:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        threeStateResource.Key,
+                        value => dynamicCheckBox.SetValueFromStyle(Wcl.Runtime.WclCheckBox.IsThreeStateProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "BringIntoViewOnFocusChange" when setter.Value is WclDynamicResourceReference bringIntoViewResource && target is Wcl.Runtime.WclScrollViewer dynamicScrollViewer:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        bringIntoViewResource.Key,
+                        value => dynamicScrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.BringIntoViewOnFocusChangeProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "HorizontalScrollBarVisibility" when setter.Value is WclDynamicResourceReference horizontalVisibilityResource && target is Wcl.Runtime.WclScrollViewer horizontalScrollViewer:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclScrollBarVisibility>(
+                        horizontalVisibilityResource.Key,
+                        value => horizontalScrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.HorizontalScrollBarVisibilityProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "VerticalScrollBarVisibility" when setter.Value is WclDynamicResourceReference verticalVisibilityResource && target is Wcl.Runtime.WclScrollViewer verticalScrollViewer:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclScrollBarVisibility>(
+                        verticalVisibilityResource.Key,
+                        value => verticalScrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.VerticalScrollBarVisibilityProperty, setter, value),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "HorizontalAlignment" when setter.Value is WclHorizontalAlignment horizontal:
                     target.SetValueFromStyle(FrameworkElement.HorizontalAlignmentProperty, setter, horizontal); break;
@@ -3809,6 +3848,22 @@ public sealed class WclAvaloniaBuilder
                     key, value => maxLengthTextBox.MaxLength = ParseTextBoxMaxLength(value, property.Source),
                     runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => checkBox.IsThreeState = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "BringIntoViewOnFocusChange" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => scrollViewer.BringIntoViewOnFocusChange = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer horizontalScrollViewer:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclScrollBarVisibility>(
+                    key, value => horizontalScrollViewer.HorizontalScrollBarVisibility = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
+            case "VerticalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer verticalScrollViewer:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclScrollBarVisibility>(
+                    key, value => verticalScrollViewer.VerticalScrollBarVisibility = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "RenderTransform":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclTransform>(
                     key, value => runtimeElement.RenderTransform = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -3837,7 +3892,7 @@ public sealed class WclAvaloniaBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -3932,10 +3987,10 @@ public sealed class WclAvaloniaBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "Margin" or "Width" or "Height" or "Opacity" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }

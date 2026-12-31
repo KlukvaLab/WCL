@@ -861,7 +861,7 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2905,6 +2905,75 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Set("LiveWrapping", WclTextWrapping.NoWrap);
         Assert.True(boxes[1].AcceptsReturn);
         Assert.Equal(WclTextWrapping.Wrap, boxes[1].TextWrapping);
+    }
+
+    [Fact]
+    public void RuntimeBuilderSupportsStaticAndDynamicCheckBoxAndScrollViewerResources()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Boolean x:Key="StaticThreeState">True</x:Boolean>
+                    <Style TargetType="CheckBox">
+                        <Setter Property="IsThreeState" Value="{StaticResource StaticThreeState}" />
+                    </Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="HorizontalScrollBarVisibility" Value="{DynamicResource StyleHorizontal}" />
+                        <Setter Property="VerticalScrollBarVisibility" Value="{DynamicResource StyleVertical}" />
+                        <Setter Property="BringIntoViewOnFocusChange" Value="{DynamicResource StyleBringIntoView}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <CheckBox IsThreeState="{StaticResource StaticThreeState}" />
+                    <CheckBox IsThreeState="{DynamicResource LiveThreeState}" />
+                    <ScrollViewer HorizontalScrollBarVisibility="{StaticResource StaticHorizontal}"
+                                  VerticalScrollBarVisibility="{DynamicResource LiveVertical}"
+                                  BringIntoViewOnFocusChange="{StaticResource StaticBringIntoView}" />
+                    <ScrollViewer />
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("StaticThreeState", true);
+        resources.Add("LiveThreeState", false);
+        resources.Add("StaticHorizontal", WclScrollBarVisibility.Hidden);
+        resources.Add("LiveVertical", WclScrollBarVisibility.Disabled);
+        resources.Add("StaticBringIntoView", false);
+        resources.Add("StyleHorizontal", WclScrollBarVisibility.Auto);
+        resources.Add("StyleVertical", WclScrollBarVisibility.Visible);
+        resources.Add("StyleBringIntoView", true);
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var checkBoxes = root.VisualChildren.OfType<Wcl.Runtime.WclCheckBox>().ToArray();
+        var scrollViewers = root.VisualChildren.OfType<Wcl.Runtime.WclScrollViewer>().ToArray();
+
+        Assert.Equal(new[] { true, false }, checkBoxes.Select(x => x.IsThreeState));
+        Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewers[0].HorizontalScrollBarVisibility);
+        Assert.Equal(WclScrollBarVisibility.Disabled, scrollViewers[0].VerticalScrollBarVisibility);
+        Assert.False(scrollViewers[0].BringIntoViewOnFocusChange);
+        Assert.Equal(WclScrollBarVisibility.Auto, scrollViewers[1].HorizontalScrollBarVisibility);
+        Assert.Equal(WclScrollBarVisibility.Visible, scrollViewers[1].VerticalScrollBarVisibility);
+        Assert.True(scrollViewers[1].BringIntoViewOnFocusChange);
+
+        resources.Set("LiveThreeState", true);
+        resources.Set("LiveVertical", WclScrollBarVisibility.Hidden);
+        resources.Set("StyleHorizontal", WclScrollBarVisibility.Disabled);
+        resources.Set("StyleBringIntoView", false);
+        Assert.True(checkBoxes[1].IsThreeState);
+        Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewers[0].VerticalScrollBarVisibility);
+        Assert.Equal(WclScrollBarVisibility.Disabled, scrollViewers[1].HorizontalScrollBarVisibility);
+        Assert.False(scrollViewers[1].BringIntoViewOnFocusChange);
+
+        window.Show();
+        window.Close();
+        resources.Set("LiveThreeState", false);
+        resources.Set("LiveVertical", WclScrollBarVisibility.Visible);
+        Assert.True(checkBoxes[1].IsThreeState);
+        Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewers[0].VerticalScrollBarVisibility);
     }
 
     [Fact]
