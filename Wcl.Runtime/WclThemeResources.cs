@@ -201,6 +201,9 @@ public partial class FrameworkElement
 
         private void ApplyValue(T value)
         {
+            // A diagnostic callback or another application-controlled callback may
+            // dispose the expression before a fallback/value application resumes.
+            if (_disposed) return;
             if (_hasValue && EqualityComparer<T>.Default.Equals(_lastValue!, value)) return;
             try
             {

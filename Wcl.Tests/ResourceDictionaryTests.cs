@@ -529,6 +529,22 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void DynamicResourceDoesNotApplyFallbackAfterDiagnosticSinkDisposesExpression()
+    {
+        var root = new WclStackPanel();
+        root.Resources.Add("Accent", "initial");
+        var observed = new List<string>();
+        IDisposable? binding = null;
+        var sink = new CallbackResourceDiagnosticSink(() => binding!.Dispose());
+        binding = root.BindDynamicResourceWithFallback("Accent", "fallback", observed.Add, diagnosticSink: sink);
+
+        root.Resources.Set("Accent", 42);
+
+        Assert.Equal(new[] { "initial" }, observed);
+        binding.Dispose();
+    }
+
+    [Fact]
     public void DynamicResourceStopsNonStabilizingReentrantRefreshCycle()
     {
         var root = new WclStackPanel();
@@ -632,6 +648,11 @@ public sealed class ThemeResourceTests
         dispatcher.Drain();
 
         Assert.Equal(new[] { "before", "recovered" }, observed);
+    }
+
+    private sealed class CallbackResourceDiagnosticSink(Action callback) : IWclRuntimeDiagnosticSink
+    {
+        public void Report(WclRuntimeDiagnostic diagnostic) => callback();
     }
 
     private sealed class RecordingResourceDiagnosticSink : IWclRuntimeDiagnosticSink

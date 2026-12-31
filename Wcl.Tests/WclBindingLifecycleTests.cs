@@ -1555,6 +1555,44 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void OneTimeBindingDoesNotApplyAfterGetterDisposesItself()
+    {
+        var source = new ReentrantDisposeGetterModel();
+        var target = new WclTextBlock { DataContext = source };
+        var appliedValues = new List<string?>();
+        source.OnRead = target.DisposeBindings;
+
+        _ = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        }, oneTime: true);
+
+        Assert.Empty(appliedValues);
+        Assert.Equal(string.Empty, target.Text);
+    }
+
+    [Fact]
+    public void OneTimeFallbackIsNotAppliedWhenDiagnosticSinkDisposesBinding()
+    {
+        var source = new ToggleThrowingGetterModel { Throw = true };
+        var target = new WclTextBlock { DataContext = source };
+        var appliedValues = new List<string?>();
+
+        _ = WclBindingExpression.Bind(target, "Value", value =>
+        {
+            var text = value?.ToString();
+            appliedValues.Add(text);
+            target.Text = text ?? string.Empty;
+        }, fallbackValue: "fallback", hasFallbackValue: true, oneTime: true,
+            diagnosticSink: new CallbackDiagnosticSink(target.DisposeBindings));
+
+        Assert.Empty(appliedValues);
+        Assert.Equal(string.Empty, target.Text);
+    }
+
+    [Fact]
     public void FailedInitialApplyCleansUpSourceSubscription()
     {
         var source = new ObservableValue("initial");
@@ -1593,6 +1631,11 @@ public sealed class WclBindingLifecycleTests
     {
         public List<WclRuntimeDiagnostic> Diagnostics { get; } = new();
         public void Report(WclRuntimeDiagnostic diagnostic) => Diagnostics.Add(diagnostic);
+    }
+
+    private sealed class CallbackDiagnosticSink(Action callback) : IWclRuntimeDiagnosticSink
+    {
+        public void Report(WclRuntimeDiagnostic diagnostic) => callback();
     }
 
     private sealed class ThrowingDiagnosticSink : IWclRuntimeDiagnosticSink

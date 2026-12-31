@@ -739,30 +739,63 @@ public sealed class WclBindingExpression : IDisposable
 
     private void ApplyOneTimeSnapshot()
     {
+        int refreshGeneration;
+        lock (_dispatchGate)
+        {
+            if (_disposed) return;
+            refreshGeneration = _dispatchGeneration;
+        }
+
         object? value;
         try
         {
             object? current = _sourceResolver();
-            if (current is null) { ApplyFallback(); return; }
+            if (!IsRefreshCurrent(refreshGeneration)) return;
+            if (current is null)
+            {
+                ApplyFallbackIfCurrent(refreshGeneration);
+                return;
+            }
+
             for (var index = 0; index < _segments.Length; index++)
             {
-                if (current is null) { ApplyFallback(); return; }
+                if (!IsRefreshCurrent(refreshGeneration)) return;
+                if (current is null)
+                {
+                    ApplyFallbackIfCurrent(refreshGeneration);
+                    return;
+                }
+
                 var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
-                if (property is null) { ApplyFallback(); return; }
+                if (!IsRefreshCurrent(refreshGeneration)) return;
+                if (property is null)
+                {
+                    ApplyFallbackIfCurrent(refreshGeneration);
+                    return;
+                }
+
                 current = property.GetValue(current);
-                if (current is null && index < _segments.Length - 1) { ApplyFallback(); return; }
+                if (!IsRefreshCurrent(refreshGeneration)) return;
+                if (current is null && index < _segments.Length - 1)
+                {
+                    ApplyFallbackIfCurrent(refreshGeneration);
+                    return;
+                }
             }
             value = current is null && _hasTargetNullValue ? _targetNullValue : current;
         }
         catch (Exception exception)
         {
+            if (!IsRefreshCurrent(refreshGeneration)) return;
             ReportDiagnostic(WclRuntimeDiagnosticCodes.BindingSourceReadFailed,
                 WclDiagnosticSeverity.Warning,
                 $"OneTime binding '{Path}' could not read its source; the configured fallback value was applied.",
                 "OneTimeSnapshot", Path, exception);
-            ApplyFallback();
+            ApplyFallbackIfCurrent(refreshGeneration);
             return;
         }
+
+        if (!IsRefreshCurrent(refreshGeneration)) return;
         _apply(value);
     }
 
