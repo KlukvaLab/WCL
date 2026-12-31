@@ -1966,7 +1966,7 @@ public sealed class WclAvaloniaBuilder
     {
         if (property.StaticResourceReference is { } reference)
             return ResolveResourceValue(reference.Key, property.Source) is WclPoint point
-                ? point
+                ? ValidatePointResourceValue(point, property)
                 : throw new WclException($"StaticResource '{reference.Key}' is not a Point.", property.Source);
 
         var parts = property.Value.Split(',', StringSplitOptions.TrimEntries);
@@ -4045,8 +4045,8 @@ public sealed class WclAvaloniaBuilder
                     if (number.StaticResourceReference is not null)
                         throw new WclException("A Double resource cannot itself use StaticResource in this subset.", number.Source);
                     if (!double.TryParse(number.Value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ||
-                        !double.IsFinite(parsed) || parsed < 0)
-                        throw new WclException($"Invalid Double resource value '{number.Value}'. Values must be finite and non-negative.", number.Source);
+                        !double.IsFinite(parsed))
+                        throw new WclException($"Invalid Double resource value '{number.Value}'. Values must be finite.", number.Source);
                     value = parsed;
                     break;
                 }
@@ -4134,7 +4134,8 @@ public sealed class WclAvaloniaBuilder
                 return true;
             case "Padding":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(
-                    key, value => runtimeElement.Padding = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                    key, value => runtimeElement.Padding = ValidateThicknessResourceValue(value, property),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox acceptsReturnTextBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
@@ -4203,19 +4204,28 @@ public sealed class WclAvaloniaBuilder
                 return true;
             case "RenderTransformOrigin":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclPoint>(
-                    key, value => runtimeElement.RenderTransformOrigin = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                    key, value => runtimeElement.RenderTransformOrigin = ValidatePointResourceValue(value, property),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Margin":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key, value => runtimeElement.Margin = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclThickness>(key,
+                    value => runtimeElement.Margin = ValidateThicknessResourceValue(value, property),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Width":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Width = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key,
+                    value => runtimeElement.Width = ValidateNumericResourceValue(value, property),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Height":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Height = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key,
+                    value => runtimeElement.Height = ValidateNumericResourceValue(value, property),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "Opacity":
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key, value => runtimeElement.Opacity = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(key,
+                    value => runtimeElement.Opacity = ValidateNumericResourceValue(value, property),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "IsHitTestVisible":
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(key, value => runtimeElement.IsHitTestVisible = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -4246,15 +4256,42 @@ public sealed class WclAvaloniaBuilder
             throw new WclException(
                 $"StaticResource '{property.StaticResourceReference.Key}' has a value type that is not Double, but property '{property.Name}' requires Double.",
                 property.Source);
+        return ValidateNumericResourceValue(number, property);
+    }
+
+    private static double ValidateNumericResourceValue(double number, WclProperty property)
+    {
         if (!double.IsFinite(number))
             throw new WclException(
-                $"StaticResource '{property.StaticResourceReference.Key}' must contain a finite Double value.",
+                $"Resource value for '{property.Name}' must contain a finite Double value.",
+                property.Source);
+        if ((property.Name is "Width" or "Height") && number < 0)
+            throw new WclException(
+                $"Resource value for '{property.Name}' must be non-negative.",
                 property.Source);
         if (property.Name == "Opacity" && !IsValidOpacity(number))
             throw new WclException(
-                $"StaticResource '{property.StaticResourceReference.Key}' must contain an Opacity value between zero and one.",
+                "Opacity resource values must be between zero and one.",
                 property.Source);
         return number;
+    }
+
+    private static WclThickness ValidateThicknessResourceValue(WclThickness value, WclProperty property)
+    {
+        if (!value.IsValid)
+            throw new WclException(
+                $"Resource value for '{property.Name}' must contain finite, non-negative Thickness sides and finite horizontal / vertical totals.",
+                property.Source);
+        return value;
+    }
+
+    private static WclPoint ValidatePointResourceValue(WclPoint value, WclProperty property)
+    {
+        if (!double.IsFinite(value.X) || !double.IsFinite(value.Y))
+            throw new WclException(
+                $"Resource value for '{property.Name}' must contain finite Point coordinates.",
+                property.Source);
+        return value;
     }
 
     private double ParseSizeProperty(WclProperty property)

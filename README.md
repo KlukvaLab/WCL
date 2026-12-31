@@ -64,7 +64,11 @@ separators) regardless of the host locale. Grid lengths are parsed identically b
 Runtime and legacy Avalonia builders. Width / Height accept Auto or finite non-negative
 numbers; Opacity is finite and constrained to 0..1. Thickness sides and their horizontal /
 vertical totals must be finite and non-negative. Grid definition minimums are finite and
-non-negative, while maximums additionally allow positive infinity. x:Name and the
+non-negative, while maximums additionally allow positive infinity. `x:Double` resources
+accept any finite signed number; the target property applies its own constraints (dimensions
+are non-negative, Opacity is in 0..1, and transform components may be negative). Dynamic
+resource updates use the same property-specific validation and keep the last valid target
+value when a replacement is rejected. x:Name and the
 unqualified Name alias are retained as the element name.
 
 Button.Click is represented in the IR. Executing code-behind is deliberately

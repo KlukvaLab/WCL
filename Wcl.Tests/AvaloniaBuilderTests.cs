@@ -945,7 +945,47 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("finite and non-negative", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("finite", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DoubleResourcesAllowNegativeTransformValuesButRejectNegativeDimensions()
+    {
+        const string transformXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Double x:Key="NegativeOffset">-12.5</x:Double>
+                </Window.Resources>
+                <Grid>
+                    <Button>
+                        <Button.RenderTransform>
+                            <TranslateTransform X="{StaticResource NegativeOffset}" Y="0" />
+                        </Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var transformWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(transformXaml));
+        var transformPresenter = Assert.IsType<WclAvaloniaPresenter>(transformWindow.Content);
+        var transformGrid = Assert.IsType<WclGrid>(transformPresenter.RuntimeRoot);
+        var transformButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(transformGrid.VisualChildren));
+        var translate = Assert.IsType<WclTranslateTransform>(transformButton.RenderTransform);
+        Assert.Equal(-12.5, translate.X);
+
+        const string negativeWidthXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:Double x:Key="NegativeWidth">-12.5</x:Double>
+                </Window.Resources>
+                <Button Width="{StaticResource NegativeWidth}" />
+            </Window>
+            """;
+        var widthException = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(negativeWidthXaml)));
+        Assert.Contains("non-negative", widthException.Message, StringComparison.Ordinal);
+        Assert.True(widthException.Location.Line > 0);
     }
 
     [Fact]
@@ -1005,7 +1045,7 @@ public sealed class AvaloniaBuilderTests
         var resourceException = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder(applicationResources: resources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(staticResourceXaml)));
-        Assert.Contains("Opacity value between zero and one", resourceException.Message, StringComparison.Ordinal);
+        Assert.Contains("Opacity resource values must be between zero and one", resourceException.Message, StringComparison.Ordinal);
         Assert.True(resourceException.Location.Line > 0);
     }
 
@@ -1145,6 +1185,108 @@ public sealed class AvaloniaBuilderTests
                 .BuildRuntimeWindow(WclXamlParser.Parse(doubleXaml)));
         Assert.Contains("finite Double", doubleException.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(doubleException.Location.Line > 0);
+    }
+
+    [Fact]
+    public void DynamicNumericResourcesRejectInvalidWidthAndOpacityWithoutChangingTargets()
+    {
+        const string widthXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Width="{DynamicResource DynamicWidth}" />
+                </Grid>
+            </Window>
+            """;
+        var widthResources = new WclResourceDictionary();
+        widthResources.Add("DynamicWidth", 80d);
+        var widthWindow = new WclAvaloniaBuilder(applicationResources: widthResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(widthXaml));
+        var widthPresenter = Assert.IsType<WclAvaloniaPresenter>(widthWindow.Content);
+        var widthGrid = Assert.IsType<WclGrid>(widthPresenter.RuntimeRoot);
+        var widthButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(widthGrid.VisualChildren));
+        Assert.Equal(80d, widthButton.Width);
+
+        var nonFiniteWidth = Assert.Throws<WclException>(() => widthResources.Set("DynamicWidth", double.NaN));
+        Assert.Contains("finite Double", nonFiniteWidth.Message, StringComparison.Ordinal);
+        Assert.True(nonFiniteWidth.Location.Line > 0);
+        Assert.Equal(80d, widthButton.Width);
+
+        var negativeWidth = Assert.Throws<WclException>(() => widthResources.Set("DynamicWidth", -1d));
+        Assert.Contains("non-negative", negativeWidth.Message, StringComparison.Ordinal);
+        Assert.True(negativeWidth.Location.Line > 0);
+        Assert.Equal(80d, widthButton.Width);
+
+        // Restore the width resource before exercising the independent Opacity expression.
+        widthResources.Set("DynamicWidth", 80d);
+
+        const string opacityXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Opacity="{DynamicResource DynamicOpacity}" />
+                </Grid>
+            </Window>
+            """;
+        var opacityResources = new WclResourceDictionary();
+        opacityResources.Add("DynamicOpacity", 0.5d);
+        var opacityWindow = new WclAvaloniaBuilder(applicationResources: opacityResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(opacityXaml));
+        var opacityPresenter = Assert.IsType<WclAvaloniaPresenter>(opacityWindow.Content);
+        var opacityGrid = Assert.IsType<WclGrid>(opacityPresenter.RuntimeRoot);
+        var opacityButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(opacityGrid.VisualChildren));
+        Assert.Equal(0.5d, opacityButton.Opacity);
+
+        var invalidOpacity = Assert.Throws<WclException>(() => opacityResources.Set("DynamicOpacity", 1.5d));
+        Assert.Contains("between zero and one", invalidOpacity.Message, StringComparison.Ordinal);
+        Assert.True(invalidOpacity.Location.Line > 0);
+        Assert.Equal(0.5d, opacityButton.Opacity);
+    }
+
+    [Fact]
+    public void DynamicThicknessAndPointResourcesRejectInvalidValuesWithoutChangingTargets()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Border Margin="{DynamicResource LiveMargin}"
+                            Padding="{DynamicResource LivePadding}"
+                            RenderTransformOrigin="{DynamicResource LiveOrigin}" />
+                </Grid>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("LiveMargin", new WclThickness(1, 2, 3, 4));
+        resources.Add("LivePadding", new WclThickness(4, 3, 2, 1));
+        resources.Add("LiveOrigin", new WclPoint(0.25, 0.75));
+
+        var window = new WclAvaloniaBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+        var border = Assert.IsAssignableFrom<WclBorder>(Assert.Single(grid.VisualChildren));
+
+        Assert.Equal(new WclThickness(1, 2, 3, 4), border.Margin);
+        Assert.Equal(new WclThickness(4, 3, 2, 1), border.Padding);
+        Assert.Equal(new WclPoint(0.25, 0.75), border.RenderTransformOrigin);
+
+        var invalidThickness = Assert.Throws<WclException>(() =>
+            resources.Set("LiveMargin", new WclThickness(double.NaN, 0, 0, 0)));
+        Assert.Contains("Thickness sides", invalidThickness.Message, StringComparison.Ordinal);
+        Assert.True(invalidThickness.Location.Line > 0);
+        Assert.Equal(new WclThickness(1, 2, 3, 4), border.Margin);
+        resources.Set("LiveMargin", new WclThickness(1, 2, 3, 4));
+
+        var invalidPadding = Assert.Throws<WclException>(() =>
+            resources.Set("LivePadding", new WclThickness(0, -1, 0, 0)));
+        Assert.Contains("Thickness sides", invalidPadding.Message, StringComparison.Ordinal);
+        Assert.True(invalidPadding.Location.Line > 0);
+        Assert.Equal(new WclThickness(4, 3, 2, 1), border.Padding);
+        resources.Set("LivePadding", new WclThickness(4, 3, 2, 1));
+
+        var invalidPoint = Assert.Throws<WclException>(() =>
+            resources.Set("LiveOrigin", new WclPoint(double.PositiveInfinity, 0.5)));
+        Assert.Contains("finite Point coordinates", invalidPoint.Message, StringComparison.Ordinal);
+        Assert.True(invalidPoint.Location.Line > 0);
+        Assert.Equal(new WclPoint(0.25, 0.75), border.RenderTransformOrigin);
     }
 
     [Fact]
