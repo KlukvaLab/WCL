@@ -861,7 +861,7 @@ public sealed class AvaloniaBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1315,6 +1315,7 @@ internal sealed class WclAvaloniaTextBoxProxy : WclTextBox, IWclAvaloniaRuntimeC
     {
         if (!WclAvaloniaControlSync.EnsureUiThread(this, SyncToNative)) return;
         if (NativeControl.Text != Text) NativeControl.Text = Text;
+        NativeControl.PlaceholderText = PlaceholderText;
         NativeControl.Padding = new Thickness(Padding.Left, Padding.Top, Padding.Right, Padding.Bottom);
         NativeControl.TextWrapping = TextWrapping == WclTextWrapping.Wrap
             ? global::Avalonia.Media.TextWrapping.Wrap

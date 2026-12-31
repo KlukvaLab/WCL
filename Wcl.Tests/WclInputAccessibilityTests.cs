@@ -516,6 +516,73 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void RuntimeXamlUidLocalizesTextBoxPlaceholderTextAndPreservesExplicitExpressions()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <x:String x:Key="StaticHint">Static prompt</x:String>
+                    <Style x:Key="InputStyle" TargetType="TextBox">
+                        <Setter Property="PlaceholderText" Value="Style prompt" />
+                    </Style>
+                    <Style x:Key="DynamicInputStyle" TargetType="TextBox">
+                        <Setter Property="PlaceholderText" Value="{DynamicResource StyledDynamicHint}" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel>
+                    <TextBox x:Uid="Search" PlaceholderText="Search by name" />
+                    <TextBox x:Uid="StaticSearch" PlaceholderText="{StaticResource StaticHint}" />
+                    <TextBox x:Uid="DynamicSearch" PlaceholderText="{DynamicResource DynamicHint}" />
+                    <TextBox x:Uid="BoundSearch" PlaceholderText="{Binding Prompt}" />
+                    <TextBox x:Uid="StyledSearch" Style="{StaticResource InputStyle}" />
+                    <TextBox Style="{StaticResource DynamicInputStyle}" />
+                </StackPanel>
+            </Window>
+            """;
+        var applicationResources = new Wcl.Runtime.WclResourceDictionary();
+        applicationResources.Add("DynamicHint", "Dynamic prompt");
+        applicationResources.Add("StaticSearch.PlaceholderText", "Ignored static localization");
+        applicationResources.Add("DynamicSearch.PlaceholderText", "Ignored dynamic localization");
+        applicationResources.Add("BoundSearch.PlaceholderText", "Ignored binding localization");
+        applicationResources.Add("StyledDynamicHint", "Dynamic style prompt");
+        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext: new { Prompt = "Bound prompt" });
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var root = presenter.RuntimeRoot;
+        var textBoxes = root.VisualChildren.Cast<Wcl.Runtime.WclTextBox>().ToArray();
+        Assert.Equal(6, textBoxes.Length);
+
+        Assert.Equal("Search by name", textBoxes[0].PlaceholderText);
+        Assert.Equal("Static prompt", textBoxes[1].PlaceholderText);
+        Assert.Equal("Dynamic prompt", textBoxes[2].PlaceholderText);
+        Assert.Equal("Bound prompt", textBoxes[3].PlaceholderText);
+        Assert.Equal("Style prompt", textBoxes[4].PlaceholderText);
+        Assert.Equal("Dynamic style prompt", textBoxes[5].PlaceholderText);
+
+        var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(
+            textBoxes[0].GetType().GetProperty("NativeControl")!.GetValue(textBoxes[0]));
+        Assert.Equal("Search by name", nativeTextBox.PlaceholderText);
+
+        applicationResources.Set("Search.PlaceholderText", "Localized search");
+        applicationResources.Set("StyledSearch.PlaceholderText", "Localized styled search");
+        root.Resources.Set("DynamicHint", "Updated dynamic prompt");
+        root.Resources.Set("StyledDynamicHint", "Updated dynamic style prompt");
+        Assert.Equal("Localized search", textBoxes[0].PlaceholderText);
+        Assert.Equal("Localized styled search", textBoxes[4].PlaceholderText);
+        Assert.Equal("Updated dynamic prompt", textBoxes[2].PlaceholderText);
+        Assert.Equal("Updated dynamic style prompt", textBoxes[5].PlaceholderText);
+        Assert.Equal("Localized search", nativeTextBox.PlaceholderText);
+
+        applicationResources.Remove("Search.PlaceholderText");
+        applicationResources.Remove("StyledSearch.PlaceholderText");
+        Assert.Equal("Search by name", textBoxes[0].PlaceholderText);
+        Assert.Equal("Style prompt", textBoxes[4].PlaceholderText);
+
+        window.Close();
+    }
+
+    [Fact]
     public void LocalizationManagerSwitchesXamlLanguageWithoutRebuildingTheWindow()
     {
         const string xaml = """
