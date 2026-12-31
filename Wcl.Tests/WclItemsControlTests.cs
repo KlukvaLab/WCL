@@ -116,10 +116,12 @@ public sealed class WclItemsControlTests
     }
 
     [Fact]
-    public void ItemsControlItemTemplateSelectorMatchesExactRuntimeTypesAndFallback()
+    public void ItemsControlItemTemplateSelectorMatchesExactAndAssignableRuntimeTypesAndFallback()
     {
         var personType = typeof(SelectorPerson).FullName!;
         var orderType = typeof(SelectorOrder).FullName!;
+        var animalType = typeof(SelectorAnimal).FullName!;
+        var canineType = typeof(SelectorCanine).FullName!;
         var xaml = $$"""
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <Grid>
@@ -128,6 +130,8 @@ public sealed class WclItemsControlTests
                             <DataTemplateSelector>
                                 <DataTemplate DataType="{{personType}}"><TextBlock Text="{Binding Name}" /></DataTemplate>
                                 <DataTemplate DataType="{{orderType}}"><TextBlock Text="{Binding Code}" /></DataTemplate>
+                                <DataTemplate DataType="{{animalType}}"><TextBlock Text="animal" /></DataTemplate>
+                                <DataTemplate DataType="{{canineType}}"><TextBlock Text="canine" /></DataTemplate>
                                 <DataTemplate><TextBlock Text="unknown type" /></DataTemplate>
                             </DataTemplateSelector>
                         </ItemsControl.ItemTemplateSelector>
@@ -139,16 +143,18 @@ public sealed class WclItemsControlTests
         model.Entries.Add(new SelectorPerson("Ada"));
         model.Entries.Add(new SelectorOrder("WO-17"));
         model.Entries.Add("unmatched");
+        model.Entries.Add(new SelectorPuppy());
 
         var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
         var runtimeItemsControl = Assert.IsAssignableFrom<WclItemsControl>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var selector = Assert.IsAssignableFrom<WclDataTemplate>(runtimeItemsControl.ItemTemplate);
 
-        Assert.Equal(3, model.Entries.Count);
+        Assert.Equal(4, model.Entries.Count);
         Assert.Equal("Ada", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[0])).Text);
         Assert.Equal("WO-17", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[1])).Text);
         Assert.Equal("unknown type", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[2])).Text);
+        Assert.Equal("canine", Assert.IsAssignableFrom<WclTextBlock>(selector.Build(model.Entries[3])).Text);
     }
 
     [Fact]
@@ -178,6 +184,9 @@ public sealed class WclItemsControlTests
 
     private sealed record SelectorPerson(string Name);
     private sealed record SelectorOrder(string Code);
+    private class SelectorAnimal { }
+    private class SelectorCanine : SelectorAnimal { }
+    private sealed class SelectorPuppy : SelectorCanine { }
 
     [Fact]
     public void ItemsControlDisplayMemberPathCreatesNativeTextTemplate()

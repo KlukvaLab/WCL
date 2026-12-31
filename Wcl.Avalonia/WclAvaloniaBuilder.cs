@@ -1146,17 +1146,62 @@ public sealed class WclAvaloniaBuilder
             if (content is null)
                 return new WclTextBlock();
 
-            var runtimeTypeName = content.GetType().FullName;
-            if (runtimeTypeName is not null && templatesByType.TryGetValue(runtimeTypeName, out var selectedTemplate))
+            var runtimeType = content.GetType();
+            var selectedTemplate = SelectAssignableDataTemplate(
+                runtimeType, templatesByType, selectorPropertyName, selector.Source);
+            if (selectedTemplate is not null)
                 return selectedTemplate.Build(content);
             if (fallbackTemplate is not null)
                 return fallbackTemplate.Build(content);
 
-            var unmatchedType = runtimeTypeName ?? "<null>";
+            var unmatchedType = runtimeType.FullName ?? runtimeType.Name;
             throw new WclException(
-                $"{selectorPropertyName} has no DataTemplate for runtime type '{unmatchedType}' and no fallback template.",
+                $"{selectorPropertyName} has no DataTemplate assignable to runtime type '{unmatchedType}' and no fallback template.",
                 selector.Source);
         });
+    }
+
+    private static WclDataTemplate? SelectAssignableDataTemplate(
+        Type runtimeType,
+        IReadOnlyDictionary<string, WclDataTemplate> templatesByType,
+        string selectorPropertyName,
+        WclSourceLocation source)
+    {
+        // Match only against types already present in the runtime object's CLR
+        // inheritance/interface graph. DataType strings are never resolved into
+        // Types and no assemblies or application classes are loaded or activated.
+        var assignableTypes = new List<Type>();
+        for (var current = runtimeType; current is not null; current = current.BaseType)
+            assignableTypes.Add(current);
+        assignableTypes.AddRange(runtimeType.GetInterfaces());
+
+        var matches = assignableTypes
+            .Select(type => (Type: type, Name: type.FullName))
+            .Where(candidate => candidate.Name is not null && templatesByType.ContainsKey(candidate.Name))
+            .GroupBy(candidate => candidate.Name!, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToArray();
+
+        if (matches.Length == 0)
+            return null;
+
+        // Keep only maximal types under CLR assignability. A derived class/interface
+        // therefore shadows its assignable base; incomparable matches are ambiguous.
+        var mostSpecific = matches
+            .Where(candidate => !matches.Any(other =>
+                candidate.Type != other.Type && candidate.Type.IsAssignableFrom(other.Type)))
+            .ToArray();
+
+        if (mostSpecific.Length == 1)
+            return templatesByType[mostSpecific[0].Name!];
+
+        var ambiguousTypes = string.Join(", ", mostSpecific
+            .Select(candidate => candidate.Name!)
+            .OrderBy(name => name, StringComparer.Ordinal));
+        var runtimeTypeName = runtimeType.FullName ?? runtimeType.Name;
+        throw new WclException(
+            $"{selectorPropertyName} has ambiguous DataTemplate matches for runtime type '{runtimeTypeName}': {ambiguousTypes}.",
+            source);
     }
 
     private WclDataTemplate CreateRuntimeDataTemplate(

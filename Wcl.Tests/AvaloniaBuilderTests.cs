@@ -4404,11 +4404,92 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal(string.Empty, Assert.IsAssignableFrom<WclTextBlock>(contentPresenter.PresentedContent).Text);
         var exception = Assert.Throws<WclException>(() => contentPresenter.Content = 123);
 
-        Assert.Contains("no DataTemplate for runtime type", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("no DataTemplate assignable to runtime type", exception.Message, StringComparison.Ordinal);
     }
 
     private sealed record ContentSelectorPerson(string Name);
     private sealed record ContentSelectorOrder(string Code);
+
+    [Fact]
+    public void RuntimeContentTemplateSelectorMatchesAssignableBaseAndInterfaceTypes()
+    {
+        var baseType = typeof(ContentSelectorBaseItem).FullName!;
+        var derivedType = typeof(ContentSelectorDerivedItem).FullName!;
+        var markerType = typeof(IContentSelectorMarker).FullName!;
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ContentPresenter>
+                        <ContentPresenter.ContentTemplateSelector>
+                            <DataTemplateSelector>
+                                <DataTemplate DataType="{{baseType}}"><TextBlock Text="base" /></DataTemplate>
+                                <DataTemplate DataType="{{derivedType}}"><TextBlock Text="derived" /></DataTemplate>
+                                <DataTemplate DataType="{{markerType}}"><TextBlock Text="marker" /></DataTemplate>
+                                <DataTemplate><TextBlock Text="fallback" /></DataTemplate>
+                            </DataTemplateSelector>
+                        </ContentPresenter.ContentTemplateSelector>
+                    </ContentPresenter>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var nativeHost = Assert.IsType<Border>(Assert.Single(presenter.Children));
+
+        contentPresenter.Content = new ContentSelectorBaseItem();
+        Assert.Equal("base", Assert.IsType<TextBlock>(nativeHost.Child).Text);
+
+        contentPresenter.Content = new ContentSelectorLeafItem();
+        Assert.Equal("derived", Assert.IsType<TextBlock>(nativeHost.Child).Text);
+
+        contentPresenter.Content = new ContentSelectorMarkedItem();
+        Assert.Equal("marker", Assert.IsType<TextBlock>(nativeHost.Child).Text);
+    }
+
+    [Fact]
+    public void RuntimeContentTemplateSelectorRejectsIncomparableAssignableMatches()
+    {
+        var baseType = typeof(ContentSelectorBaseItem).FullName!;
+        var markerType = typeof(IContentSelectorMarker).FullName!;
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <ContentPresenter>
+                        <ContentPresenter.ContentTemplateSelector>
+                            <DataTemplateSelector>
+                                <DataTemplate DataType="{{baseType}}"><TextBlock Text="base" /></DataTemplate>
+                                <DataTemplate DataType="{{markerType}}"><TextBlock Text="marker" /></DataTemplate>
+                            </DataTemplateSelector>
+                        </ContentPresenter.ContentTemplateSelector>
+                    </ContentPresenter>
+                </Grid>
+            </Window>
+            """;
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        contentPresenter.Content = new ContentSelectorBaseItem();
+        var previousVisual = contentPresenter.PresentedContent;
+
+        var exception = Assert.Throws<WclException>(() => contentPresenter.Content = new ContentSelectorAmbiguousItem());
+
+        Assert.Contains("ambiguous DataTemplate matches", exception.Message, StringComparison.Ordinal);
+        Assert.Same(previousVisual, contentPresenter.PresentedContent);
+    }
+
+    private class ContentSelectorBaseItem
+    {
+        public string Name => "base-item";
+    }
+
+    private class ContentSelectorDerivedItem : ContentSelectorBaseItem { }
+    private sealed class ContentSelectorLeafItem : ContentSelectorDerivedItem { }
+    private interface IContentSelectorMarker { }
+    private sealed class ContentSelectorMarkedItem : IContentSelectorMarker { }
+    private sealed class ContentSelectorAmbiguousItem : ContentSelectorBaseItem, IContentSelectorMarker { }
 
     [Fact]
     public void RuntimeDataTemplateResourcesSupportStaticDynamicAndLocalPrecedence()
