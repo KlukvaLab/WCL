@@ -320,8 +320,9 @@ public sealed class WclThemeTests
             Assert.Equal(new CornerRadius(8), presenter.CornerRadius);
             Assert.Same(application.Resources["Wcl.Surface"], presenter.Background);
             Assert.Equal(new Thickness(4), presenter.Padding);
-            Assert.Contains("Segoe UI Variable", presenter.FontFamily.ToString(), StringComparison.Ordinal);
-            Assert.Contains("Noto Sans", presenter.FontFamily.ToString(), StringComparison.Ordinal);
+            Assert.Equal(
+                new[] { "Segoe UI Variable", "Segoe UI", "Source Sans 3", "Open Sans", "Noto Sans", "Inter", "IBM Plex Sans", "sans-serif" },
+                presenter.FontFamily.FamilyNames.ToArray());
             Assert.Equal(14d, presenter.FontSize);
             Assert.Equal(FontWeight.Normal, presenter.FontWeight);
         }
@@ -563,8 +564,9 @@ public sealed class WclThemeTests
         Assert.Equal(button.Background, surface.Background);
         Assert.Equal(36d, button.MinHeight);
         Assert.Equal(80d, button.MinWidth);
-        Assert.Contains("Segoe UI Variable", button.FontFamily.ToString(), StringComparison.Ordinal);
-        Assert.Contains("Noto Sans", button.FontFamily.ToString(), StringComparison.Ordinal);
+        Assert.Equal(
+            new[] { "Segoe UI Variable", "Segoe UI", "Source Sans 3", "Open Sans", "Noto Sans", "Inter", "IBM Plex Sans", "sans-serif" },
+            button.FontFamily.FamilyNames.ToArray());
         Assert.Equal(14d, button.FontSize);
         Assert.Equal(FontWeight.Normal, button.FontWeight);
         Assert.Equal(HorizontalAlignment.Center, button.HorizontalContentAlignment);

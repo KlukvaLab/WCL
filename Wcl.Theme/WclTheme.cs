@@ -26,7 +26,7 @@ public enum WclThemeVariant
 public static class WclTheme
 {
     private static readonly ConditionalWeakTable<Application, WclThemeState> ApplicationThemeStates = new();
-    private static readonly FontFamily DefaultFontFamily = FontFamily.Parse("Segoe UI Variable, Segoe UI, Noto Sans, sans-serif");
+    private static readonly FontFamily DefaultFontFamily = FontFamily.Parse("Segoe UI Variable, Segoe UI, Source Sans 3, Open Sans, Noto Sans, Inter, IBM Plex Sans, sans-serif");
 
     public static void Apply(Application application, WclThemeVariant variant)
     {
@@ -83,8 +83,8 @@ public static class WclTheme
 
         if (!themeState.StylesInitialized)
         {
-            // Prefer the Windows UI typeface and use Noto Sans as an explicit,
-            // metrically comfortable cross-platform fallback when Segoe is unavailable.
+            // Prefer the Windows UI typeface, then use humanist/UI-focused open fonts
+            // before the neutral cross-platform and generic sans-serif fallbacks.
             themeStyles.Add(new Style(selector => selector.OfType<TemplatedControl>())
             {
                 Setters =

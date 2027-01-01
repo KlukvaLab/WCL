@@ -649,3 +649,12 @@ Extended the font fallback chain to `Segoe UI Variable`, `Segoe UI`, `Noto Sans`
 Added regressions for the overlay radius resource, actual Flyout presenter accent border/background/corners/typography, and the runtime builder attaching the WCL Flyout presenter class to the gallery's real `Button.Flyout`. Updated group/GridView heading typography assertions.
 
 Verification on 2027-01-01: focused theme tests 26/26; `Wcl.Tests` 827/827; `Wcl.SkiaTests` 21/21; Release solution build 0 warnings / 0 errors; `git diff --check` passed. This remains headless validation of the presenter style and XAML bridge, not a live desktop popup screenshot; graphical GNOME/Cinnamon acceptance and GitHub-hosted Actions were not checked.
+
+
+### Cross-platform font-family fallback candidates (2027-01-01)
+
+Expanded WCL's shared Avalonia `FontFamily` sequence to: `Segoe UI Variable`, `Segoe UI`, `Source Sans 3`, `Open Sans`, `Noto Sans`, `Inter`, `IBM Plex Sans`, and generic `sans-serif`. The humanist/UI-oriented Source Sans 3 and Open Sans precede the neutral Noto Sans fallback; Inter and IBM Plex Sans remain later alternatives. The same shared `Wcl.FontFamily` resource is already applied to TextBlock, WCL templated controls, menu entries, items and FlyoutPresenter, so the expanded sequence covers all of those surfaces without per-control duplication.
+
+No font binaries are embedded and WCL does not install fonts. The current Linux Mint/Ubuntu package repositories on the development host expose `fonts-adobe-sourcesans3`, `fonts-open-sans`, `fonts-inter` and `fonts-ibm-plex`; users can install only the families they wish to test. Added exact-sequence assertions for the button and Flyout presenter.
+
+Avalonia documentation confirms that comma-separated `FontFamily` values are the supported family fallback list. The tests inspect `FontFamily.FamilyNames` directly because `FontFamily.ToString()` emits Avalonia's internal composite-font URI form rather than the original readable list. This addresses unavailable font families; missing-glyph fallback is a separate font-manager concern and is not changed here. Verification on 2027-01-01: focused theme tests 26/26; `Wcl.Tests` 827/827; `Wcl.SkiaTests` 21/21; Release solution build 0 warnings / 0 errors; `git diff --check` passed. No fonts were installed on the development host during this code change.
