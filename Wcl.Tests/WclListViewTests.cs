@@ -337,6 +337,85 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeGroupedListViewVirtualizesWithinFiniteViewportAndKeepsFlatSelectionIndices()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <ListView Height="160" Width="260" ItemsSource="{Binding Entries}" DisplayMemberPath="Name"
+                              GroupMemberPath="Department" SelectionMode="Single">
+                        <ListView.Template>
+                            <ControlTemplate>
+                                <Border>
+                                    <ScrollViewer>
+                                        <ItemsPresenter x:Name="PART_ItemsPresenter" />
+                                    </ScrollViewer>
+                                </Border>
+                            </ControlTemplate>
+                        </ListView.Template>
+                    </ListView>
+                </Grid>
+            </Window>
+            """;
+        var model = new GroupedListViewModel();
+        for (var index = 0; index < 240; index++)
+        {
+            var department = (index % 3) switch
+            {
+                0 => "Operations",
+                1 => "Research",
+                _ => "Design"
+            };
+            model.Entries.Add(new GroupedListViewPerson($"Person {index:D3}", department));
+        }
+
+        var theme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        Application.Current!.Styles.Add(theme);
+        try
+        {
+            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+            var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            native.ApplyTemplate();
+            var itemsPresenter = Assert.Single(native.GetVisualDescendants()
+                .OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+            var scrollViewer = Assert.Single(native.GetVisualDescendants().OfType<ScrollViewer>());
+            var panel = Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(itemsPresenter.Panel);
+
+            Assert.Equal(240, runtime.Items.Count);
+            Assert.Equal(243, native.Items.Count);
+            Assert.Same(native.ItemsPanel, itemsPresenter.ItemsPanel);
+            Assert.True(panel.Children.Count < native.Items.Count);
+            Assert.True(panel.LastRealizedIndex < native.Items.Count - 1);
+
+            scrollViewer.Offset = new Vector(0, 900);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(panel.FirstRealizedIndex > 0);
+            Assert.True(panel.Children.Count < native.Items.Count);
+
+            const int selectedSourceIndex = 180;
+            runtime.SelectedIndex = selectedSourceIndex;
+            Assert.Equal(selectedSourceIndex, runtime.SelectedIndex);
+            Assert.Equal(selectedSourceIndex, native.SelectedSourceIndex);
+            Assert.Same(model.Entries[selectedSourceIndex], runtime.SelectedSourceItem);
+            Assert.Equal(native.NativeIndexForSourceIndex(selectedSourceIndex), native.SelectedIndex);
+
+            window.Close();
+        }
+        finally
+        {
+            Application.Current.Styles.Remove(theme);
+        }
+    }
+
+    [Fact]
     public void RuntimeListViewRejectsInvalidGroupMemberPath()
     {
         const string xaml = """

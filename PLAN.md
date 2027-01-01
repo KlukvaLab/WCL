@@ -531,3 +531,8 @@ Hardened `WclListView.CreateGridViewHeader` so replacing a generated GridView he
 ### Grouped ListView with custom ControlTemplate (2027-01-01)
 
 Extended `RuntimeListViewGroupsSourceItemsWithoutChangingFlatSelectionIndices` to use a custom ListView ControlTemplate with `PART_ItemsPresenter`. The test now shows the window, realizes the native template, verifies the ItemsPresenter uses the owning ListView's ItemsPanel, and then exercises the existing grouped source-index mapping, multi-selection, observable insertion and grouping removal assertions. This covers the interaction between grouping and the custom-template presenter rather than testing those features only in isolation.
+
+
+### Grouped ListView virtualization in a finite viewport (2027-01-01)
+
+Added a realized custom-ControlTemplate integration regression with 240 source items distributed across three groups. The test verifies the native projection contains the expected group headers, the custom `PART_ItemsPresenter` uses the ListView's `VirtualizingStackPanel`, and only a bounded visible range is realized inside a finite ScrollViewer. It then scrolls the viewport and confirms the realized range advances without materializing the full grouped sequence. Finally, selecting a source item by its flat Runtime index verifies that native grouped indices (which include group headers) map back to the original source index and object.
