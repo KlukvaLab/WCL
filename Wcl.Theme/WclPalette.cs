@@ -23,12 +23,12 @@ public sealed record WclPalette(
     {
         WclThemeVariant.Light => new(
             "#FFF3F3F3", "#FFFFFFFF", "#FF1A1A1A", "#FF0067C0",
-            "#FF005A9E", "#FF004578", "#FFFFFFFF", "#FF8A8A8A", "#FFF8F8F8", "#FFE5E5E5", "#FFE0E0E0",
+            "#FF005A9E", "#FF004578", "#FFFFFFFF", "#FF707070", "#FFF8F8F8", "#FFE5E5E5", "#FFE0E0E0",
             "#FF8A8A8A", "#800067C0", "#FFFFFFFF"),
         WclThemeVariant.Dark => new(
             "#FF202020", "#FF2B2B2B", "#FFF4F4F4", "#FF60CDFF",
-            "#FF3A8FBF", "#FF246080", "#FF101010", "#FF666666", "#FF353535", "#FF404040", "#FF3A3A3A",
-            "#FF888888", "#8060CDFF", "#FF202020"),
+            "#FF3A8FBF", "#FF246080", "#FF101010", "#FF909090", "#FF353535", "#FF404040", "#FF3A3A3A",
+            "#FF888888", "#7060CDFF", "#FF202020"),
         _ => throw new ArgumentOutOfRangeException(nameof(variant))
     };
 
@@ -42,7 +42,7 @@ public sealed record WclPalette(
         var hover = ScaleRgb(accent, 0.84d);
         var pressed = ScaleRgb(accent, 0.68d);
         var foreground = GetContrastingForeground(accent);
-        var selection = Color.FromArgb(0x80, accent.R, accent.G, accent.B);
+        var selection = Color.FromArgb(0x70, accent.R, accent.G, accent.B);
         return baseline with
         {
             Accent = ToHex(accent),

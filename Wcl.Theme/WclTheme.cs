@@ -79,12 +79,15 @@ public static class WclTheme
         application.Resources["Wcl.AccentHover"] = themeState.AccentHover;
         application.Resources["Wcl.AccentPressed"] = themeState.AccentPressed;
         application.Resources["Wcl.AccentForeground"] = themeState.AccentForeground;
+        application.Resources["Wcl.AccentHoverForeground"] = themeState.AccentHoverForeground;
+        application.Resources["Wcl.AccentPressedForeground"] = themeState.AccentPressedForeground;
         application.Resources["Wcl.Border"] = themeState.Border;
         application.Resources["Wcl.HoverSurface"] = themeState.HoverSurface;
         application.Resources["Wcl.PressedSurface"] = themeState.PressedSurface;
         application.Resources["Wcl.DisabledSurface"] = themeState.DisabledSurface;
         application.Resources["Wcl.DisabledForeground"] = themeState.DisabledForeground;
         application.Resources["Wcl.Selection"] = themeState.Selection;
+        application.Resources["Wcl.SelectionForeground"] = themeState.SelectionForeground;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
         application.Resources["Wcl.FontFamily"] = themeState.FontFamilyOverride ?? DefaultFontFamily;
         UpdateTypographyResources(application, typeRamp, themeState.TextScale);
@@ -93,6 +96,7 @@ public static class WclTheme
         application.Resources["Wcl.ButtonPadding"] = metrics.ButtonPadding;
         application.Resources["Wcl.CheckBoxMinHeight"] = metrics.CheckBoxMinHeight;
         application.Resources["Wcl.CheckBoxMargin"] = metrics.CheckBoxMargin;
+        application.Resources["Wcl.CheckBoxOutlineInset"] = metrics.CheckBoxOutlineInset;
         application.Resources["Wcl.CheckBoxPadding"] = metrics.CheckBoxPadding;
         application.Resources["Wcl.CheckBoxIndicatorSize"] = metrics.CheckBoxIndicatorSize;
         application.Resources["Wcl.CheckBoxIndicatorCornerRadius"] = metrics.CheckBoxIndicatorCornerRadius;
@@ -172,6 +176,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -191,15 +196,23 @@ public static class WclTheme
 
             themeStyles.Add(new Style(selector => selector.OfType<WclButton>().Class(":pointerover"))
             {
-                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.AccentHover) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.AccentHover),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.AccentHoverForeground)
+                }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<WclButton>().Class(":pressed"))
             {
-                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.AccentPressed) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.AccentPressed),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.AccentPressedForeground)
+                }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<WclButton>().Class(":focus"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclButton>().Class(":focus-visible"))
             {
                 Setters =
             {
@@ -222,6 +235,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -255,7 +269,7 @@ public static class WclTheme
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<WclCheckBox>().Class(":focus"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclCheckBox>().Class(":focus-visible"))
             {
                 Setters =
             {
@@ -275,6 +289,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -299,7 +314,7 @@ public static class WclTheme
                 Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.PressedSurface) }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box").Class(":focus"))
+            themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box").Class(":focus-visible"))
             {
                 Setters =
             {
@@ -351,6 +366,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -384,7 +400,7 @@ public static class WclTheme
                 Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":focus"))
+            themeStyles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":focus-visible"))
             {
                 Setters =
             {
@@ -441,6 +457,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -464,11 +481,11 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Selection),
-                new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground)
+                new Setter(TemplatedControl.ForegroundProperty, themeState.SelectionForeground)
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ComboBoxItem>().Class("wcl-combo-box-item").Class(":focus"))
+            themeStyles.Add(new Style(selector => selector.OfType<ComboBoxItem>().Class("wcl-combo-box-item").Class(":focus-visible"))
             {
                 Setters =
             {
@@ -504,6 +521,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -527,11 +545,11 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Selection),
-                new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground)
+                new Setter(TemplatedControl.ForegroundProperty, themeState.SelectionForeground)
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item").Class(":focus"))
+            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item").Class(":focus-visible"))
             {
                 Setters =
             {
@@ -563,6 +581,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Control.FocusAdornerProperty, null),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -605,6 +624,16 @@ public static class WclTheme
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box").Class(":focus")
+                .Template().Descendant().OfType<Border>().Name("PART_BorderElement"))
+            {
+                Setters =
+            {
+                new Setter(Border.BorderBrushProperty, themeState.Accent),
+                new Setter(Border.BorderThicknessProperty, metrics.BorderThickness)
+            }
+            });
+
+            themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box").Class(":focus-visible")
                 .Template().Descendant().OfType<Border>().Name("PART_BorderElement"))
             {
                 Setters =
@@ -721,12 +750,15 @@ public static class WclTheme
         public SolidColorBrush AccentHover { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentPressed { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentForeground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush AccentHoverForeground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush AccentPressedForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Border { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush HoverSurface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush PressedSurface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush DisabledSurface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush DisabledForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Selection { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush SelectionForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentFocusRing { get; } = new(Color.Parse("#00000000"));
 
         private WclThemeVariant _variant;
@@ -851,8 +883,22 @@ public static class WclTheme
             AccentHover.Color = Color.Parse(palette.AccentHover);
             AccentPressed.Color = Color.Parse(palette.AccentPressed);
             AccentForeground.Color = Color.Parse(palette.AccentForeground);
+            AccentHoverForeground.Color = WclPalette.GetContrastingForeground(Color.Parse(palette.AccentHover));
+            AccentPressedForeground.Color = WclPalette.GetContrastingForeground(Color.Parse(palette.AccentPressed));
             Selection.Color = Color.Parse(palette.Selection);
+            SelectionForeground.Color = WclPalette.GetContrastingForeground(
+                Composite(Color.Parse(palette.Selection), Color.Parse(palette.Surface)));
             AccentFocusRing.Color = Color.Parse(palette.AccentFocusRing);
+        }
+
+        private static Color Composite(Color foreground, Color background)
+        {
+            var alpha = foreground.A / 255d;
+            return Color.FromArgb(
+                255,
+                (byte)Math.Clamp(Math.Round((foreground.R * alpha) + (background.R * (1 - alpha))), 0, 255),
+                (byte)Math.Clamp(Math.Round((foreground.G * alpha) + (background.G * (1 - alpha))), 0, 255),
+                (byte)Math.Clamp(Math.Round((foreground.B * alpha) + (background.B * (1 - alpha))), 0, 255));
         }
     }
 
@@ -933,6 +979,7 @@ public static class WclTheme
             return new Border
             {
                 Name = "PART_Surface",
+                Margin = metrics.CheckBoxOutlineInset,
                 [!Border.BackgroundProperty] = new TemplateBinding(TemplatedControl.BackgroundProperty),
                 [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
                 [!Border.BorderThicknessProperty] = new TemplateBinding(TemplatedControl.BorderThicknessProperty),

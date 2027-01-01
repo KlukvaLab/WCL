@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Avalonia.Media;
@@ -49,6 +51,175 @@ public sealed class WclThemeTests
         Assert.NotEmpty(palette.DisabledSurface);
         Assert.NotEmpty(palette.DisabledForeground);
         Assert.NotEmpty(palette.Selection);
+    }
+
+    [Theory]
+    [InlineData(WclThemeVariant.Light)]
+    [InlineData(WclThemeVariant.Dark)]
+    public void DefaultPaletteMeetsTextAndControlContrastThresholds(WclThemeVariant variant)
+    {
+        var palette = WclPalette.For(variant);
+        var surface = Color.Parse(palette.Surface);
+        var hoverSurface = Color.Parse(palette.HoverSurface);
+        var pressedSurface = Color.Parse(palette.PressedSurface);
+        var foreground = Color.Parse(palette.Foreground);
+        var accent = Color.Parse(palette.Accent);
+        var accentHover = Color.Parse(palette.AccentHover);
+        var accentPressed = Color.Parse(palette.AccentPressed);
+        var selection = Color.Parse(palette.Selection);
+
+        Assert.True(ContrastRatio(foreground, surface) >= 4.5d);
+        Assert.True(ContrastRatio(foreground, Color.Parse(palette.WindowBackground)) >= 4.5d);
+        Assert.True(ContrastRatio(Color.Parse(palette.AccentForeground), accent) >= 4.5d);
+        Assert.True(ContrastRatio(Color.Parse(palette.Border), surface) >= 3d);
+        Assert.True(ContrastRatio(Color.Parse(palette.Border), hoverSurface) >= 3d);
+        Assert.True(ContrastRatio(Color.Parse(palette.Border), pressedSurface) >= 3d);
+        Assert.True(ContrastRatio(accent, surface) >= 3d);
+        Assert.True(ContrastRatio(accent, hoverSurface) >= 3d);
+        Assert.True(ContrastRatio(accent, pressedSurface) >= 3d);
+
+        var hoverForeground = WclPalette.GetContrastingForeground(accentHover);
+        var pressedForeground = WclPalette.GetContrastingForeground(accentPressed);
+        Assert.True(ContrastRatio(hoverForeground, accentHover) >= 4.5d);
+        Assert.True(ContrastRatio(pressedForeground, accentPressed) >= 4.5d);
+        Assert.True(ContrastRatio(Color.Parse(palette.AccentFocusRing), accent) >= 3d);
+
+        var selectionComposite = CompositeOver(selection, surface);
+        var selectionForeground = WclPalette.GetContrastingForeground(selectionComposite);
+        Assert.True(ContrastRatio(selectionForeground, selectionComposite) >= 4.5d);
+    }
+
+    [Fact]
+    public void DynamicAccentAndSelectionForegroundsKeepContrastForCustomSystemAccent()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        try
+        {
+            WclTheme.SetAccentColor(application, Color.Parse("#FF000000"));
+            var hoverBackground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHover"]).Color;
+            var hoverForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHoverForeground"]).Color;
+            var pressedBackground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentPressed"]).Color;
+            var pressedForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentPressedForeground"]).Color;
+            var selection = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color;
+            var selectionForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]).Color;
+            var surface = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color;
+
+            Assert.True(ContrastRatio(hoverForeground, hoverBackground) >= 4.5d);
+            Assert.True(ContrastRatio(pressedForeground, pressedBackground) >= 4.5d);
+            Assert.True(ContrastRatio(selectionForeground, CompositeOver(selection, surface)) >= 4.5d);
+
+            WclTheme.SetAccentColor(application, Color.Parse("#FFFFFFFF"));
+            selection = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color;
+            selectionForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]).Color;
+            surface = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color;
+            Assert.True(ContrastRatio(selectionForeground, CompositeOver(selection, surface)) >= 4.5d);
+
+            WclTheme.SetAccentColor(application, null);
+        }
+        finally
+        {
+            WclTheme.SetAccentColor(application, null);
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void DarkPrimaryButtonChangesForegroundForHoverAndPressedAccentStates()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        var button = new WclButton { Content = "Accent state" };
+        var window = new Window { Width = 220, Height = 100, Content = button };
+        window.Show();
+        button.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
+            Assert.NotNull(center);
+            window.MouseMove(center!.Value);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":pointerover", button.Classes);
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHoverForeground"]).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color) >= 4.5d);
+
+            window.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":pressed", button.Classes);
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentPressedForeground"]).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color) >= 4.5d);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void WclButtonShowsFocusRingForKeyboardFocusButNotPointerFocus()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        var button = new WclButton { Content = "Keyboard focus" };
+        var pointerButton = new Button { Content = "Pointer focus" };
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { button, pointerButton }
+        };
+        var window = new Window { Width = 260, Height = 100, Content = panel };
+        window.Show();
+        button.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(button.IsFocused);
+            Assert.Contains(":focus", button.Classes);
+            Assert.Contains(":focus-visible", button.Classes);
+            Assert.Equal(new Thickness(2), button.BorderThickness);
+            Assert.Null(button.FocusAdorner);
+
+            Assert.True(pointerButton.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(pointerButton.IsFocused);
+            Assert.False(button.IsFocused);
+
+            Assert.True(button.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(button.IsFocused);
+            Assert.Contains(":focus", button.Classes);
+            Assert.DoesNotContain(":focus-visible", button.Classes);
+            Assert.Equal(new Thickness(1), button.BorderThickness);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Theory]
@@ -167,7 +338,8 @@ public sealed class WclThemeTests
         Assert.Equal(80, metrics.ButtonMinWidth);
         Assert.Equal(new Thickness(16, 8), metrics.ButtonPadding);
         Assert.Equal(32, metrics.CheckBoxMinHeight);
-        Assert.Equal(new Thickness(4, 0), metrics.CheckBoxMargin);
+        Assert.Equal(default, metrics.CheckBoxMargin);
+        Assert.Equal(new Thickness(4, 0), metrics.CheckBoxOutlineInset);
         Assert.Equal(new Thickness(8, 4), metrics.CheckBoxPadding);
         Assert.Equal(18, metrics.CheckBoxIndicatorSize);
         Assert.Equal(32, metrics.InputMinHeight);
@@ -198,7 +370,8 @@ public sealed class WclThemeTests
         Assert.Equal(36d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
         Assert.Equal(80d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinWidth"]));
         Assert.Equal(new Thickness(16, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
-        Assert.Equal(new Thickness(4, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
+        Assert.Equal(default, Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
+        Assert.Equal(new Thickness(4, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxOutlineInset"]));
         Assert.Equal(new Thickness(8, 4), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
@@ -589,7 +762,7 @@ public sealed class WclThemeTests
         item.ApplyTemplate();
         var checkBoxIndicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
 
-        Assert.True(button.Focus());
+        Assert.True(button.Focus(NavigationMethod.Tab));
         var buttonSurface = Assert.Single(button.GetVisualDescendants().OfType<Border>());
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
@@ -606,6 +779,7 @@ public sealed class WclThemeTests
         WclTheme.Apply(application, WclThemeVariant.Dark);
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+        checkBoxIndicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
         Assert.Equal(styleCount, application.Styles.Count);
         Assert.Equal(Color.Parse("#FF202020"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.WindowBackground"]).Color);
         Assert.Equal(Color.Parse("#FF202020"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
@@ -617,7 +791,7 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
             Assert.IsType<SolidColorBrush>(textBox.SelectionBrush).Color);
         SelectingItemsControl.SetIsSelected(item, true);
-        Assert.True(item.Focus());
+        Assert.True(item.Focus(NavigationMethod.Tab));
         Assert.Equal(new Thickness(2), item.BorderThickness);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
@@ -625,7 +799,7 @@ public sealed class WclThemeTests
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color);
-        Assert.True(button.Focus());
+        Assert.True(button.Focus(NavigationMethod.Tab));
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(buttonSurface.BorderBrush).Color);
@@ -633,6 +807,7 @@ public sealed class WclThemeTests
         WclTheme.Apply(application, WclThemeVariant.Light);
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+        checkBoxIndicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
         Assert.Equal(styleCount, application.Styles.Count);
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentForeground"]).Color);
@@ -643,8 +818,8 @@ public sealed class WclThemeTests
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
             Assert.IsType<SolidColorBrush>(textBox.SelectionBrush).Color);
-        Assert.True(item.Focus());
-        Assert.True(button.Focus());
+        Assert.True(item.Focus(NavigationMethod.Tab));
+        Assert.True(button.Focus(NavigationMethod.Tab));
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
             Assert.IsType<SolidColorBrush>(buttonSurface.BorderBrush).Color);
@@ -954,13 +1129,14 @@ public sealed class WclThemeTests
         Assert.Equal(12d, checkmark.Height);
         Assert.Equal(Stretch.Uniform, checkmark.Stretch);
         Assert.Equal(new Thickness(0), checkmark.Margin);
-        Assert.Equal(new Thickness(4, 0), checkBox.Margin);
+        Assert.Equal(default, checkBox.Margin);
+        Assert.Equal(new Thickness(4, 0), checkBoxSurface.Margin);
         Assert.Equal(new Thickness(8, 4), checkBox.Padding);
         Assert.Equal(new Thickness(1), checkBoxSurface.BorderThickness);
         Assert.Equal(new CornerRadius(4), checkBoxSurface.CornerRadius);
         Assert.Equal(checkBox.Background, checkBoxSurface.Background);
         Assert.Equal(checkBox.BorderBrush, checkBoxSurface.BorderBrush);
-        Assert.True(checkBox.Focus());
+        Assert.True(checkBox.Focus(NavigationMethod.Tab));
         Assert.Equal(new Thickness(2), checkBox.BorderThickness);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
@@ -1033,9 +1209,9 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(selectedItem.Background).Color);
         Assert.Equal(
-            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Foreground"]).Color,
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(selectedItem.Foreground).Color);
-        Assert.True(standaloneItem.Focus());
+        Assert.True(standaloneItem.Focus(NavigationMethod.Tab));
         Assert.Equal(new Thickness(2), standaloneItem.BorderThickness);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
@@ -1093,6 +1269,38 @@ public sealed class WclThemeTests
         Assert.StartsWith("Updated", textBox.Text);
         window.Close();
         application.Styles.Remove(fluentTheme);
+    }
+
+    private static Color CompositeOver(Color foreground, Color background)
+    {
+        var alpha = foreground.A / 255d;
+        return Color.FromArgb(
+            255,
+            (byte)Math.Clamp(Math.Round((foreground.R * alpha) + (background.R * (1 - alpha))), 0, 255),
+            (byte)Math.Clamp(Math.Round((foreground.G * alpha) + (background.G * (1 - alpha))), 0, 255),
+            (byte)Math.Clamp(Math.Round((foreground.B * alpha) + (background.B * (1 - alpha))), 0, 255));
+    }
+
+    private static double ContrastRatio(Color first, Color second)
+    {
+        static double Linearize(byte channel)
+        {
+            var value = channel / 255d;
+            return value <= 0.04045d
+                ? value / 12.92d
+                : Math.Pow((value + 0.055d) / 1.055d, 2.4d);
+        }
+
+        static double Luminance(Color color) =>
+            (0.2126d * Linearize(color.R)) +
+            (0.7152d * Linearize(color.G)) +
+            (0.0722d * Linearize(color.B));
+
+        var firstLuminance = Luminance(first);
+        var secondLuminance = Luminance(second);
+        var lighter = Math.Max(firstLuminance, secondLuminance);
+        var darker = Math.Min(firstLuminance, secondLuminance);
+        return (lighter + 0.05d) / (darker + 0.05d);
     }
 
 }

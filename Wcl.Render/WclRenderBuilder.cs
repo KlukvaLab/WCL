@@ -485,12 +485,9 @@ public sealed class WclRenderBuilder
         }
         if (descriptor.Kind == WclControlKind.CheckBox)
         {
-            var runtimeCheckBox = new WclAvaloniaCheckBoxProxy(new Wcl.Controls.WclCheckBox())
-            {
-                // The Runtime owns outer layout insets; the native control's Margin is
-                // intentionally cleared by WclAvaloniaControlSync to avoid double-applying it.
-                Margin = new WclThickness(Wcl.Controls.WclCheckBox.DefaultHorizontalInset, 0)
-            };
+            // The visual outline is inset inside the native CheckBox template surface;
+            // Runtime Margin remains reserved for an explicit caller-supplied outer gap.
+            var runtimeCheckBox = new WclAvaloniaCheckBoxProxy(new Wcl.Controls.WclCheckBox());
             ApplyElementStyle(runtimeCheckBox, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeCheckBox.NativeControl.Name = element.Name;
             if (element.Children.Count > 1)

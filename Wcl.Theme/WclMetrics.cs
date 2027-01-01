@@ -32,8 +32,11 @@ public sealed record WclMetrics(
     Thickness BorderThickness,
     Thickness FocusBorderThickness)
 {
-    /// <summary>Gets the outer horizontal inset for CheckBox interaction outlines.</summary>
-    public Thickness CheckBoxMargin { get; init; } =
+    /// <summary>Gets the optional outer margin of a CheckBox control.</summary>
+    public Thickness CheckBoxMargin { get; init; } = default;
+
+    /// <summary>Gets the horizontal inset applied directly to the CheckBox interaction surface.</summary>
+    public Thickness CheckBoxOutlineInset { get; init; } =
         new(WclCheckBox.DefaultHorizontalInset, 0);
 
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>

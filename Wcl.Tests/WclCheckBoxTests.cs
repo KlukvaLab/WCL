@@ -3,7 +3,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Wcl.Render;
+using Wcl.Theme;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -57,6 +60,7 @@ public sealed class WclCheckBoxTests
                 </StackPanel>
             </Window>
             """;
+        global::Wcl.Theme.WclTheme.Apply(Application.Current!, global::Wcl.Theme.WclThemeVariant.Light);
         var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = presenter.RuntimeRoot.VisualChildren.Cast<WclCheckBox>().ToArray();
@@ -64,10 +68,34 @@ public sealed class WclCheckBoxTests
 
         Assert.Equal(2, runtime.Length);
         Assert.Equal(2, native.Length);
-        Assert.Equal(new WclThickness(Wcl.Controls.WclCheckBox.DefaultHorizontalInset, 0), runtime[0].Margin);
+        Assert.Equal(default, runtime[0].Margin);
         Assert.Equal(new WclThickness(10, 2, 6, 2), runtime[1].Margin);
         Assert.Equal(default, native[0].Margin);
         Assert.Equal(default, native[1].Margin);
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.Equal(0, runtime[0].ArrangedRect.X);
+        Assert.Equal(presenter.Bounds.Width, runtime[0].ArrangedRect.Width);
+        Assert.Equal(runtime[0].ArrangedRect.X, native[0].Bounds.X);
+        Assert.Equal(runtime[0].ArrangedRect.Width, native[0].Bounds.Width);
+        Assert.Equal(10, runtime[1].ArrangedRect.X);
+        Assert.Equal(presenter.Bounds.Width - 16, runtime[1].ArrangedRect.Width);
+        Assert.Equal(runtime[1].ArrangedRect.X, native[1].Bounds.X);
+        Assert.Equal(runtime[1].ArrangedRect.Width, native[1].Bounds.Width);
+
+        var defaultSurface = Assert.Single(native[0].GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
+        var customSurface = Assert.Single(native[1].GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
+        Assert.Equal(new Thickness(4, 0), defaultSurface.Margin);
+        Assert.Equal(new Thickness(4, 0), customSurface.Margin);
+        Assert.Equal(4, defaultSurface.Bounds.X);
+        Assert.Equal(native[0].Bounds.Width - 8, defaultSurface.Bounds.Width);
+        Assert.Equal(4, customSurface.Bounds.X);
+        Assert.Equal(native[1].Bounds.Width - 8, customSurface.Bounds.Width);
+
+        window.Close();
     }
 
     [Fact]

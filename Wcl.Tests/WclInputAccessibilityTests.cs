@@ -1695,12 +1695,12 @@ public sealed class WclInputAccessibilityTests
         button.ApplyTemplate();
         checkBox.ApplyTemplate();
 
-        Assert.True(button.Focus());
+        Assert.True(button.Focus(NavigationMethod.Tab));
         Assert.True(button.IsFocused);
         var buttonSurface = Assert.Single(button.GetVisualDescendants().OfType<Border>());
         Assert.Equal(new Thickness(2), buttonSurface.BorderThickness);
 
-        Assert.True(checkBox.Focus());
+        Assert.True(checkBox.Focus(NavigationMethod.Tab));
         Assert.True(checkBox.IsFocused);
         var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
         Assert.Equal(new Thickness(2), indicator.BorderThickness);
