@@ -7,6 +7,7 @@ using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using System.Runtime.CompilerServices;
 using Wcl.Controls;
 
@@ -29,13 +30,14 @@ public static class WclTheme
     public static void Apply(Application application, WclThemeVariant variant)
     {
         ArgumentNullException.ThrowIfNull(application);
+        _ = WclPalette.For(variant);
 
-        var palette = WclPalette.For(variant);
         var metrics = WclMetrics.Default;
         application.RequestedThemeVariant =
             variant == WclThemeVariant.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
         var themeState = ApplicationThemeStates.GetValue(application, static owner => new WclThemeState(owner));
-        themeState.UpdatePalette(palette);
+        var systemAccentColor = themeState.SystemAccentColor;
+        themeState.UpdatePalette(variant, WclPalette.For(variant, systemAccentColor), systemAccentColor);
         var themeStyles = themeState.Styles;
 
         application.Resources["Wcl.WindowBackground"] = themeState.WindowBackground;
@@ -44,6 +46,7 @@ public static class WclTheme
         application.Resources["Wcl.Accent"] = themeState.Accent;
         application.Resources["Wcl.AccentHover"] = themeState.AccentHover;
         application.Resources["Wcl.AccentPressed"] = themeState.AccentPressed;
+        application.Resources["Wcl.AccentForeground"] = themeState.AccentForeground;
         application.Resources["Wcl.Border"] = themeState.Border;
         application.Resources["Wcl.HoverSurface"] = themeState.HoverSurface;
         application.Resources["Wcl.PressedSurface"] = themeState.PressedSurface;
@@ -84,7 +87,7 @@ public static class WclTheme
                 new Setter(Layoutable.MinWidthProperty, metrics.ButtonMinWidth),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ButtonPadding),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Accent),
-                new Setter(TemplatedControl.ForegroundProperty, Brushes.White),
+                new Setter(TemplatedControl.ForegroundProperty, themeState.AccentForeground),
                 new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
                 new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
@@ -132,7 +135,7 @@ public static class WclTheme
                 new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
                 new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
-                new Setter(TemplatedControl.TemplateProperty, CreateCheckBoxTemplate(checkBoxAccent, themeState.Border, metrics))
+                new Setter(TemplatedControl.TemplateProperty, CreateCheckBoxTemplate(checkBoxAccent, themeState.AccentForeground, themeState.Border, metrics))
             }
             });
 
@@ -485,6 +488,19 @@ public static class WclTheme
         }
     }
 
+    /// <summary>Applies an optional system accent to the existing theme brushes.</summary>
+    /// <remarks>Call on Avalonia's UI thread. Passing null restores the built-in theme accent.</remarks>
+    public static void SetAccentColor(Application application, Color? systemAccentColor)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (!Dispatcher.UIThread.CheckAccess())
+            throw new InvalidOperationException("System accent updates must run on the Avalonia UI thread.");
+        if (!ApplicationThemeStates.TryGetValue(application, out var themeState))
+            throw new InvalidOperationException("Apply a WCL theme before setting its system accent color.");
+
+        themeState.SetAccentColor(systemAccentColor);
+    }
+
     private sealed class WclThemeState
     {
         public WclThemeState(Application application)
@@ -501,6 +517,7 @@ public static class WclTheme
         public SolidColorBrush Accent { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentHover { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentPressed { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush AccentForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Border { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush HoverSurface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush PressedSurface { get; } = new(Color.Parse("#00000000"));
@@ -509,32 +526,54 @@ public static class WclTheme
         public SolidColorBrush Selection { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentFocusRing { get; } = new(Color.Parse("#00000000"));
 
-        public void UpdatePalette(WclPalette palette)
+        private WclThemeVariant _variant;
+        private Color? _systemAccentColor;
+
+        public Color? SystemAccentColor => _systemAccentColor;
+
+        public void UpdatePalette(WclThemeVariant variant, WclPalette palette, Color? systemAccentColor)
         {
+            _variant = variant;
+            _systemAccentColor = systemAccentColor;
             WindowBackground.Color = Color.Parse(palette.WindowBackground);
             Surface.Color = Color.Parse(palette.Surface);
             Foreground.Color = Color.Parse(palette.Foreground);
-            Accent.Color = Color.Parse(palette.Accent);
-            AccentHover.Color = Color.Parse(palette.AccentHover);
-            AccentPressed.Color = Color.Parse(palette.AccentPressed);
             Border.Color = Color.Parse(palette.Border);
             HoverSurface.Color = Color.Parse(palette.HoverSurface);
             PressedSurface.Color = Color.Parse(palette.PressedSurface);
             DisabledSurface.Color = Color.Parse(palette.DisabledSurface);
             DisabledForeground.Color = Color.Parse(palette.DisabledForeground);
+            UpdateAccentBrushes(palette);
+        }
+
+        public void SetAccentColor(Color? systemAccentColor)
+        {
+            if (_systemAccentColor == systemAccentColor)
+                return;
+
+            _systemAccentColor = systemAccentColor;
+            UpdateAccentBrushes(WclPalette.For(_variant, systemAccentColor));
+        }
+
+        private void UpdateAccentBrushes(WclPalette palette)
+        {
+            Accent.Color = Color.Parse(palette.Accent);
+            AccentHover.Color = Color.Parse(palette.AccentHover);
+            AccentPressed.Color = Color.Parse(palette.AccentPressed);
+            AccentForeground.Color = Color.Parse(palette.AccentForeground);
             Selection.Color = Color.Parse(palette.Selection);
             AccentFocusRing.Color = Color.Parse(palette.AccentFocusRing);
         }
     }
 
-    private static FuncControlTemplate<WclCheckBox> CreateCheckBoxTemplate(IBrush accent, IBrush borderBrush, WclMetrics metrics) =>
+    private static FuncControlTemplate<WclCheckBox> CreateCheckBoxTemplate(IBrush accent, IBrush accentForeground, IBrush borderBrush, WclMetrics metrics) =>
         new((checkBox, nameScope) =>
         {
             var checkmark = new Avalonia.Controls.Shapes.Path
             {
                 Name = "PART_Checkmark",
                 Data = Geometry.Parse("M 2,8 L 6,12 L 14,3"),
-                Stroke = Brushes.White,
+                Stroke = accentForeground,
                 StrokeThickness = 2,
                 StrokeLineCap = PenLineCap.Round,
                 StrokeJoin = PenLineJoin.Round,

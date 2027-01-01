@@ -5,6 +5,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Wcl.Controls;
 using Wcl.Theme;
 using Wcl.Parser;
@@ -43,6 +44,98 @@ public sealed class WclThemeTests
         Assert.NotEmpty(palette.DisabledSurface);
         Assert.NotEmpty(palette.DisabledForeground);
         Assert.NotEmpty(palette.Selection);
+    }
+
+    [Theory]
+    [InlineData(0d, 0.5d, 1d, 0, 128, 255)]
+    [InlineData(0.047058823529411764d, 0.45882352941176469d, 0.87058823529411766d, 12, 117, 222)]
+    public void SystemAccentColorProviderConvertsSrgbTriples(
+        double red,
+        double green,
+        double blue,
+        byte expectedRed,
+        byte expectedGreen,
+        byte expectedBlue)
+    {
+        Assert.True(WclSystemAccentColorProvider.TryCreateColor(red, green, blue, out var color));
+        Assert.Equal(Color.FromArgb(255, expectedRed, expectedGreen, expectedBlue), color);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 0d, 0d)]
+    [InlineData(double.PositiveInfinity, 0d, 0d)]
+    [InlineData(-0.001d, 0d, 0d)]
+    [InlineData(0d, 1.001d, 0d)]
+    public void SystemAccentColorProviderRejectsInvalidSrgbTriples(double red, double green, double blue)
+    {
+        Assert.False(WclSystemAccentColorProvider.TryCreateColor(red, green, blue, out _));
+    }
+
+    [Theory]
+    [InlineData("#FFFFFFFF", "#FF000000")]
+    [InlineData("#FF000000", "#FFFFFFFF")]
+    [InlineData("#FFFFC107", "#FF000000")]
+    [InlineData("#FF0067C0", "#FFFFFFFF")]
+    public void AccentPaletteChoosesContrastingForeground(string accent, string expectedForeground)
+    {
+        var color = Color.Parse(accent);
+        var palette = WclPalette.For(WclThemeVariant.Light, color);
+
+        Assert.Equal(accent, palette.Accent);
+        Assert.Equal(expectedForeground, palette.AccentForeground);
+        Assert.Equal(expectedForeground, palette.AccentFocusRing);
+    }
+
+    [Fact]
+    public void ApplyingSystemAccentUpdatesExistingControlsAndCanRestoreDefaultPalette()
+    {
+        var application = Application.Current!;
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        var stylesCount = application.Styles.Count;
+        var button = new WclButton { Content = "Accent action" };
+        var checkBox = new WclCheckBox { Content = "Accent check", IsChecked = true };
+        var window = new Window
+        {
+            Width = 360,
+            Height = 180,
+            Content = new StackPanel { Children = { button, checkBox } }
+        };
+        window.Show();
+        button.ApplyTemplate();
+        checkBox.ApplyTemplate();
+
+        var accentBrush = Assert.IsType<SolidColorBrush>(button.Background);
+        var foregroundBrush = Assert.IsType<SolidColorBrush>(button.Foreground);
+        var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
+        var checkmark = Assert.Single(checkBox.GetVisualDescendants().OfType<global::Avalonia.Controls.Shapes.Path>());
+        var defaultAccent = WclPalette.For(WclThemeVariant.Light).Accent;
+        var suppliedAccent = Color.Parse("#FFFFC107");
+
+        WclTheme.SetAccentColor(application, suppliedAccent);
+
+        Assert.Same(accentBrush, button.Background);
+        Assert.Same(foregroundBrush, button.Foreground);
+        Assert.Equal(suppliedAccent, accentBrush.Color);
+        Assert.Equal(Colors.Black, foregroundBrush.Color);
+        Assert.Same(accentBrush, indicator.Background);
+        Assert.Same(foregroundBrush, checkmark.Stroke);
+        Assert.Equal(Colors.Black, Assert.IsType<SolidColorBrush>(checkmark.Stroke).Color);
+        Assert.Equal(stylesCount, application.Styles.Count);
+        Assert.Same(accentBrush, application.Resources["Wcl.Accent"]);
+
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        Assert.Equal(suppliedAccent, accentBrush.Color);
+        Assert.Same(accentBrush, button.Background);
+        Assert.Equal(stylesCount, application.Styles.Count);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        WclTheme.SetAccentColor(application, null);
+
+        Assert.Equal(Color.Parse(defaultAccent), accentBrush.Color);
+        Assert.Equal(Colors.White, foregroundBrush.Color);
+        Assert.Equal(stylesCount, application.Styles.Count);
+
+        window.Close();
     }
 
     [Fact]
@@ -90,6 +183,7 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(1), Assert.IsType<Thickness>(application.Resources["Wcl.BorderThickness"]));
         Assert.Equal(new Thickness(2), Assert.IsType<Thickness>(application.Resources["Wcl.FocusBorderThickness"]));
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
+        Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentForeground"]).Color);
     }
 
     [Fact]
@@ -263,6 +357,7 @@ public sealed class WclThemeTests
         window.UpdateLayout();
         Assert.Equal(styleCount, application.Styles.Count);
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
+        Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentForeground"]).Color);
         Assert.Equal(Color.Parse("#FF005A9E"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHover"]).Color);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
@@ -321,11 +416,12 @@ public sealed class WclThemeTests
     public void ApplyingUnknownThemeVariantDoesNotPartiallyMutateTheApplication()
     {
         var application = Application.Current!;
-        WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
         var accent = application.Resources["Wcl.Accent"];
         var styleCount = application.Styles.Count;
         var requestedVariant = application.RequestedThemeVariant;
 
+        Assert.Equal(ThemeVariant.Dark, requestedVariant);
         Assert.Throws<ArgumentOutOfRangeException>(() => WclTheme.Apply(application, (WclThemeVariant)99));
 
         Assert.Same(accent, application.Resources["Wcl.Accent"]);

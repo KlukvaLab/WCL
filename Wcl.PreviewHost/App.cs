@@ -18,6 +18,8 @@ internal sealed class App : Application
     public static bool AllowDocumentEvents { get; set; }
     public static PreviewSessionLog? SessionLog { get; set; }
     private readonly PreviewHostFailureState _failureState = new();
+    private readonly CancellationTokenSource _accentLifetime = new();
+    private WclSystemAccentColorProvider? _systemAccentProvider;
 
     public override void Initialize()
     {
@@ -65,13 +67,20 @@ internal sealed class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.Exit += (_, _) => _failureState.TryStop();
+            desktop.Exit += (_, _) =>
+            {
+                _failureState.TryStop();
+                _accentLifetime.Cancel();
+                _systemAccentProvider?.Dispose();
+                _systemAccentProvider = null;
+            };
             try
             {
                 SessionLog?.Write("INFO", $"Loading XAML: {XamlPath}");
                 var document = WclXamlParser.ParseFile(XamlPath);
                 desktop.MainWindow = BuildPreviewWindow(document, Theme, AllowDocumentEvents, SessionLog);
                 _failureState.TryMarkRunning();
+                _ = StartSystemAccentMonitoringAsync();
             }
             catch (Exception exception)
             {
@@ -81,6 +90,47 @@ internal sealed class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private async Task StartSystemAccentMonitoringAsync()
+    {
+        try
+        {
+            var provider = await WclSystemAccentColorProvider.TryConnectAsync(_accentLifetime.Token);
+            if (provider is null || _accentLifetime.IsCancellationRequested)
+            {
+                provider?.Dispose();
+                SessionLog?.Write("INFO", "System accent portal is unavailable; using the built-in WCL accent.");
+                return;
+            }
+
+            _systemAccentProvider = provider;
+            provider.AccentColorChanged += ApplySystemAccent;
+            WclTheme.SetAccentColor(this, provider.CurrentAccentColor);
+            SessionLog?.Write("INFO", provider.CurrentAccentColor is null
+                ? "System accent portal has no accent-color value; using the built-in WCL accent."
+                : $"Using system accent color {provider.CurrentAccentColor.Value} from the XDG Desktop Portal.");
+        }
+        catch (OperationCanceledException) when (_accentLifetime.IsCancellationRequested)
+        {
+            // Normal PreviewHost shutdown while the portal connection is starting.
+        }
+        catch (Exception exception)
+        {
+            SessionLog?.Write("WARN", "Could not initialize the system accent portal; using the built-in WCL accent.", exception);
+        }
+    }
+
+    private void ApplySystemAccent(Avalonia.Media.Color? color)
+    {
+        if (_accentLifetime.IsCancellationRequested)
+            return;
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!_accentLifetime.IsCancellationRequested)
+                WclTheme.SetAccentColor(this, color);
+        });
     }
 
     internal static Window BuildPreviewWindow(

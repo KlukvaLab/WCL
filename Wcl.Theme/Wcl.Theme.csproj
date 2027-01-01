@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <PackageReference Include="Tmds.DBus.Protocol" />
     <ProjectReference Include="../Wcl.Controls/Wcl.Controls.csproj" />
   </ItemGroup>
 </Project>
