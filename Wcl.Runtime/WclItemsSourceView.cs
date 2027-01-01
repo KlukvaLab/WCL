@@ -26,7 +26,8 @@ public sealed class WclItemsSourceView : IDisposable
     private IEnumerable? _itemsSource;
     private INotifyCollectionChanged? _observedSource;
     private NotifyCollectionChangedEventHandler? _observedSourceHandler;
-    private readonly HashSet<INotifyPropertyChanged> _observedItems = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<INotifyPropertyChanged, ItemPropertySubscription> _observedItems =
+        new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<object?> _sourceItems = Array.Empty<object?>();
     private IReadOnlyList<string> _displayValues = Array.Empty<string>();
     private string _displayMemberPath = string.Empty;
@@ -308,12 +309,16 @@ public sealed class WclItemsSourceView : IDisposable
 
     private void DetachObservedItems()
     {
-        foreach (var item in _observedItems.ToArray())
+        var subscriptions = _observedItems.Values.ToArray();
+        _observedItems.Clear();
+        foreach (var subscription in subscriptions)
         {
-            try { item.PropertyChanged -= OnItemPropertyChanged; }
+            // Disable the callback before invoking an application-defined remove accessor.
+            // If removal is rejected or a delegate is already in flight, it stays inert.
+            subscription.Deactivate();
+            try { subscription.Detach(); }
             catch (Exception) { /* Continue releasing the remaining source-item observers. */ }
         }
-        _observedItems.Clear();
     }
 
     private void ThrowIfDisposed()
@@ -401,15 +406,18 @@ public sealed class WclItemsSourceView : IDisposable
             foreach (var item in source.OfType<INotifyPropertyChanged>())
             {
                 if (_disposed) break;
-                if (!_observedItems.Add(item)) continue;
+                if (_observedItems.ContainsKey(item)) continue;
+                var subscription = new ItemPropertySubscription(this, item);
+                _observedItems.Add(item, subscription);
                 try
                 {
-                    item.PropertyChanged += OnItemPropertyChanged;
+                    subscription.Attach();
                 }
                 catch (Exception)
                 {
                     _observedItems.Remove(item);
-                    try { item.PropertyChanged -= OnItemPropertyChanged; }
+                    subscription.Deactivate();
+                    try { subscription.Detach(); }
                     catch (Exception) { /* A failing custom event accessor must not abort the item snapshot. */ }
                 }
             }
@@ -465,16 +473,39 @@ public sealed class WclItemsSourceView : IDisposable
         }
     }
 
-    private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    private void OnItemPropertyChanged(ItemPropertySubscription subscription, object? sender, PropertyChangedEventArgs args)
     {
-        if (_disposed || sender is not INotifyPropertyChanged) return;
+        if (_disposed || !subscription.IsActive || !ReferenceEquals(sender, subscription.Item)) return;
         // Notifications raised synchronously by custom add/remove accessors while
         // rebuilding the observer set are already covered by the snapshot being built.
         if (_updatingItemSubscriptions && _dispatcher.CheckAccess()) return;
-        // A notification already in flight may arrive after an item was detached.
-        // Refreshing the current source is harmless and avoids reading the mutable
-        // observer set from a worker thread.
         ScheduleRefresh();
+    }
+
+    private sealed class ItemPropertySubscription
+    {
+        private readonly WeakReference<WclItemsSourceView> _owner;
+        private readonly PropertyChangedEventHandler _handler;
+        private volatile bool _isActive = true;
+
+        public ItemPropertySubscription(WclItemsSourceView owner, INotifyPropertyChanged item)
+        {
+            _owner = new WeakReference<WclItemsSourceView>(owner);
+            Item = item;
+            _handler = OnPropertyChanged;
+        }
+
+        public INotifyPropertyChanged Item { get; }
+        public bool IsActive => _isActive;
+        public void Attach() => Item.PropertyChanged += _handler;
+        public void Deactivate() => _isActive = false;
+        public void Detach() => Item.PropertyChanged -= _handler;
+
+        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (!_isActive || !_owner.TryGetTarget(out var owner)) return;
+            owner.OnItemPropertyChanged(this, sender, args);
+        }
     }
 
     private string ResolveDisplayValue(object? item, string displayMemberPath)

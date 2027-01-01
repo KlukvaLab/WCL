@@ -366,6 +366,77 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void ViewDetachesItemObserversOnRemovalReadditionSourceReplacementAndStaticSnapshot()
+    {
+        var removed = new TrackingPerson("removed");
+        var retained = new TrackingPerson("retained");
+        var source = new ObservableCollection<TrackingPerson> { removed, retained };
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name", ItemsSource = source };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+
+        Assert.Equal(1, removed.ActiveSubscriptions);
+        Assert.Equal(1, retained.ActiveSubscriptions);
+
+        source.Remove(removed);
+        Assert.Equal(0, removed.ActiveSubscriptions);
+        Assert.Equal(1, retained.ActiveSubscriptions);
+        var afterRemoval = changes;
+        removed.RaiseChanged();
+        Assert.Equal(afterRemoval, changes);
+
+        source.Add(removed);
+        Assert.Equal(1, removed.ActiveSubscriptions);
+        var afterReaddition = changes;
+        removed.RaiseChanged();
+        Assert.Equal(afterReaddition + 1, changes);
+
+        var replacement = new TrackingPerson("replacement");
+        view.ItemsSource = new[] { replacement };
+        Assert.Equal(0, removed.ActiveSubscriptions);
+        Assert.Equal(0, retained.ActiveSubscriptions);
+        Assert.Equal(1, replacement.ActiveSubscriptions);
+        var afterSourceReplacement = changes;
+        removed.RaiseChanged();
+        retained.RaiseChanged();
+        Assert.Equal(afterSourceReplacement, changes);
+
+        view.SetStaticItems(new object?[] { "static" });
+        Assert.Equal(0, replacement.ActiveSubscriptions);
+        var afterStaticSnapshot = changes;
+        replacement.RaiseChanged();
+        Assert.Equal(afterStaticSnapshot, changes);
+        view.Dispose();
+    }
+
+    [Fact]
+    public void RejectedItemObserverRemovalLeavesOnlyInertStaleSubscriptions()
+    {
+        var item = new ThrowingRemovePerson("Ada");
+        var view = new WclItemsSourceView { DisplayMemberPath = "Name", ItemsSource = new object?[] { item } };
+        var changes = 0;
+        view.Changed += (_, _) => changes++;
+        Assert.Equal(1, item.HandlerCount);
+
+        view.ItemsSource = new object?[] { "replacement" };
+        Assert.Equal(1, item.HandlerCount); // The event accessor refused removal.
+        var afterReplacement = changes;
+        item.RaiseChanged();
+        Assert.Equal(afterReplacement, changes);
+
+        view.ItemsSource = new object?[] { item };
+        Assert.Equal(2, item.HandlerCount); // Old token remains inert; the new token is active.
+        var afterReaddition = changes;
+        item.RaiseChanged();
+        Assert.Equal(afterReaddition + 1, changes);
+
+        view.Dispose();
+        var afterDispose = changes;
+        item.RaiseChanged();
+        Assert.Equal(afterDispose, changes);
+    }
+
+    [Fact]
     public void ViewDetachesItemPropertyNotificationsWhenItemsLeaveTheSource()
     {
         var person = new MutablePerson("Ada");
@@ -759,6 +830,20 @@ public sealed class WclItemsSourceViewTests
             remove { _propertyChanged -= value; ActiveSubscriptions--; }
         }
         public string Name { get; } = name;
+        public void RaiseChanged() => _propertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Name)));
+    }
+
+    private sealed class ThrowingRemovePerson(string name) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private System.ComponentModel.PropertyChangedEventHandler? _propertyChanged;
+        public string Name { get; } = name;
+        public int HandlerCount => _propertyChanged?.GetInvocationList().Length ?? 0;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged
+        {
+            add => _propertyChanged += value;
+            remove => throw new InvalidOperationException("item event accessor refuses removal");
+        }
+        public void RaiseChanged() => _propertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Name)));
     }
 
     private sealed class ReentrantItemSubscriptionModel(string name) : System.ComponentModel.INotifyPropertyChanged
