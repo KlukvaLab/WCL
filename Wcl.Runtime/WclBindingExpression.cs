@@ -192,7 +192,7 @@ public sealed class WclBindingExpression : IDisposable
 
     private static PropertyInfo? FindReadableProperty(Type type, string name)
     {
-        var property = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
+        var property = WclReflectionPropertyResolver.FindPublicInstanceProperty(type, name);
         return property?.GetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0
             ? property
             : null;
@@ -309,7 +309,7 @@ public sealed class WclBindingExpression : IDisposable
                 if (!IsRefreshCurrent(writeGeneration) || current is null) return;
             }
 
-            var finalProperty = current.GetType().GetProperty(_segments[^1], BindingFlags.Instance | BindingFlags.Public);
+            var finalProperty = WclReflectionPropertyResolver.FindPublicInstanceProperty(current.GetType(), _segments[^1]);
             if (!IsRefreshCurrent(writeGeneration) || finalProperty?.SetMethod is not { IsPublic: true } ||
                 finalProperty.GetIndexParameters().Length != 0 || !IsPropertyAllowed(finalProperty) ||
                 !IsRefreshCurrent(writeGeneration)) return;
@@ -325,12 +325,19 @@ public sealed class WclBindingExpression : IDisposable
             // Conversion can execute application code (for example an IEnumerable
             // enumerator or IConvertible implementation) and may dispose this binding.
             if (!IsRefreshCurrent(writeGeneration)) return;
-            var existingValue = finalProperty.GetValue(current);
-            if (!IsRefreshCurrent(writeGeneration)) return;
-            var valueChanged = !Equals(existingValue, value);
-            // Equality is user code too; it may dispose the binding or replace its source.
-            if (!IsRefreshCurrent(writeGeneration)) return;
-            if (valueChanged) finalProperty.SetValue(current, value);
+            // A write-only property is a valid TwoWay target. Only perform the
+            // redundant-write check when a public getter is available.
+            if (finalProperty.GetMethod is { IsPublic: true })
+            {
+                var existingValue = finalProperty.GetValue(current);
+                if (!IsRefreshCurrent(writeGeneration)) return;
+                var valueChanged = !Equals(existingValue, value);
+                // Equality is user code too; it may dispose the binding or replace its source.
+                if (!IsRefreshCurrent(writeGeneration)) return;
+                if (!valueChanged) return;
+            }
+            if (IsRefreshCurrent(writeGeneration))
+                finalProperty.SetValue(current, value);
         }
         catch (Exception exception)
         {
@@ -723,6 +730,7 @@ public sealed class WclBindingExpression : IDisposable
         object? value;
         var cleanupStart = changedSegment;
         var failingSegment = changedSegment;
+        var finalValueIsWriteOnly = false;
         try
         {
             object? current = changedSegment == 0 ? _sourceResolver() : GetValueAt(changedSegment - 1, refreshGeneration);
@@ -734,6 +742,15 @@ public sealed class WclBindingExpression : IDisposable
                 if (!IsRefreshCurrent(refreshGeneration)) return;
                 if (current is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
                 var property = FindAllowedReadableProperty(current.GetType(), _segments[index]);
+                if (property is null && _twoWay && index == _segments.Length - 1)
+                {
+                    var writeOnlyCandidate = WclReflectionPropertyResolver.FindPublicInstanceProperty(
+                        current.GetType(), _segments[index]);
+                    if (writeOnlyCandidate?.GetMethod is not { IsPublic: true } &&
+                        writeOnlyCandidate?.SetMethod is { IsPublic: true } &&
+                        writeOnlyCandidate.GetIndexParameters().Length == 0 && IsPropertyAllowed(writeOnlyCandidate))
+                        property = writeOnlyCandidate;
+                }
                 if (!IsRefreshCurrent(refreshGeneration)) return;
                 if (property is null) { ApplyFallbackIfCurrent(refreshGeneration); return; }
 
@@ -766,12 +783,25 @@ public sealed class WclBindingExpression : IDisposable
                 // tell us when a transient getter failure has recovered. Later path
                 // segments are still detached because they came from the failed read.
                 cleanupStart = index + 1;
-                if (_twoWay && index == _segments.Length - 1 && property.SetMethod is not { IsPublic: true })
-                    throw new InvalidOperationException($"TwoWay binding path '{Path}' must end in a public writable property.");
+                if (_twoWay && index == _segments.Length - 1)
+                {
+                    if (property.SetMethod is not { IsPublic: true })
+                        throw new InvalidOperationException($"TwoWay binding path '{Path}' must end in a public writable property.");
+                    if (property.GetMethod is not { IsPublic: true })
+                    {
+                        // A write-only final member can still be a valid TwoWay target.
+                        // Keep the source object subscribed, use the configured fallback
+                        // for initial display, and let WriteTargetValueToSource call SetValue.
+                        finalValueIsWriteOnly = true;
+                        break;
+                    }
+                }
                 current = property.GetValue(current);
                 if (!IsRefreshCurrent(refreshGeneration)) return;
             }
-            value = current is null && _hasTargetNullValue ? _targetNullValue : current;
+            value = finalValueIsWriteOnly
+                ? (_hasFallbackValue ? _fallbackValue : null)
+                : current is null && _hasTargetNullValue ? _targetNullValue : current;
         }
         catch (InvalidOperationException exception) when (exception.Message.StartsWith("TwoWay binding path", StringComparison.Ordinal))
         {

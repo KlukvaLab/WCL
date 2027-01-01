@@ -81,4 +81,8 @@ public static class WclRuntimeDiagnosticCodes
     public const string DynamicResourceApplyFailed = "WCLRES003";
     /// <summary>A dynamic resource callback repeatedly mutated its own resource.</summary>
     public const string DynamicResourceDidNotStabilize = "WCLRES004";
+    /// <summary>An ItemsSource enumerable exceeded the bounded snapshot size.</summary>
+    public const string ItemsSourceSnapshotTooLarge = "WCLITM001";
+    /// <summary>An ItemsSource enumerable threw while a snapshot was being read.</summary>
+    public const string ItemsSourceEnumerationFailed = "WCLITM002";
 }

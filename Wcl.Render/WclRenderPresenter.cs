@@ -922,8 +922,12 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
     private bool _syncing;
     private bool _isDetached;
 
-    public WclAvaloniaComboBoxProxy(global::Wcl.Controls.WclComboBox nativeControl, IWclDispatcher? dispatcher = null)
-        : base(dispatcher)
+    public WclAvaloniaComboBoxProxy(
+        global::Wcl.Controls.WclComboBox nativeControl,
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
+        : base(dispatcher, diagnosticSink, sourceLocation)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         WclAvaloniaControlSync.TrackFocusState(this, NativeControl);
@@ -1001,7 +1005,7 @@ internal sealed class WclAvaloniaComboBoxProxy : Wcl.Runtime.WclComboBox, IWclAv
                 _nativeTemplateSnapshot = ItemTemplate;
                 _nativeDisplayMemberPathSnapshot = DisplayMemberPath;
             }
-            NativeControl.SelectedIndex = SelectedIndex;
+            NativeControl.SelectedIndex = HasPendingSelectedIndex ? -1 : SelectedIndex;
             WclAvaloniaControlSync.Sync(this, NativeControl);
         }
         finally { _syncing = false; }
@@ -1018,8 +1022,12 @@ internal sealed class WclAvaloniaItemsControlProxy : Wcl.Runtime.WclItemsControl
     private WclControlTemplate? _nativeControlTemplateSnapshot;
     private bool _isDetached;
 
-    public WclAvaloniaItemsControlProxy(global::Wcl.Controls.WclItemsControl nativeControl, IWclDispatcher? dispatcher = null)
-        : base(dispatcher)
+    public WclAvaloniaItemsControlProxy(
+        global::Wcl.Controls.WclItemsControl nativeControl,
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
+        : base(dispatcher, diagnosticSink, sourceLocation)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         WclAvaloniaControlSync.TrackFocusState(this, NativeControl);
@@ -1131,8 +1139,12 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
     private bool _syncing;
     private bool _isDetached;
 
-    public WclAvaloniaListViewProxy(global::Wcl.Controls.WclListView nativeControl, IWclDispatcher? dispatcher = null)
-        : base(dispatcher)
+    public WclAvaloniaListViewProxy(
+        global::Wcl.Controls.WclListView nativeControl,
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
+        : base(dispatcher, diagnosticSink, sourceLocation)
     {
         NativeControl = nativeControl ?? throw new ArgumentNullException(nameof(nativeControl));
         WclAvaloniaControlSync.TrackFocusState(this, NativeControl);
@@ -1271,7 +1283,9 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
             }
             else
             {
-                NativeControl.SelectedSourceIndex = SelectionMode == WclListViewSelectionMode.None ? -1 : SelectedIndex;
+                NativeControl.SelectedSourceIndex = SelectionMode == WclListViewSelectionMode.None || HasPendingSelectedIndex
+                    ? -1
+                    : SelectedIndex;
             }
             if (Template is not null && (controlTemplateChanged || templateChanged))
             {

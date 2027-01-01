@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -64,6 +65,121 @@ public sealed class WclListViewTests
         Assert.Equal(3, runtime.Items.Count);
         Assert.Equal(3, native.Items.Count);
         Assert.Equal("Linus", runtime.Items[2].Content);
+    }
+
+    [Fact]
+    public void RuntimeListViewAppliesLiteralSelectedIndexWhenItemsSourceArrivesLater()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel><ListView SelectedIndex="0" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" /></StackPanel>
+            </Window>
+            """;
+        var model = new DynamicListViewModel();
+        model.Entries.Add(new ListViewPerson("Ada"));
+        model.Entries.Add(new ListViewPerson("Grace"));
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.False(runtime.HasPendingSelectedIndex);
+        Assert.Equal(0, runtime.SelectedIndex);
+        Assert.Equal("Ada", runtime.SelectedItem!.Content);
+        Assert.Equal(0, native.SelectedIndex);
+    }
+
+    [Fact]
+    public void RuntimeListViewDefersIndexBeyondAnInitiallyPartialItemsSourceSnapshot()
+    {
+        const string selectedFirst = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel><ListView SelectedIndex="1" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" /></StackPanel>
+            </Window>
+            """;
+        const string itemsFirst = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel><ListView ItemsSource="{Binding Entries}" SelectedIndex="1" DisplayMemberPath="Name" /></StackPanel>
+            </Window>
+            """;
+
+        foreach (var xaml in new[] { selectedFirst, itemsFirst })
+        {
+            var model = new ListViewBindingModel();
+            model.Entries.Add(new ListViewPerson("Ada"));
+            var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+            var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+            Assert.True(runtime.HasPendingSelectedIndex);
+            Assert.Equal(-1, native.SelectedIndex);
+            model.Entries.Add(new ListViewPerson("Grace"));
+
+            Assert.False(runtime.HasPendingSelectedIndex);
+            Assert.Equal(1, runtime.SelectedIndex);
+            Assert.Equal("Grace", runtime.SelectedItem!.Content);
+            Assert.Equal(1, native.SelectedIndex);
+        }
+    }
+
+    [Fact]
+    public void RuntimeListViewKeepsPendingSelectionUntilObservableItemsArrive()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel><ListView SelectedIndex="1" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" /></StackPanel>
+            </Window>
+            """;
+        var model = new ListViewBindingModel();
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+        Assert.True(runtime.HasPendingSelectedIndex);
+        Assert.Equal(-1, native.SelectedIndex);
+        model.Entries.Add(new ListViewPerson("Ada"));
+        Assert.True(runtime.HasPendingSelectedIndex);
+        Assert.Equal(-1, native.SelectedIndex);
+        model.Entries.Add(new ListViewPerson("Grace"));
+
+        Assert.False(runtime.HasPendingSelectedIndex);
+        Assert.Equal(1, runtime.SelectedIndex);
+        Assert.Equal("Grace", runtime.SelectedItem!.Content);
+        Assert.Equal(1, native.SelectedIndex);
+    }
+
+    [Fact]
+    public void RuntimeListViewSelectedIndexAndItemsSourceBindingsAreOrderIndependent()
+    {
+        const string selectedFirst = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel><ListView SelectedIndex="{Binding SelectedIndex}" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" /></StackPanel>
+            </Window>
+            """;
+        const string itemsFirst = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel><ListView ItemsSource="{Binding Entries}" SelectedIndex="{Binding SelectedIndex}" DisplayMemberPath="Name" /></StackPanel>
+            </Window>
+            """;
+
+        foreach (var xaml in new[] { selectedFirst, itemsFirst })
+        {
+            var model = new ListViewBindingModel { SelectedIndex = 1 };
+            model.Entries.Add(new ListViewPerson("Ada"));
+            model.Entries.Add(new ListViewPerson("Grace"));
+            var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+            var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+
+            Assert.False(runtime.HasPendingSelectedIndex);
+            Assert.Equal(1, runtime.SelectedIndex);
+            Assert.Equal("Grace", runtime.SelectedItem!.Content);
+            Assert.Equal(1, native.SelectedIndex);
+        }
     }
 
     [Fact]
@@ -1447,6 +1563,8 @@ public sealed class WclListViewTests
     private sealed class ListViewBindingModel : INotifyPropertyChanged
     {
         private int _selectedIndex = -1;
+
+        public ObservableCollection<ListViewPerson> Entries { get; } = [];
 
         public int SelectedIndex
         {

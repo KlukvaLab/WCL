@@ -320,9 +320,12 @@ public class WclListView : WclControl
     public static readonly WclRoutedEvent SelectionChangedEvent =
         WclRoutedEvent.Register<WclListView>("SelectionChanged", WclRoutingStrategy.Bubble);
 
-    public WclListView(IWclDispatcher? dispatcher = null)
+    public WclListView(
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
     {
-        _itemsView = new WclItemsSourceView(dispatcher);
+        _itemsView = new WclItemsSourceView(dispatcher, diagnosticSink, sourceLocation);
         _itemsView.Changed += OnItemsViewChanged;
         RegisterBinding(_itemsView);
     }
@@ -339,6 +342,7 @@ public class WclListView : WclControl
     private bool _isVirtualizing = true;
     private bool _updatingSelectedIndices;
     private bool _settingStaticItems;
+    private int? _pendingSelectedIndex;
 
     /// <summary>Gets or sets the backend-neutral GridView column model.</summary>
     public IReadOnlyList<WclListViewColumn>? GridView
@@ -391,6 +395,16 @@ public class WclListView : WclControl
             var previousMode = _selectionMode;
             if (value == WclListViewSelectionMode.None)
             {
+                if (_pendingSelectedIndex.HasValue)
+                {
+                    _pendingSelectedIndex = null;
+                    if (SelectedIndex != -1)
+                    {
+                        _updatingSelectedIndices = true;
+                        try { SetValue(SelectedIndexProperty, -1); }
+                        finally { _updatingSelectedIndices = false; }
+                    }
+                }
                 if (_selectedIndices.Count > 0)
                     ApplySelection(Array.Empty<int>(), notifyBinding: false, notifyStateChanged: false);
                 _selectionMode = value;
@@ -436,6 +450,11 @@ public class WclListView : WclControl
     public IReadOnlyList<WclListViewItemData> Items { get { VerifyAccess(); return _items; } }
 
     /// <summary>Gets or sets the primary selected index, or -1 when no item is selected.</summary>
+    public bool HasPendingSelectedIndex
+    {
+        get { VerifyAccess(); return _pendingSelectedIndex.HasValue; }
+    }
+
     public int SelectedIndex
     {
         get
@@ -542,6 +561,13 @@ public class WclListView : WclControl
         {
             _settingStaticItems = false;
         }
+        if (ApplyPendingSelectedIndexIfReady())
+            return;
+        if (_pendingSelectedIndex.HasValue)
+        {
+            NotifyStateChanged();
+            return;
+        }
         ApplySelection(retainedIndices, notifyBinding: false);
         NotifyStateChanged();
     }
@@ -558,6 +584,13 @@ public class WclListView : WclControl
         var replacement = _itemsView.DisplayValues
             .Select((value, index) => new WclListViewItemData(value, _itemsView.SourceItems[index] is not null)).ToArray();
         _items = Array.AsReadOnly(replacement);
+        if (ApplyPendingSelectedIndexIfReady())
+            return;
+        if (_pendingSelectedIndex.HasValue)
+        {
+            NotifyStateChanged();
+            return;
+        }
         var nextIndices = previouslySelected
             .Select(item => FindSelectionIndex(args.CurrentItems, item))
             .Where(index => index >= 0)
@@ -566,6 +599,49 @@ public class WclListView : WclControl
             .ToArray();
         ApplySelection(nextIndices, notifyBinding: false);
         NotifyStateChanged();
+    }
+
+    private bool ApplyPendingSelectedIndexIfReady()
+    {
+        if (_pendingSelectedIndex is not { } pending || pending < 0 || pending >= _items.Count)
+            return false;
+
+        _pendingSelectedIndex = null;
+        if (_selectionMode == WclListViewSelectionMode.None)
+        {
+            _updatingSelectedIndices = true;
+            try
+            {
+                if (SelectedIndex != -1) SetValue(SelectedIndexProperty, -1);
+            }
+            finally { _updatingSelectedIndices = false; }
+            NotifyStateChanged();
+            return true;
+        }
+
+        var previous = _selectedIndices;
+        // SelectedIndex currently stores the pending request, not the effective
+        // selection. The effective old selection is therefore empty here.
+        const int oldIndex = -1;
+        WclListViewItemData? oldItem = null;
+        var next = NormalizeSelection(new[] { pending });
+        _selectedIndices = Array.AsReadOnly(next);
+        _updatingSelectedIndices = true;
+        try
+        {
+            // SelectedIndex already stores the requested value; only publish the
+            // effective selection now that the item exists.
+            if (GetValue(SelectedIndexProperty) != pending)
+                SetValue(SelectedIndexProperty, pending);
+        }
+        finally
+        {
+            _updatingSelectedIndices = false;
+        }
+
+        RaiseSelectionChanged(oldIndex, pending, oldItem, GetItem(pending), previous, _selectedIndices);
+        NotifyStateChanged();
+        return true;
     }
 
     private static int FindSelectionIndex(IReadOnlyList<object?> items, object? selected)
@@ -642,8 +718,16 @@ public class WclListView : WclControl
     {
         var listView = (WclListView)target;
         if (newValue >= listView.Items.Count)
+        {
+            if (listView.Items.Count == 0 && newValue >= 0)
+            {
+                listView._pendingSelectedIndex = newValue;
+                return;
+            }
             throw new ArgumentOutOfRangeException(nameof(newValue), newValue,
                 "SelectedIndex must be -1 or refer to an existing ListView item.");
+        }
+        listView._pendingSelectedIndex = null;
         if (listView._updatingSelectedIndices || listView._selectionMode == WclListViewSelectionMode.None) return;
 
         var previous = listView._selectedIndices;
@@ -675,9 +759,12 @@ public class WclItemsControl : WclControl
     private readonly WclItemsSourceView _itemsView;
     private WclDataTemplate? _itemTemplate;
 
-    public WclItemsControl(IWclDispatcher? dispatcher = null)
+    public WclItemsControl(
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
     {
-        _itemsView = new WclItemsSourceView(dispatcher);
+        _itemsView = new WclItemsSourceView(dispatcher, diagnosticSink, sourceLocation);
         _itemsView.Changed += OnItemsViewChanged;
         RegisterBinding(_itemsView);
     }
@@ -772,9 +859,12 @@ public class WclComboBox : WclControl
     public static readonly WclRoutedEvent SelectionChangedEvent =
         WclRoutedEvent.Register<WclComboBox>("SelectionChanged", WclRoutingStrategy.Bubble);
 
-    public WclComboBox(IWclDispatcher? dispatcher = null)
+    public WclComboBox(
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
     {
-        _itemsView = new WclItemsSourceView(dispatcher);
+        _itemsView = new WclItemsSourceView(dispatcher, diagnosticSink, sourceLocation);
         _itemsView.Changed += OnItemsViewChanged;
         RegisterBinding(_itemsView);
     }
@@ -782,6 +872,8 @@ public class WclComboBox : WclControl
     private IReadOnlyList<WclComboBoxItemData> _items = Array.AsReadOnly(Array.Empty<WclComboBoxItemData>());
     private readonly WclItemsSourceView _itemsView;
     private WclDataTemplate? _itemTemplate;
+    private bool _settingStaticItems;
+    private int? _pendingSelectedIndex;
 
     public WclDataTemplate? ItemTemplate
     {
@@ -809,6 +901,9 @@ public class WclComboBox : WclControl
     /// <summary>Gets or sets the zero-based selected item index, or -1 when no item is selected.</summary>
     public int SelectedIndex { get => GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
 
+    /// <summary>Returns true while a requested selection index is waiting for ItemsSource data.</summary>
+    public bool HasPendingSelectedIndex { get { VerifyAccess(); return _pendingSelectedIndex.HasValue; } }
+
     /// <summary>Updates the selection from native user interaction and notifies TwoWay bindings.</summary>
     public void UpdateSelectedIndexFromPlatform(int value)
     {
@@ -835,31 +930,64 @@ public class WclComboBox : WclControl
     {
         VerifyAccess();
         ArgumentNullException.ThrowIfNull(items);
-        ItemsSource = null;
         var oldIndex = SelectedIndex;
         var oldItem = SelectedItem;
         var replacement = items.ToArray();
         if (replacement.Any(item => item is null))
             throw new ArgumentException("ComboBox items cannot contain null entries.", nameof(items));
-        if (oldIndex >= replacement.Length) SelectedIndex = -1;
-        _itemsView.SetStaticItems(replacement);
-        _items = Array.AsReadOnly(replacement);
-        if (oldIndex >= 0 && oldIndex < replacement.Length && !Equals(oldItem, SelectedItem))
-            RaiseSelectionChanged(oldIndex, oldIndex, oldItem, SelectedItem);
-        NotifyStateChanged();
+
+        _settingStaticItems = true;
+        try
+        {
+            _items = Array.AsReadOnly(replacement);
+            _itemsView.SetStaticItems(replacement);
+            if (!_pendingSelectedIndex.HasValue && oldIndex >= replacement.Length && oldIndex >= 0)
+                SelectedIndex = -1;
+        }
+        finally
+        {
+            _settingStaticItems = false;
+        }
+
+        if (!ApplyPendingSelectedIndexIfReady())
+        {
+            if (!_pendingSelectedIndex.HasValue && oldIndex >= replacement.Length && oldIndex >= 0)
+                RaiseSelectionChanged(oldIndex, -1, oldItem, null);
+            else if (oldIndex >= 0 && !Equals(oldItem, SelectedItem))
+                RaiseSelectionChanged(oldIndex, oldIndex, oldItem, SelectedItem);
+            NotifyStateChanged();
+        }
     }
 
     private void OnItemsViewChanged(object? sender, WclItemsSourceViewChangedEventArgs args)
     {
         VerifyAccess();
+        if (_settingStaticItems) return;
         var selected = SelectedIndex >= 0 && SelectedIndex < args.PreviousItems.Count
             ? args.PreviousItems[SelectedIndex] : null;
         var replacement = _itemsView.DisplayValues
             .Select((value, index) => new WclComboBoxItemData(value, _itemsView.SourceItems[index] is not null)).ToArray();
         _items = Array.AsReadOnly(replacement);
+        if (ApplyPendingSelectedIndexIfReady()) return;
+        if (_pendingSelectedIndex.HasValue)
+        {
+            NotifyStateChanged();
+            return;
+        }
         var nextIndex = FindSelectionIndex(args.CurrentItems, selected);
         if (SelectedIndex != nextIndex) SelectedIndex = nextIndex;
         NotifyStateChanged();
+    }
+
+    private bool ApplyPendingSelectedIndexIfReady()
+    {
+        if (_pendingSelectedIndex is not { } pending || pending < 0 || pending >= _items.Count)
+            return false;
+
+        _pendingSelectedIndex = null;
+        RaiseSelectionChanged(-1, pending, null, GetItem(pending));
+        NotifyStateChanged();
+        return true;
     }
 
     private static int FindSelectionIndex(IReadOnlyList<object?> items, object? selected)
@@ -884,9 +1012,19 @@ public class WclComboBox : WclControl
     private static void OnSelectedIndexChanged(DependencyObject target, int oldValue, int newValue)
     {
         var comboBox = (WclComboBox)target;
+        if (comboBox._settingStaticItems)
+            return;
         if (newValue >= comboBox.Items.Count)
+        {
+            if (newValue >= 0 && (comboBox.ItemsSource is not null || comboBox.Items.Count == 0))
+            {
+                comboBox._pendingSelectedIndex = newValue;
+                return;
+            }
             throw new ArgumentOutOfRangeException(nameof(newValue), newValue,
                 "SelectedIndex must be -1 or refer to an existing ComboBox item.");
+        }
+        comboBox._pendingSelectedIndex = null;
         comboBox.RaiseSelectionChanged(oldValue, newValue,
             comboBox.GetItem(oldValue), comboBox.GetItem(newValue));
         comboBox.NotifyStateChanged();

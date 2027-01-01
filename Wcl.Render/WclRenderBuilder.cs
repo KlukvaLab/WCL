@@ -232,7 +232,7 @@ public sealed class WclRenderBuilder
             }
             if (root.FindProperty("Title") is { TemplateBindingReference: not null } templateBoundTitle)
                 throw new WclException("Window.Title does not support TemplateBinding.", templateBoundTitle.Source);
-            ApplyProperties(window, root);
+            ApplyProperties(window, root, allowWindowTitleBinding: true);
             if (root.Children.Count > 1)
                 throw new WclException("Window can contain only one root visual element.", root.Source);
             if (root.Children.Count == 0 && root.FindProperty("Title") is { BindingReference: not null } titleBindingProperty)
@@ -514,7 +514,8 @@ public sealed class WclRenderBuilder
         if (descriptor.Kind == WclControlKind.ListView)
         {
             var items = ParseRuntimeListViewItems(element);
-            var runtimeListView = new WclAvaloniaListViewProxy(new Wcl.Controls.WclListView(), runtimeDispatcher);
+            var runtimeListView = new WclAvaloniaListViewProxy(
+                new Wcl.Controls.WclListView(), runtimeDispatcher, diagnosticSink, element.Source.ToString());
             runtimeListView.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, runtimeListView, "ItemTemplate", trackItemInstances: true);
             var controlTemplate = CreateRuntimeControlTemplate(element);
@@ -533,7 +534,8 @@ public sealed class WclRenderBuilder
         if (descriptor.Kind == WclControlKind.ItemsControl)
         {
             var items = ParseRuntimeItemsControlItems(element);
-            var runtimeItemsControl = new WclAvaloniaItemsControlProxy(new Wcl.Controls.WclItemsControl(), runtimeDispatcher);
+            var runtimeItemsControl = new WclAvaloniaItemsControlProxy(
+                new Wcl.Controls.WclItemsControl(), runtimeDispatcher, diagnosticSink, element.Source.ToString());
             runtimeItemsControl.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, runtimeItemsControl, "ItemTemplate", trackItemInstances: true);
             var controlTemplate = CreateRuntimeControlTemplate(element);
@@ -547,7 +549,8 @@ public sealed class WclRenderBuilder
         if (descriptor.Kind == WclControlKind.ComboBox)
         {
             var items = ParseRuntimeComboBoxItems(element);
-            var runtimeComboBox = new WclAvaloniaComboBoxProxy(new Wcl.Controls.WclComboBox(), runtimeDispatcher);
+            var runtimeComboBox = new WclAvaloniaComboBoxProxy(
+                new Wcl.Controls.WclComboBox(), runtimeDispatcher, diagnosticSink, element.Source.ToString());
             runtimeComboBox.SetItems(items);
             var itemTemplate = CreateRuntimeDataTemplate(element, runtimeComboBox, "ItemTemplate", trackItemInstances: true);
             if (itemTemplate is not null) runtimeComboBox.ItemTemplate = itemTemplate;
@@ -2684,12 +2687,12 @@ public sealed class WclRenderBuilder
                     "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox => x =>
                     {
                         var index = BindingInteger(x, property);
-                        comboBox.SelectedIndex = index >= -1 && index < comboBox.Items.Count ? index : -1;
+                        comboBox.SelectedIndex = index;
                     },
                     "SelectedIndex" when runtimeElement is Wcl.Runtime.WclListView listView => x =>
                     {
                         var index = BindingInteger(x, property);
-                        listView.SelectedIndex = index >= -1 && index < listView.Items.Count ? index : -1;
+                        listView.SelectedIndex = index;
                     },
                     "SelectedIndices" when runtimeElement is Wcl.Runtime.WclListView listView => x =>
                     {
@@ -3282,7 +3285,7 @@ public sealed class WclRenderBuilder
         }
     }
 
-    private void ApplyProperties(Control control, WclElement element)
+    private void ApplyProperties(Control control, WclElement element, bool allowWindowTitleBinding = false)
     {
         foreach (var property in element.Properties)
         {
@@ -3305,7 +3308,27 @@ public sealed class WclRenderBuilder
             if (TryApplyInputAccessibilityProperty(control, property))
                 continue;
             if (property.DynamicResourceReference is not null || property.BindingReference is not null)
-                continue; // Runtime FrameworkElement values were materialized by the WCL property pass.
+            {
+                // Runtime presenters have already processed their FrameworkElement
+                // properties through the backend-neutral property pass. Window.Title
+                // is the only Window binding handled later by BuildRuntimeWindowCore.
+                if (control is WclRenderPresenter)
+                    continue;
+                if (control is Window && allowWindowTitleBinding && property.Name == "Title" &&
+                    property.BindingReference is not null)
+                    continue;
+
+                var valueKind = property.DynamicResourceReference is not null ? "DynamicResource" : "Binding";
+                if (control is Window && allowWindowTitleBinding)
+                {
+                    throw new WclException(
+                        $"{valueKind} for root Window property '{property.Name}' is not supported in the runtime builder path; only a Title Binding is supported on the root Window.",
+                        property.Source);
+                }
+                throw new WclException(
+                    $"{valueKind} for property '{property.Name}' is not supported in the legacy Avalonia builder path; use BuildRuntimeWindow for runtime bindings and resources.",
+                    property.Source);
+            }
 
             try
             {
@@ -3895,7 +3918,31 @@ public sealed class WclRenderBuilder
             if (!allowed.Contains(setter.Property, StringComparer.Ordinal) &&
                 setter.Property != "AccessKeyManager.AccessKey")
                 throw new WclException($"Style Setter property '{setter.Property}' is not supported for TargetType '{definition.TargetType}'.", setter.Source);
+            if (setter.DynamicResourceReference is not null &&
+                !SupportsDynamicResourceStyleSetter(definition.TargetType, setter.Property))
+                throw new WclException(
+                    $"DynamicResource is not supported for Style Setter '{setter.Property}' on TargetType '{definition.TargetType}'. Use a literal or StaticResource value, or choose a supported dynamic setter.",
+                    setter.Source);
         }
+    }
+
+    private static bool SupportsDynamicResourceStyleSetter(string targetType, string propertyName)
+    {
+        if (propertyName is "RenderTransform" or "RenderTransformOrigin" or
+            "FocusManager.IsFocusScope" or "AccessKeyManager.AccessKey")
+            return true;
+
+        return propertyName switch
+        {
+            "Background" or "Foreground" => true,
+            "AcceptsReturn" or "TextWrapping" or "PlaceholderText" or "IsReadOnly" or "MaxLength"
+                => targetType == "TextBox",
+            "IsChecked" or "IsThreeState" => targetType == "CheckBox",
+            "SelectedIndex" => targetType is "ComboBox" or "ListView",
+            "BringIntoViewOnFocusChange" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility"
+                => targetType == "ScrollViewer",
+            _ => false
+        };
     }
 
     private WclStyle CreateRuntimeStyle(WclStyleDefinition definition, WclResourceDictionary localResources)
@@ -4486,18 +4533,6 @@ public sealed class WclRenderBuilder
             case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
                     key, value => checkBox.IsChecked = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
-                return true;
-            case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
-                    key, value => comboBox.SelectedIndex = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
-                return true;
-            case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclListView listView:
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(
-                    key, value => listView.SelectedIndex = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
-                return true;
-            case "IsChecked" when runtimeElement is Wcl.Runtime.WclCheckBox checkedBox:
-                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
-                    key, value => checkedBox.IsChecked = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
             case "SelectedIndex" when runtimeElement is Wcl.Runtime.WclComboBox comboBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<int>(

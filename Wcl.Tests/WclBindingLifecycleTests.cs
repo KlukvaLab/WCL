@@ -991,6 +991,33 @@ public sealed class WclBindingLifecycleTests
     }
 
     [Fact]
+    public void BindingSelectsTheMostDerivedHiddenProperty()
+    {
+        var source = new HiddenPropertyDerivedModel();
+        var target = new WclTextBox { DataContext = source };
+        using var binding = WclBindingExpression.Bind(target, "Value",
+            value => target.Text = value?.ToString() ?? string.Empty);
+
+        Assert.Equal("derived", target.Text);
+    }
+
+    [Fact]
+    public void TwoWayBindingCanWriteToAWriteOnlyFinalProperty()
+    {
+        var source = new WriteOnlyBindingModel();
+        var target = new WclTextBox { DataContext = source };
+        using var binding = WclBindingExpression.Bind(
+            target,
+            "Value",
+            value => target.Text = value?.ToString() ?? string.Empty,
+            twoWay: true);
+
+        target.UpdateTextFromPlatform("written without getter");
+
+        Assert.Equal("written without getter", source.StoredValue);
+    }
+
+    [Fact]
     public void TwoWayGetterChangingDataContextPreventsWriteToStaleSource()
     {
         var oldSource = new ReentrantTwoWayModel("old");
@@ -1706,6 +1733,22 @@ public sealed class WclBindingLifecycleTests
     private sealed class ThrowingDiagnosticSink : IWclRuntimeDiagnosticSink
     {
         public void Report(WclRuntimeDiagnostic diagnostic) => throw new InvalidOperationException("sink failed");
+    }
+
+    private class HiddenPropertyBaseModel
+    {
+        public string Value => "base";
+    }
+
+    private sealed class HiddenPropertyDerivedModel : HiddenPropertyBaseModel
+    {
+        public new string Value => "derived";
+    }
+
+    private sealed class WriteOnlyBindingModel
+    {
+        public string StoredValue { get; private set; } = string.Empty;
+        public string Value { set => StoredValue = value; }
     }
 
     private sealed class NumericWriteBackModel

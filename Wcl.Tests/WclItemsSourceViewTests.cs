@@ -470,15 +470,41 @@ public sealed class WclItemsSourceViewTests
     }
 
     [Fact]
+    public void DisplayMemberPathUsesTheMostDerivedHiddenProperty()
+    {
+        var view = new WclItemsSourceView
+        {
+            DisplayMemberPath = "Name",
+            ItemsSource = new object?[] { new HiddenDisplayDerived("derived") }
+        };
+
+        Assert.Equal(new[] { "derived" }, view.DisplayValues);
+    }
+
+    [Fact]
     public void ViewContainsThrowingToStringAndRejectsOversizedOrThrowingEnumerables()
     {
-        var view = new WclItemsSourceView { ItemsSource = new object?[] { new ThrowingToStringModel() } };
+        var diagnostics = new RecordingItemsSourceDiagnosticSink();
+        var view = new WclItemsSourceView(
+            diagnosticSink: diagnostics,
+            sourceLocation: "items.xaml:4")
+        { ItemsSource = new object?[] { new ThrowingToStringModel() } };
         Assert.Equal(new[] { string.Empty }, view.DisplayValues);
         var previous = view.SourceItems;
         view.ItemsSource = new ThrowingEnumerable();
         Assert.Same(previous, view.SourceItems);
+        var failedEnumeration = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(WclRuntimeDiagnosticCodes.ItemsSourceEnumerationFailed, failedEnumeration.Code);
+        Assert.Equal(WclDiagnosticSeverity.Warning, failedEnumeration.Severity);
+        Assert.IsType<InvalidOperationException>(failedEnumeration.Exception);
+        Assert.Equal("items.xaml:4", failedEnumeration.SourceLocation);
+
         view.ItemsSource = Enumerable.Range(0, 100_001);
         Assert.Same(previous, view.SourceItems);
+        var oversized = Assert.Single(diagnostics.Diagnostics.Skip(1));
+        Assert.Equal(WclRuntimeDiagnosticCodes.ItemsSourceSnapshotTooLarge, oversized.Code);
+        Assert.Equal(WclDiagnosticSeverity.Warning, oversized.Severity);
+        Assert.Equal("items.xaml:4", oversized.SourceLocation);
     }
 
 
@@ -993,6 +1019,22 @@ public sealed class WclItemsSourceViewTests
             remove => throw new InvalidOperationException("custom event remove failed");
         }
         public string Name { get; } = name;
+    }
+
+    private sealed class RecordingItemsSourceDiagnosticSink : IWclRuntimeDiagnosticSink
+    {
+        public List<WclRuntimeDiagnostic> Diagnostics { get; } = new();
+        public void Report(WclRuntimeDiagnostic diagnostic) => Diagnostics.Add(diagnostic);
+    }
+
+    private class HiddenDisplayBase
+    {
+        public string Name => "base";
+    }
+
+    private sealed class HiddenDisplayDerived(string name) : HiddenDisplayBase
+    {
+        public new string Name { get; } = name;
     }
 
     private sealed class ThrowingToStringModel

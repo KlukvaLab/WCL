@@ -5383,6 +5383,116 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void XamlParserRejectsDynamicResourceForUnsupportedStyleSetter()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style TargetType="Button">
+                        <Setter Property="Width" Value="{DynamicResource LiveWidth}" />
+                    </Style>
+                </Window.Resources>
+                <Grid><Button Content="Not materialized" /></Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("DynamicResource is not supported for Style Setter 'Width'", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsUnsupportedDynamicStyleSetterInProgrammaticIr()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Window.Resources>
+                    <Style x:Key="InvalidStyle" TargetType="Button">
+                        <Setter Property="Width" Value="42" />
+                    </Style>
+                </Window.Resources>
+                <Grid><Button Style="{StaticResource InvalidStyle}" /></Grid>
+            </Window>
+            """;
+        var parsed = WclXamlParser.Parse(xaml);
+        var resources = Assert.Single(parsed.Root.PropertyElements, property =>
+            property.OwnerType == "Window" && property.Name == "Resources");
+        var styleElement = Assert.Single(resources.Items);
+        var styleDefinition = Assert.IsType<WclStyleDefinition>(styleElement.StyleDefinition);
+        var dynamicSetter = Assert.Single(styleDefinition.Setters) with
+        {
+            Value = "{DynamicResource LiveWidth}",
+            DynamicResourceReference = new WclDynamicResourceReference("LiveWidth")
+        };
+        var replacedStyle = styleElement with
+        {
+            StyleDefinition = styleDefinition with { Setters = new[] { dynamicSetter } }
+        };
+        var replacedResources = resources with { Items = new[] { replacedStyle } };
+        var replacedProperties = parsed.Root.PropertyElements
+            .Select(property => ReferenceEquals(property, resources) ? replacedResources : property)
+            .ToArray();
+        var programmaticDocument = parsed with
+        {
+            Root = parsed.Root with { PropertyElements = replacedProperties }
+        };
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(programmaticDocument));
+
+        Assert.Contains("DynamicResource is not supported for Style Setter 'Width'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(dynamicSetter.Source, exception.Location);
+    }
+
+    [Fact]
+    public void LegacyBuilderRejectsBindingsAndDynamicResourcesInsteadOfIgnoringThem()
+    {
+        const string rootBinding = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Opacity="{Binding WindowOpacity}">
+                <Grid />
+            </Window>
+            """;
+        const string childBinding = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid Width="{Binding ContentWidth}" />
+            </Window>
+            """;
+        const string childDynamicResource = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid Width="{DynamicResource ContentWidth}" />
+            </Window>
+            """;
+
+        foreach (var xaml in new[] { rootBinding, childBinding, childDynamicResource })
+        {
+            var exception = Assert.Throws<WclException>(() =>
+                new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            Assert.Contains("not supported in the legacy Avalonia builder path", exception.Message, StringComparison.Ordinal);
+            Assert.True(exception.Location.Line > 0);
+        }
+    }
+
+    [Fact]
+    public void RuntimeWindowRejectsNonTitleRootBindingsExplicitly()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Opacity="{Binding WindowOpacity}">
+                <Grid />
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("Binding for root Window property 'Opacity' is not supported", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void RuntimeBuilderValidatesProgrammaticBrushResourcesAndPreservesLastValidBrush()
     {
         const string staticXaml = """

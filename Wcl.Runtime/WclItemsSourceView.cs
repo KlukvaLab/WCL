@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 
 namespace Wcl.Runtime;
@@ -33,6 +32,8 @@ public sealed class WclItemsSourceView : IDisposable
     private string _displayMemberPath = string.Empty;
     private volatile bool _disposed;
     private readonly IWclDispatcher _dispatcher;
+    private readonly IWclRuntimeDiagnosticSink? _diagnosticSink;
+    private readonly string? _sourceLocation;
     private readonly object _dispatchGate = new();
     private int _generation;
     private long _sourceMutationVersion;
@@ -49,9 +50,14 @@ public sealed class WclItemsSourceView : IDisposable
     private const int MaximumReentrantSnapshotPasses = 32;
     private readonly Thread _ownerThread = Thread.CurrentThread;
 
-    public WclItemsSourceView(IWclDispatcher? dispatcher = null)
+    public WclItemsSourceView(
+        IWclDispatcher? dispatcher = null,
+        IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        string? sourceLocation = null)
     {
         _dispatcher = dispatcher ?? WclInlineDispatcher.Instance;
+        _diagnosticSink = diagnosticSink;
+        _sourceLocation = sourceLocation;
     }
 
     /// <summary>Returns whether the current thread is the owner of the view snapshot.</summary>
@@ -377,15 +383,26 @@ public sealed class WclItemsSourceView : IDisposable
             foreach (var item in items)
             {
                 if (snapshot.Count >= MaximumSnapshotItems)
+                {
+                    ReportSnapshotDiagnostic(
+                        WclRuntimeDiagnosticCodes.ItemsSourceSnapshotTooLarge,
+                        $"ItemsSource contains more than the supported {MaximumSnapshotItems} items; the previous snapshot was kept.",
+                        operation: "EnumerateItemsSource");
                     return;
+                }
                 snapshot.Add(item);
             }
             source = snapshot.ToArray();
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Enumerators belong to application code and may throw or mutate while
-            // being read. Keep the last known-good snapshot instead of propagating.
+            // being read. Keep the last known-good snapshot and make the failure observable.
+            ReportSnapshotDiagnostic(
+                WclRuntimeDiagnosticCodes.ItemsSourceEnumerationFailed,
+                "ItemsSource enumeration failed; the previous snapshot was kept.",
+                operation: "EnumerateItemsSource",
+                exception: exception);
             return;
         }
 
@@ -438,6 +455,20 @@ public sealed class WclItemsSourceView : IDisposable
         _displayValues = Array.AsReadOnly(displayValues);
         RaiseChanged(new WclItemsSourceViewChangedEventArgs(previous, _sourceItems));
     }
+
+    private void ReportSnapshotDiagnostic(
+        string code,
+        string message,
+        string operation,
+        Exception? exception = null) =>
+        WclRuntimeDiagnostics.ReportSafely(_diagnosticSink, new WclRuntimeDiagnostic(
+            code,
+            WclDiagnosticSeverity.Warning,
+            message,
+            Subject: nameof(ItemsSource),
+            Exception: exception,
+            Operation: operation,
+            SourceLocation: _sourceLocation));
 
     private void RaiseChanged(WclItemsSourceViewChangedEventArgs args)
     {
@@ -526,7 +557,7 @@ public sealed class WclItemsSourceView : IDisposable
         foreach (var segment in segments)
         {
             if (value is null) break;
-            var property = value.GetType().GetProperty(segment, BindingFlags.Instance | BindingFlags.Public);
+            var property = WclReflectionPropertyResolver.FindPublicInstanceProperty(value.GetType(), segment);
             if (property?.GetMethod is not { IsPublic: true } || property.GetIndexParameters().Length != 0)
                 return string.Empty;
             try
