@@ -250,10 +250,20 @@ public sealed class RenderBuilderTests
             flyout.ShowAt(nativeButton);
             Dispatcher.UIThread.RunJobs();
             Assert.True(flyout.IsOpen);
-            Assert.True(toggleItem.Focus(NavigationMethod.Tab));
+            Assert.True(createItem.Focus(NavigationMethod.Tab));
             Dispatcher.UIThread.RunJobs();
+            popupRoot.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(toggleItem.IsFocused, "Tab did not advance from the first Flyout item to the next item.");
             Assert.Contains(":focus-visible", toggleItem.Classes);
             Assert.Equal(new Thickness(2), toggleItem.BorderThickness);
+
+            popupRoot.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(gridItem.IsFocused, "The second Tab did not advance to the next Flyout item.");
+            popupRoot.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(toggleItem.IsFocused, "Shift+Tab did not return to the previous Flyout item.");
 
             var radioCenter = listItem.TranslatePoint(
                 new Point(listItem.Bounds.Width / 2, listItem.Bounds.Height / 2),
