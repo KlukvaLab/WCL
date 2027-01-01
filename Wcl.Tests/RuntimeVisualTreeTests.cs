@@ -86,6 +86,95 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void ArrangedSizeChangedReportsOnlyCompletedEffectiveSizeChanges()
+    {
+        var element = new FixedElement(20, 10);
+        var changes = new List<WclArrangedSizeChangedEventArgs>();
+        element.ArrangedSizeChanged += (_, args) => changes.Add(args);
+        element.Measure(new WclSize(200, 100));
+
+        element.Arrange(new WclRect(0, 0, 100, 50));
+        element.Arrange(new WclRect(10, 20, 100, 50)); // Position-only change.
+        element.Arrange(new WclRect(10, 20, 80, 40));
+
+        Assert.Collection(changes,
+            first =>
+            {
+                Assert.Equal(WclSize.Zero, first.OldSize);
+                Assert.Equal(new WclSize(100, 50), first.NewSize);
+            },
+            second =>
+            {
+                Assert.Equal(new WclSize(100, 50), second.OldSize);
+                Assert.Equal(new WclSize(80, 40), second.NewSize);
+            });
+    }
+
+    [Fact]
+    public void ArrangedSizeChangedRunsAfterArrangeAndMayInvalidateForTheNextPass()
+    {
+        var element = new FixedElement(20, 10);
+        var callbackObserved = false;
+        element.ArrangedSizeChanged += (_, args) =>
+        {
+            callbackObserved = true;
+            Assert.Equal(new WclSize(100, 50), args.NewSize);
+            element.InvalidateMeasure();
+        };
+        element.Measure(new WclSize(100, 50));
+
+        element.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.True(callbackObserved);
+        Assert.False(element.IsMeasureValid);
+        Assert.False(element.IsArrangeValid);
+
+        // The size notification did not re-enter Arrange; the invalidated element is retryable.
+        element.Arrange(new WclRect(0, 0, 100, 50));
+        Assert.True(element.IsMeasureValid);
+        Assert.True(element.IsArrangeValid);
+    }
+
+    [Fact]
+    public void ArrangedSizeChangedWaitsUntilAnInvalidatedArrangePassIsStable()
+    {
+        var element = new CallbackLayoutElement();
+        var changes = new List<WclArrangedSizeChangedEventArgs>();
+        element.ArrangedSizeChanged += (_, args) => changes.Add(args);
+        element.Measure(new WclSize(100, 50));
+        element.DuringArrange = element.InvalidateArrange;
+
+        element.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.False(element.IsArrangeValid);
+        Assert.Empty(changes);
+
+        element.DuringArrange = null;
+        element.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.True(element.IsArrangeValid);
+        var change = Assert.Single(changes);
+        Assert.Equal(WclSize.Zero, change.OldSize);
+        Assert.Equal(new WclSize(100, 50), change.NewSize);
+    }
+
+    [Fact]
+    public void ArrangedSizeChangedReportsCollapseAsZeroSize()
+    {
+        var element = new FixedElement(20, 10);
+        var changes = new List<WclArrangedSizeChangedEventArgs>();
+        element.ArrangedSizeChanged += (_, args) => changes.Add(args);
+        element.Measure(new WclSize(100, 50));
+        element.Arrange(new WclRect(0, 0, 100, 50));
+
+        element.Visibility = WclVisibility.Collapsed;
+        element.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.Equal(new WclSize(100, 50), changes[1].OldSize);
+        Assert.Equal(WclSize.Zero, changes[1].NewSize);
+    }
+
+    [Fact]
     public void FrameworkElementPaddingIsSharedAndAppliedByStackPanelAndGrid()
     {
         Assert.Same(FrameworkElement.PaddingProperty, WclContentControl.PaddingProperty);

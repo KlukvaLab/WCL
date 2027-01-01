@@ -26,6 +26,16 @@ public sealed class WclLayoutInvalidatedEventArgs(WclLayoutInvalidationKind kind
     public WclLayoutInvalidationKind Kind { get; } = kind;
 }
 
+/// <summary>Describes a change to an element's effective arranged size.</summary>
+public sealed class WclArrangedSizeChangedEventArgs(WclSize oldSize, WclSize newSize) : EventArgs
+{
+    /// <summary>Gets the size from the previous completed arrange pass.</summary>
+    public WclSize OldSize { get; } = oldSize;
+
+    /// <summary>Gets the size from the newly completed arrange pass.</summary>
+    public WclSize NewSize { get; } = newSize;
+}
+
 /// <summary>Base measure/arrange contract. Backend adapters translate these calls to their layout engine.</summary>
 public partial class FrameworkElement
 {
@@ -38,6 +48,8 @@ public partial class FrameworkElement
     private bool _isArranging;
     private long _measureInvalidationVersion;
     private long _arrangeInvalidationVersion;
+    private EventHandler<WclArrangedSizeChangedEventArgs>? _arrangedSizeChanged;
+    private WclSize _lastStableArrangedSize;
 
     /// <summary>
     /// Gets whether the presentation backend applies <see cref="FrameworkElement.Padding"/>
@@ -75,6 +87,17 @@ public partial class FrameworkElement
     {
         get { VerifyAccess(); return _arrangedRect; }
         private set => _arrangedRect = value;
+    }
+
+    /// <summary>
+    /// Raised after a completed arrange pass changes this element's effective width or height.
+    /// Position-only changes do not raise this event. Handlers run after the element leaves its
+    /// arrange phase, so they may safely invalidate layout for a subsequent pass.
+    /// </summary>
+    public event EventHandler<WclArrangedSizeChangedEventArgs>? ArrangedSizeChanged
+    {
+        add { VerifyAccess(); _arrangedSizeChanged += value; }
+        remove { VerifyAccess(); _arrangedSizeChanged -= value; }
     }
 
     /// <summary>Whether the most recent Measure result is current.</summary>
@@ -190,31 +213,30 @@ public partial class FrameworkElement
                 ArrangedRect = new WclRect(finalRect.X, finalRect.Y, 0, 0);
                 ContentRect = ArrangedRect;
                 ArrangeOverride(WclSize.Zero);
-                IsArrangeValid = IsMeasureValid &&
-                    _measureInvalidationVersion == measureVersion &&
-                    _arrangeInvalidationVersion == arrangeVersion;
-                return;
+            }
+            else
+            {
+                var margin = Margin;
+                var availableWidth = Math.Max(0, finalRect.Width - margin.Left - margin.Right);
+                var availableHeight = Math.Max(0, finalRect.Height - margin.Top - margin.Bottom);
+                var desiredWidth = Math.Max(0, DesiredSize.Width - margin.Left - margin.Right);
+                var desiredHeight = Math.Max(0, DesiredSize.Height - margin.Top - margin.Bottom);
+                var width = ResolveAlignedSize(availableWidth, desiredWidth, Width, HorizontalAlignment == WclHorizontalAlignment.Stretch);
+                var height = ResolveAlignedSize(availableHeight, desiredHeight, Height, VerticalAlignment == WclVerticalAlignment.Stretch);
+                var x = finalRect.X + margin.Left + AlignmentOffset(availableWidth - width, HorizontalAlignment);
+                var y = finalRect.Y + margin.Top + AlignmentOffset(availableHeight - height, VerticalAlignment);
+                ArrangedRect = new WclRect(x, y, width, height);
+                var padding = LayoutPadding;
+                var contentWidth = Math.Max(0, width - padding.Left - padding.Right);
+                var contentHeight = Math.Max(0, height - padding.Top - padding.Bottom);
+                ContentRect = new WclRect(
+                    x + padding.Left,
+                    y + padding.Top,
+                    contentWidth,
+                    contentHeight);
+                ArrangeOverride(new WclSize(contentWidth, contentHeight));
             }
 
-            var margin = Margin;
-            var availableWidth = Math.Max(0, finalRect.Width - margin.Left - margin.Right);
-            var availableHeight = Math.Max(0, finalRect.Height - margin.Top - margin.Bottom);
-            var desiredWidth = Math.Max(0, DesiredSize.Width - margin.Left - margin.Right);
-            var desiredHeight = Math.Max(0, DesiredSize.Height - margin.Top - margin.Bottom);
-            var width = ResolveAlignedSize(availableWidth, desiredWidth, Width, HorizontalAlignment == WclHorizontalAlignment.Stretch);
-            var height = ResolveAlignedSize(availableHeight, desiredHeight, Height, VerticalAlignment == WclVerticalAlignment.Stretch);
-            var x = finalRect.X + margin.Left + AlignmentOffset(availableWidth - width, HorizontalAlignment);
-            var y = finalRect.Y + margin.Top + AlignmentOffset(availableHeight - height, VerticalAlignment);
-            ArrangedRect = new WclRect(x, y, width, height);
-            var padding = LayoutPadding;
-            var contentWidth = Math.Max(0, width - padding.Left - padding.Right);
-            var contentHeight = Math.Max(0, height - padding.Top - padding.Bottom);
-            ContentRect = new WclRect(
-                x + padding.Left,
-                y + padding.Top,
-                contentWidth,
-                contentHeight);
-            ArrangeOverride(new WclSize(contentWidth, contentHeight));
             // Invalidation raised by an ArrangeOverride (or by a child while it is
             // being arranged) must survive this pass and schedule another one.
             IsArrangeValid = IsMeasureValid &&
@@ -224,6 +246,17 @@ public partial class FrameworkElement
         finally
         {
             _isArranging = false;
+        }
+
+        var newArrangedSize = new WclSize(_arrangedRect.Width, _arrangedRect.Height);
+        // Compare with the last stable size, not the last attempted Arrange: an
+        // invalidated pass may publish provisional geometry that is never observed.
+        if (IsArrangeValid)
+        {
+            var oldStableSize = _lastStableArrangedSize;
+            _lastStableArrangedSize = newArrangedSize;
+            if (newArrangedSize != oldStableSize)
+                _arrangedSizeChanged?.Invoke(this, new WclArrangedSizeChangedEventArgs(oldStableSize, newArrangedSize));
         }
     }
 
