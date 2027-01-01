@@ -5,6 +5,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Avalonia.Media;
+using Avalonia.Layout;
 using Avalonia.Styling;
 using Wcl.Controls;
 using Wcl.Theme;
@@ -143,9 +144,9 @@ public sealed class WclThemeTests
     {
         var metrics = WclMetrics.Default;
 
-        Assert.Equal(32, metrics.ButtonMinHeight);
-        Assert.Equal(64, metrics.ButtonMinWidth);
-        Assert.Equal(new Thickness(12, 6), metrics.ButtonPadding);
+        Assert.Equal(36, metrics.ButtonMinHeight);
+        Assert.Equal(80, metrics.ButtonMinWidth);
+        Assert.Equal(new Thickness(16, 8), metrics.ButtonPadding);
         Assert.Equal(32, metrics.CheckBoxMinHeight);
         Assert.Equal(new Thickness(8, 4), metrics.CheckBoxPadding);
         Assert.Equal(18, metrics.CheckBoxIndicatorSize);
@@ -171,8 +172,9 @@ public sealed class WclThemeTests
         var application = Application.Current!;
         WclTheme.Apply(application, WclThemeVariant.Light);
 
-        Assert.Equal(32d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
-        Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
+        Assert.Equal(36d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
+        Assert.Equal(80d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinWidth"]));
+        Assert.Equal(new Thickness(16, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
         Assert.Equal(new Thickness(8, 4), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
@@ -446,6 +448,12 @@ public sealed class WclThemeTests
         Assert.Equal("Run", presenter.Content);
         Assert.Equal(new Thickness(20, 10), surface.Padding);
         Assert.Equal(button.Background, surface.Background);
+        Assert.Equal(36d, button.MinHeight);
+        Assert.Equal(80d, button.MinWidth);
+        Assert.Equal(HorizontalAlignment.Center, button.HorizontalContentAlignment);
+        Assert.Equal(VerticalAlignment.Center, button.VerticalContentAlignment);
+        Assert.Equal(HorizontalAlignment.Center, presenter.HorizontalAlignment);
+        Assert.Equal(VerticalAlignment.Center, presenter.VerticalAlignment);
 
         button.Content = "Updated";
         button.Padding = new Thickness(8);
@@ -467,6 +475,12 @@ public sealed class WclThemeTests
         var contentPresenter = Assert.Single(checkBox.GetVisualDescendants().OfType<ContentPresenter>());
         Assert.Equal("Remember selection", contentPresenter.Content);
         Assert.Equal(0d, checkmark.Opacity);
+        Assert.Equal(HorizontalAlignment.Center, checkmark.HorizontalAlignment);
+        Assert.Equal(VerticalAlignment.Center, checkmark.VerticalAlignment);
+        Assert.Equal(14d, checkmark.Width);
+        Assert.Equal(14d, checkmark.Height);
+        Assert.Equal(Stretch.Uniform, checkmark.Stretch);
+        Assert.Equal(new Thickness(0), checkmark.Margin);
         Assert.Equal(new Thickness(8, 4), checkBox.Padding);
         Assert.Equal(new Thickness(1), checkBoxSurface.BorderThickness);
         Assert.Equal(new CornerRadius(4), checkBoxSurface.CornerRadius);
@@ -495,6 +509,8 @@ public sealed class WclThemeTests
     public void WclComboBoxReceivesWclPaletteAndPreservesSelectionBehavior()
     {
         var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
         WclTheme.Apply(application, WclThemeVariant.Light);
 
         var comboBox = new WclComboBox
@@ -519,6 +535,12 @@ public sealed class WclThemeTests
         Assert.Contains("wcl-combo-box", comboBox.Classes);
         Assert.Equal(1, comboBox.SelectedIndex);
         Assert.Equal(new Thickness(10, 6), comboBox.Padding);
+        var selectedValuePresenter = Assert.Single(
+            comboBox.GetVisualDescendants().OfType<ContentControl>(),
+            control => control.Name == "ContentPresenter");
+        Assert.Equal(new Thickness(10, 6), selectedValuePresenter.Padding);
+        Assert.Equal(HorizontalAlignment.Left, selectedValuePresenter.HorizontalContentAlignment);
+        Assert.Equal(VerticalAlignment.Center, selectedValuePresenter.VerticalContentAlignment);
         Assert.Equal(new Thickness(1), comboBox.BorderThickness);
         Assert.Equal(new CornerRadius(4), comboBox.CornerRadius);
         Assert.Equal(32d, comboBox.MinHeight);
@@ -547,12 +569,15 @@ public sealed class WclThemeTests
         comboBox.SelectedIndex = 0;
         Assert.Equal(0, comboBox.SelectedIndex);
         window.Close();
+        application.Styles.Remove(fluentTheme);
     }
 
     [Fact]
     public void WclTextBoxReceivesWclEditingPaletteWithoutReplacingNativeEditingTemplate()
     {
         var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
         WclTheme.Apply(application, WclThemeVariant.Dark);
 
         var textBox = new WclTextBox
@@ -571,6 +596,10 @@ public sealed class WclThemeTests
         Assert.Equal(0, textBox.SelectionStart);
         Assert.Equal(8, textBox.SelectionEnd);
         Assert.Equal(new Thickness(10, 6), textBox.Padding);
+        var textScrollViewer = Assert.Single(
+            textBox.GetVisualDescendants().OfType<ScrollViewer>(),
+            scrollViewer => scrollViewer.Name == "PART_ScrollViewer");
+        Assert.Equal(new Thickness(10, 6), textScrollViewer.Padding);
         Assert.Equal(new Thickness(1), textBox.BorderThickness);
         Assert.Equal(new CornerRadius(4), textBox.CornerRadius);
         Assert.Equal(
@@ -583,12 +612,13 @@ public sealed class WclThemeTests
         var plainTextBox = new TextBox();
         var plainWindow = new Window { Width = 200, Height = 80, Content = plainTextBox };
         plainWindow.Show();
-        Assert.Equal(new Thickness(0), plainTextBox.Padding);
+        Assert.DoesNotContain("wcl-text-box", plainTextBox.Classes);
         plainWindow.Close();
 
         textBox.Text = "Updated while keeping the native TextBox editing pipeline";
         Assert.StartsWith("Updated", textBox.Text);
         window.Close();
+        application.Styles.Remove(fluentTheme);
     }
 
 }

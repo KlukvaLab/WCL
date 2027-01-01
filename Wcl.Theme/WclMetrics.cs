@@ -29,9 +29,9 @@ public sealed record WclMetrics(
 {
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>
     public static WclMetrics Default { get; } = new(
-        ButtonMinHeight: 32,
-        ButtonMinWidth: 64,
-        ButtonPadding: new Thickness(12, 6),
+        ButtonMinHeight: 36,
+        ButtonMinWidth: 80,
+        ButtonPadding: new Thickness(16, 8),
         CheckBoxMinHeight: 32,
         CheckBoxPadding: new Thickness(8, 4),
         CheckBoxIndicatorSize: 18,

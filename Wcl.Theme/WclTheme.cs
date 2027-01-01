@@ -86,6 +86,8 @@ public static class WclTheme
                 new Setter(Layoutable.MinHeightProperty, metrics.ButtonMinHeight),
                 new Setter(Layoutable.MinWidthProperty, metrics.ButtonMinWidth),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ButtonPadding),
+                new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center),
+                new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Accent),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.AccentForeground),
                 new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
@@ -210,6 +212,19 @@ public static class WclTheme
             themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box").Class(":disabled"))
             {
                 Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
+            });
+
+            // The selected-value presenter is an inner ContentControl in Avalonia's Fluent
+            // template; ComboBox.Padding alone does not inset this final display field.
+            themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box")
+                .Template().Descendant().OfType<ContentControl>().Name("ContentPresenter"))
+            {
+                Setters =
+            {
+                new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
+                new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Left),
+                new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center)
+            }
             });
 
             // ComboBox items live in the native popup, but their visual tokens belong to WCL.
@@ -479,6 +494,12 @@ public static class WclTheme
             }
             });
 
+            themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box")
+                .Template().Descendant().OfType<ScrollViewer>().Name("PART_ScrollViewer"))
+            {
+                Setters = { new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding) }
+            });
+
             themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box").Class(":disabled")
                 .Template().Descendant().OfType<Border>().Name("PART_BorderElement"))
             {
@@ -577,7 +598,12 @@ public static class WclTheme
                 StrokeThickness = 2,
                 StrokeLineCap = PenLineCap.Round,
                 StrokeJoin = PenLineJoin.Round,
-                Margin = new Thickness(1),
+                Width = 14,
+                Height = 14,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0),
                 Opacity = 0
             };
             var uncheckedBorder = borderBrush;
