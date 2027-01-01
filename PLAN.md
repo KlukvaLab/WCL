@@ -536,3 +536,8 @@ Extended `RuntimeListViewGroupsSourceItemsWithoutChangingFlatSelectionIndices` t
 ### Grouped ListView virtualization in a finite viewport (2027-01-01)
 
 Added a realized custom-ControlTemplate integration regression with 240 source items distributed across three groups. The test verifies the native projection contains the expected group headers, the custom `PART_ItemsPresenter` uses the ListView's `VirtualizingStackPanel`, and only a bounded visible range is realized inside a finite ScrollViewer. It then scrolls the viewport and confirms the realized range advances without materializing the full grouped sequence. Finally, selecting a source item by its flat Runtime index verifies that native grouped indices (which include group headers) map back to the original source index and object.
+
+
+### Live regrouping after item property changes (2027-01-01)
+
+Extended the grouped ListView integration regression with mutable `INotifyPropertyChanged` source items. After selecting four items and inserting another source item, the test changes one selected item's `Department` without modifying the collection. It verifies the native group headers and source-index projection are rebuilt in first-seen group order, the item moves to its new group, and Runtime/native selection still refers to the same source objects and flat indices. Updated Runtime documentation to describe the existing item-notification behavior and clarify that dotted paths require the root source item to raise `PropertyChanged` when a nested grouping value changes.

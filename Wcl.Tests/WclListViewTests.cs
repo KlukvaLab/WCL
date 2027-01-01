@@ -329,6 +329,17 @@ public sealed class WclListViewTests
         Assert.Equal(new[] { -1, 0, 1, 3, -1, 2, 5, -1, 4 }, native.NativeIndexToSourceIndex);
         Assert.Equal(new[] { 1, 2, 3, 5 }, native.SelectedSourceIndices);
 
+        // Changing a grouping key on an existing item rebuilds the native group projection.
+        grace.Department = "Operations";
+        Assert.Equal(new[] { -1, 0, 1, 2, 3, -1, 4, -1, 5 }, native.NativeIndexToSourceIndex);
+        Assert.Collection(native.Items.OfType<Wcl.Controls.WclListViewGroupHeader>(),
+            header => { Assert.Equal("Operations", header.Header); Assert.Equal(4, header.ItemCount); },
+            header => { Assert.Equal("Design", header.Header); Assert.Equal(1, header.ItemCount); },
+            header => { Assert.Equal("Research", header.Header); Assert.Equal(1, header.ItemCount); });
+        Assert.Equal(new[] { 1, 2, 3, 5 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { ada, grace, linus, alan }, runtime.SelectedSourceItems);
+        Assert.Equal(new[] { 1, 2, 3, 5 }, native.SelectedSourceIndices);
+
         runtime.GroupMemberPath = string.Empty;
         Assert.Equal(6, native.Items.Count);
         Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, native.NativeIndexToSourceIndex);
@@ -1260,7 +1271,25 @@ public sealed class WclListViewTests
             (_, _) => InvokedHandlers.Add(handlerName);
     }
 
-    private sealed record GroupedListViewPerson(string Name, string Department);
+    private sealed class GroupedListViewPerson(string name, string department) : System.ComponentModel.INotifyPropertyChanged
+    {
+        private string _department = department;
+
+        public string Name { get; } = name;
+
+        public string Department
+        {
+            get => _department;
+            set
+            {
+                if (string.Equals(_department, value, StringComparison.Ordinal)) return;
+                _department = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Department)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
 
     private sealed class GroupedListViewModel
     {
