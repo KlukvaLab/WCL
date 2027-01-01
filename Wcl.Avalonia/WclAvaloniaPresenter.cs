@@ -1285,8 +1285,26 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
                         ?? throw new InvalidOperationException("ListView ControlTemplate did not produce its PART_ItemsPresenter native part.");
                     nameScope.Register("PART_ItemsPresenter", itemsPresenter);
                     itemsPresenter.ItemsPanel = NativeControl.ItemsPanel;
-                    return WclAvaloniaControlSync.GetNativeContent(PresentedContent)
-                        ?? throw new InvalidOperationException("ListView ControlTemplate did not produce a native visual root.");
+                    var visualRoot = WclAvaloniaControlSync.GetNativeContent(PresentedContent) as Control
+                        ?? throw new InvalidOperationException("ListView ControlTemplate did not produce a native control visual root.");
+                    if (GridView is not { Count: > 0 })
+                        return visualRoot;
+
+                    var itemsScroll = WclAvaloniaControlSync.GetNativeContent(FindTemplateName("PART_ScrollViewer"))
+                        as global::Avalonia.Controls.ScrollViewer
+                        ?? throw new InvalidOperationException("ListView ControlTemplate with GridView must contain a ScrollViewer named 'PART_ScrollViewer'.");
+                    var header = NativeControl.CreateGridViewHeader(
+                        GridView.Select(column => (column.Header, column.Width)).ToArray(), itemsScroll);
+                    var layout = new global::Avalonia.Controls.Grid
+                    {
+                        RowDefinitions = new global::Avalonia.Controls.RowDefinitions("Auto,*")
+                    };
+                    global::Avalonia.Controls.Grid.SetIsSharedSizeScope(layout, true);
+                    global::Avalonia.Controls.Grid.SetRow(header, 0);
+                    global::Avalonia.Controls.Grid.SetRow(visualRoot, 1);
+                    layout.Children.Add(header);
+                    layout.Children.Add(visualRoot);
+                    return layout;
                 });
             }
             else if (controlTemplateChanged && Template is null && _nativeControlTemplateSnapshot is not null)

@@ -1317,20 +1317,20 @@ public sealed class WclAvaloniaBuilder
         });
     }
 
-    private static IReadOnlyList<WclElement> FindItemsPresenterElements(WclElement root)
+    private static IReadOnlyList<WclElement> FindTemplateElements(WclElement root, string typeName)
     {
         var pending = new Stack<WclElement>();
-        var presenters = new List<WclElement>();
+        var matches = new List<WclElement>();
         pending.Push(root);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
-            if (current.TypeName == "ItemsPresenter")
-                presenters.Add(current);
+            if (string.Equals(current.TypeName, typeName, StringComparison.Ordinal))
+                matches.Add(current);
             for (var index = current.Children.Count - 1; index >= 0; index--)
                 pending.Push(current.Children[index]);
         }
-        return presenters;
+        return matches;
     }
 
     private WclControlTemplate? CreateRuntimeControlTemplate(WclElement owner)
@@ -1347,7 +1347,7 @@ public sealed class WclAvaloniaBuilder
         ValidateTemplateNames(visualRoot);
         if (owner.TypeName is "ItemsControl" or "ListView")
         {
-            var itemsPresenterElements = FindItemsPresenterElements(visualRoot);
+            var itemsPresenterElements = FindTemplateElements(visualRoot, "ItemsPresenter");
             if (itemsPresenterElements.Count != 1)
                 throw new WclException(
                     $"{owner.TypeName}.ControlTemplate must contain exactly one ItemsPresenter; found {itemsPresenterElements.Count}.",
@@ -1356,6 +1356,17 @@ public sealed class WclAvaloniaBuilder
                 throw new WclException(
                     $"{owner.TypeName}.ControlTemplate ItemsPresenter must be named 'PART_ItemsPresenter' so Avalonia can attach the native ItemsPanel.",
                     itemsPresenterElements[0].Source);
+
+            var hasGridView = owner.TypeName == "ListView" &&
+                owner.PropertyElements.Any(property => property.Name == "View" && property.GridView is not null);
+            if (hasGridView)
+            {
+                var scrollViewers = FindTemplateElements(visualRoot, "ScrollViewer");
+                if (scrollViewers.Count != 1 || !string.Equals(scrollViewers[0].Name, "PART_ScrollViewer", StringComparison.Ordinal))
+                    throw new WclException(
+                        "ListView.ControlTemplate with GridView must contain exactly one ScrollViewer named 'PART_ScrollViewer' so the sticky column header can track horizontal scrolling.",
+                        scrollViewers.FirstOrDefault()?.Source ?? visualRoot.Source);
+            }
         }
         var inheritedScopes = resourceScopes.ToArray();
         return new WclControlTemplate(templatedParent =>

@@ -344,6 +344,63 @@ public sealed class WclListView : ListBox
 
     protected override Type StyleKeyOverride => typeof(ListBox);
 
+    /// <summary>Creates a sticky GridView header synchronized with the supplied item scroll viewer.</summary>
+    public ScrollViewer CreateGridViewHeader(
+        IReadOnlyList<(string Header, double? Width)> columns,
+        ScrollViewer itemsScroll)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(itemsScroll);
+        VerifyAccess();
+        if (columns.Count == 0)
+            throw new ArgumentException("At least one GridView column is required.", nameof(columns));
+
+        var headerGrid = new Grid { ColumnSpacing = 12 };
+        for (var index = 0; index < columns.Count; index++)
+        {
+            var column = columns[index];
+            var definition = column.Width is { } width
+                ? new ColumnDefinition(new GridLength(width, GridUnitType.Pixel))
+                : new ColumnDefinition(GridLength.Auto);
+            if (column.Width is null)
+                definition.SharedSizeGroup = $"WclListViewColumn{index}";
+            headerGrid.ColumnDefinitions.Add(definition);
+
+            var header = new TextBlock
+            {
+                Text = column.Header,
+                FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                [!TextBlock.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty)
+            };
+            Grid.SetColumn(header, index);
+            headerGrid.Children.Add(header);
+        }
+
+        var headerBorder = new Border
+        {
+            Padding = new Thickness(12, 8),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
+            Child = headerGrid
+        };
+        headerBorder.Classes.Add("wcl-grid-view-header");
+
+        var headerScroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = headerBorder
+        };
+        _headerScrollViewer = headerScroll;
+        itemsScroll.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == ScrollViewer.OffsetProperty && ReferenceEquals(_headerScrollViewer, headerScroll))
+                headerScroll.Offset = new Vector(itemsScroll.Offset.X, 0);
+        };
+        return headerScroll;
+    }
+
     /// <summary>Installs a sticky GridView header without adding it to the selectable item collection.</summary>
     public void SetGridViewColumns(IReadOnlyList<(string Header, double? Width)> columns)
     {
@@ -359,44 +416,6 @@ public sealed class WclListView : ListBox
         Template = new FuncControlTemplate<WclListView>((control, _) =>
         {
             Grid.SetIsSharedSizeScope(control, true);
-
-            var headerGrid = new Grid { ColumnSpacing = 12 };
-            for (var index = 0; index < columns.Count; index++)
-            {
-                var column = columns[index];
-                var definition = column.Width is { } width
-                    ? new ColumnDefinition(new GridLength(width, GridUnitType.Pixel))
-                    : new ColumnDefinition(GridLength.Auto);
-                if (column.Width is null)
-                    definition.SharedSizeGroup = $"WclListViewColumn{index}";
-                headerGrid.ColumnDefinitions.Add(definition);
-
-                var header = new TextBlock
-                {
-                    Text = column.Header,
-                    FontWeight = FontWeight.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    [!TextBlock.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty)
-                };
-                Grid.SetColumn(header, index);
-                headerGrid.Children.Add(header);
-            }
-
-            var headerBorder = new Border
-            {
-                Padding = new Thickness(12, 8),
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
-                Child = headerGrid
-            };
-            headerBorder.Classes.Add("wcl-grid-view-header");
-
-            var headerScroll = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
-                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-                Content = headerBorder
-            };
             var itemsPresenter = new ItemsPresenter { Name = "PART_ItemsPresenter" };
             var itemsScroll = new ScrollViewer
             {
@@ -405,14 +424,7 @@ public sealed class WclListView : ListBox
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
                 Content = itemsPresenter
             };
-
-            _headerScrollViewer = headerScroll;
-            itemsScroll.PropertyChanged += (_, args) =>
-            {
-                if (args.Property == ScrollViewer.OffsetProperty && _headerScrollViewer is not null)
-                    _headerScrollViewer.Offset = new Vector(itemsScroll.Offset.X, 0);
-            };
-
+            var headerScroll = CreateGridViewHeader(columns, itemsScroll);
             var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
             Grid.SetRow(headerScroll, 0);
             Grid.SetRow(itemsScroll, 1);

@@ -72,16 +72,23 @@ public sealed class WclListViewTests
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
                 <Grid>
-                    <ListView Width="240" Height="170" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" SelectionMode="Single">
+                    <ListView Width="240" Height="170" ItemsSource="{Binding Entries}" SelectionMode="Single">
                         <ListView.Template>
                             <ControlTemplate>
                                 <Border Padding="{TemplateBinding Padding}">
-                                    <ScrollViewer>
+                                    <ScrollViewer x:Name="PART_ScrollViewer">
                                         <ItemsPresenter x:Name="PART_ItemsPresenter" />
                                     </ScrollViewer>
                                 </Border>
                             </ControlTemplate>
                         </ListView.Template>
+                        <ListView.View>
+                            <GridView>
+                                <GridView.Columns>
+                                    <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="280" />
+                                </GridView.Columns>
+                            </GridView>
+                        </ListView.View>
                     </ListView>
                 </Grid>
             </Window>
@@ -110,6 +117,11 @@ public sealed class WclListViewTests
 
             var itemsPresenter = Assert.Single(native.GetVisualDescendants()
                 .OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+            var scrollViewers = native.GetVisualDescendants().OfType<ScrollViewer>().ToArray();
+            Assert.Equal(2, scrollViewers.Length);
+            var itemsScroll = Assert.Single(scrollViewers, scroll => ReferenceEquals(scroll.Content, itemsPresenter));
+            var headerScroll = Assert.Single(scrollViewers, scroll => !ReferenceEquals(scroll, itemsScroll));
+            Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Name");
             Assert.Same(native.ItemsPanel, itemsPresenter.ItemsPanel);
             Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(itemsPresenter.Panel);
             Assert.IsType<global::Avalonia.Controls.VirtualizingStackPanel>(native.ItemsPanelRoot);
@@ -119,6 +131,8 @@ public sealed class WclListViewTests
             Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Ada");
             Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), item => item.Text == "Grace");
             Assert.Equal(1, native.SelectedIndex);
+            itemsScroll.Offset = new Vector(48, 0);
+            Assert.Equal(48, headerScroll.Offset.X);
 
             model.Entries.Add(new ListViewPerson("Linus"));
             Dispatcher.UIThread.RunJobs();
@@ -862,6 +876,37 @@ public sealed class WclListViewTests
         Assert.Equal(1, listView.SelectedIndex);
 
         window.Close();
+    }
+
+    [Fact]
+    public void RuntimeListViewGridViewControlTemplateRequiresNamedItemsScrollViewer()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <ListView>
+                    <ListView.Template>
+                        <ControlTemplate>
+                            <Border>
+                                <ScrollViewer>
+                                    <ItemsPresenter x:Name="PART_ItemsPresenter" />
+                                </ScrollViewer>
+                            </Border>
+                        </ControlTemplate>
+                    </ListView.Template>
+                    <ListView.View>
+                        <GridView>
+                            <GridView.Columns>
+                                <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" />
+                            </GridView.Columns>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("must contain exactly one ScrollViewer named 'PART_ScrollViewer'", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
