@@ -44,6 +44,8 @@ public sealed class WclListViewGroupHeader : ListBoxItem
 public sealed class WclListView : ListBox
 {
     private ScrollViewer? _headerScrollViewer;
+    private ScrollViewer? _headerItemsScrollViewer;
+    private EventHandler<AvaloniaPropertyChangedEventArgs>? _headerItemsScrollHandler;
     private bool _isSelectionEnabled = true;
     private bool _clearingDisabledSelection;
     private bool _isVirtualizing = true;
@@ -392,20 +394,32 @@ public sealed class WclListView : ListBox
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             Content = headerBorder
         };
+        DetachGridViewHeaderScrollSync();
         _headerScrollViewer = headerScroll;
-        itemsScroll.PropertyChanged += (_, args) =>
+        _headerItemsScrollViewer = itemsScroll;
+        _headerItemsScrollHandler = (_, args) =>
         {
             if (args.Property == ScrollViewer.OffsetProperty && ReferenceEquals(_headerScrollViewer, headerScroll))
                 headerScroll.Offset = new Vector(itemsScroll.Offset.X, 0);
         };
+        itemsScroll.PropertyChanged += _headerItemsScrollHandler;
         return headerScroll;
+    }
+
+    private void DetachGridViewHeaderScrollSync()
+    {
+        if (_headerItemsScrollViewer is not null && _headerItemsScrollHandler is not null)
+            _headerItemsScrollViewer.PropertyChanged -= _headerItemsScrollHandler;
+        _headerItemsScrollViewer = null;
+        _headerItemsScrollHandler = null;
+        _headerScrollViewer = null;
     }
 
     /// <summary>Installs a sticky GridView header without adding it to the selectable item collection.</summary>
     public void SetGridViewColumns(IReadOnlyList<(string Header, double? Width)> columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        _headerScrollViewer = null;
+        DetachGridViewHeaderScrollSync();
 
         if (columns.Count == 0)
         {
