@@ -1276,6 +1276,93 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void WclCardUsesASemanticSurfaceWithoutRestylingOrdinaryBorders()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel Spacing="12">
+                    <Card Name="DefaultCard">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Card heading" />
+                            <TextBlock Text="Card body remains inside its inset surface." TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Card>
+                    <Card Name="CustomCard" Padding="20,12" BorderThickness="2,1,2,1"
+                          BorderBrush="#FFAA5500" Background="#FFFFF0E0" CornerRadius="2,4,6,8">
+                        <TextBlock Text="Explicit geometry" />
+                    </Card>
+                    <Border Name="PlainBorder" Padding="8">
+                        <TextBlock Text="Not a Card" />
+                    </Border>
+                </StackPanel>
+            </Window>
+            """;
+
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.SetHighContrast(application, false);
+        WclTheme.SetTextScale(application, 1.0);
+        WclTheme.SetFontFamily(application, null);
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var cards = window.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.Name is "DefaultCard" or "CustomCard")
+                .ToDictionary(border => border.Name!);
+            var defaultCard = cards["DefaultCard"];
+            var customCard = cards["CustomCard"];
+            Assert.IsType<global::Wcl.Controls.WclCard>(defaultCard);
+            Assert.IsType<global::Wcl.Controls.WclCard>(customCard);
+            var plainBorder = Assert.Single(window.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PlainBorder");
+
+            Assert.Contains("wcl-card", defaultCard.Classes);
+            Assert.Contains("wcl-card", customCard.Classes);
+            Assert.DoesNotContain("wcl-card", plainBorder.Classes);
+            Assert.Same(application.Resources["Wcl.Surface"], defaultCard.Background);
+            Assert.Same(application.Resources["Wcl.Border"], defaultCard.BorderBrush);
+            Assert.Equal(new Thickness(16, 12), defaultCard.Padding);
+            Assert.Equal(new Thickness(1), defaultCard.BorderThickness);
+            Assert.Equal(new CornerRadius(8), defaultCard.CornerRadius);
+            Assert.Equal(8d, Assert.IsType<double>(application.Resources["Wcl.CardElevation"]));
+            Assert.Equal(new BoxShadows(BoxShadow.Parse("0 2 8 0 #33000000")), defaultCard.BoxShadow);
+            Assert.Null(plainBorder.Background);
+            Assert.Null(plainBorder.BorderBrush);
+            Assert.Equal(default, plainBorder.BoxShadow);
+
+            Assert.Equal(new Thickness(20, 12), customCard.Padding);
+            Assert.Equal(new Thickness(2, 1, 2, 1), customCard.BorderThickness);
+            Assert.Equal(new CornerRadius(2, 4, 6, 8), customCard.CornerRadius);
+            Assert.Equal(Color.Parse("#FFFFF0E0"), Assert.IsAssignableFrom<ISolidColorBrush>(customCard.Background).Color);
+            Assert.Equal(Color.Parse("#FFAA5500"), Assert.IsAssignableFrom<ISolidColorBrush>(customCard.BorderBrush).Color);
+
+            var liveSurface = Assert.IsAssignableFrom<SolidColorBrush>(defaultCard.Background);
+            WclTheme.SetHighContrast(application, true);
+            Assert.Equal(Colors.White, liveSurface.Color);
+            WclTheme.Apply(application, WclThemeVariant.Dark);
+            Assert.Equal(Colors.Black, liveSurface.Color);
+            Assert.Same(liveSurface, defaultCard.Background);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.SetTextScale(application, 1.0);
+            WclTheme.SetFontFamily(application, null);
+            WclTheme.Apply(application, WclThemeVariant.Light);
+        }
+    }
+
+    [Fact]
     public void WclComboBoxDropDownUsesTheLiveThemeSurfaceAndNativePopupParts()
     {
         var application = Application.Current!;

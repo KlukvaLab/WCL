@@ -615,8 +615,15 @@ public sealed class WclRenderBuilder
         }
         if (descriptor.Kind == WclControlKind.Border)
         {
-            var nativeBorder = new Border();
+            var isCard = element.TypeName == "Card";
+            var nativeBorder = isCard ? new WclCard() : new Border();
             var runtimeBorder = new WclAvaloniaBorderProxy(nativeBorder);
+            if (isCard)
+            {
+                var padding = WclCard.DefaultPadding;
+                runtimeBorder.Padding = new Wcl.Runtime.WclThickness(
+                    padding.Left, padding.Top, padding.Right, padding.Bottom);
+            }
             ApplyElementStyle(runtimeBorder, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) nativeBorder.Name = element.Name;
             if (element.Children.Count > 1)
@@ -668,6 +675,15 @@ public sealed class WclRenderBuilder
                             break;
                         case "Background":
                             nativeBorder.Background = ParseBrushProperty(property);
+                            break;
+                        case "BorderBrush":
+                            nativeBorder.BorderBrush = ParseBrushProperty(property);
+                            break;
+                        case "BorderThickness":
+                            nativeBorder.BorderThickness = ParseThicknessProperty(property);
+                            break;
+                        case "CornerRadius":
+                            nativeBorder.CornerRadius = ParseCornerRadiusValue(value, property.Source);
                             break;
                         case "Content":
                             runtimeBorder.Content = property.StaticResourceReference is null
@@ -3540,7 +3556,7 @@ public sealed class WclRenderBuilder
         {
             WclControlKind.Grid => new Grid(),
             WclControlKind.StackPanel => new StackPanel(),
-            WclControlKind.Border => new Border(),
+            WclControlKind.Border => element.TypeName == "Card" ? new WclCard() : new Border(),
             WclControlKind.ContentPresenter => new ContentControl(),
             WclControlKind.ContentControl => new ContentControl(),
             WclControlKind.TextBlock => new TextBlock(),
@@ -3769,6 +3785,15 @@ public sealed class WclRenderBuilder
                         break;
                     case "Content":
                         SetContent(control, property.Value, property.Source);
+                        break;
+                    case "BorderBrush" when control is Border border:
+                        border.BorderBrush = ParseBrushProperty(property);
+                        break;
+                    case "BorderThickness" when control is Border border:
+                        border.BorderThickness = ParseThicknessProperty(property);
+                        break;
+                    case "CornerRadius" when control is Border border:
+                        border.CornerRadius = ParseCornerRadiusValue(value, property.Source);
                         break;
                     case "Width":
                         control.Width = ParseSize(value);
@@ -4471,6 +4496,25 @@ public sealed class WclRenderBuilder
             !double.IsFinite(x) || !double.IsFinite(y))
             throw new WclException("RenderTransformOrigin must be two finite normalized numbers, for example '0.5,0.5'.", source);
         return new WclPoint(x, y);
+    }
+
+    private static CornerRadius ParseCornerRadiusValue(string value, WclSourceLocation source)
+    {
+        var parts = value.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length is not (1 or 4))
+            throw new WclException("CornerRadius must contain one value or four comma-separated values.", source);
+
+        var values = new double[parts.Length];
+        for (var index = 0; index < parts.Length; index++)
+        {
+            if (!double.TryParse(parts[index], NumberStyles.Float, CultureInfo.InvariantCulture, out values[index]) ||
+                !double.IsFinite(values[index]) || values[index] < 0)
+                throw new WclException("CornerRadius values must be finite and non-negative.", source);
+        }
+
+        return parts.Length == 1
+            ? new CornerRadius(values[0])
+            : new CornerRadius(values[0], values[1], values[2], values[3]);
     }
 
     private static double ParseStyleSize(string value)

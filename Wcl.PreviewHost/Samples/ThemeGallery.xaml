@@ -52,6 +52,23 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="Card surfaces"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
+                <Card Name="SurfaceCard">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="A WCL surface card"
+                                   FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                                   LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                                   FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
+                        <TextBlock Text="Cards use the semantic surface and border palette, with a quiet outline and restrained elevation." TextWrapping="Wrap" />
+                        <Button Content="Card action" Width="112" Height="36" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Card>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="Selection controls"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"

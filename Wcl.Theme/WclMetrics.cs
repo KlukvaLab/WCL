@@ -62,6 +62,22 @@ public sealed record WclMetrics(
     public BoxShadows ComboBoxPopupShadow { get; init; } =
         new(BoxShadow.Parse("0 4 16 0 #55000000"));
 
+    /// <summary>Gets the default inner spacing of a WCL Card surface.</summary>
+    public Thickness CardPadding { get; init; } = WclCard.DefaultPadding;
+
+    /// <summary>Gets the corner radius used by WCL Card surfaces.</summary>
+    public CornerRadius CardCornerRadius { get; init; } = new(8);
+
+    /// <summary>Gets the border thickness used by WCL Card surfaces.</summary>
+    public Thickness CardBorderThickness { get; init; } = new(1);
+
+    /// <summary>Gets the nominal design elevation for Card surfaces, in epx.</summary>
+    public double CardElevation { get; init; } = 8;
+
+    /// <summary>Gets the restrained shadow used to separate Card surfaces from the page.</summary>
+    public BoxShadows CardShadow { get; init; } =
+        new(BoxShadow.Parse("0 2 8 0 #33000000"));
+
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>
     public static WclMetrics Default { get; } = new(
         ButtonMinHeight: 36,

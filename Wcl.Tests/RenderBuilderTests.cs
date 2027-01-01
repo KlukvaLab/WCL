@@ -147,6 +147,26 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void LegacyBuilderCreatesCardAsANativeWclCard()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Card Name="SummaryCard" Padding="18,10">
+                    <TextBlock Text="Summary" />
+                </Card>
+            </Window>
+            """;
+
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var card = Assert.IsType<global::Wcl.Controls.WclCard>(window.Content);
+
+        Assert.Equal("SummaryCard", card.Name);
+        Assert.Contains("wcl-card", card.Classes);
+        Assert.Equal(new Thickness(18, 10), card.Padding);
+        Assert.IsType<TextBlock>(card.Child);
+    }
+
+    [Fact]
     public void RuntimeFlyoutPopupSupportsTogglePointerInputKeyboardFocusAndEscapeDismissal()
     {
         const string xaml = """

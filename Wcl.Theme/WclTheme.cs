@@ -129,6 +129,11 @@ public static class WclTheme
         application.Resources["Wcl.ComboBoxPopupCornerRadius"] = metrics.ComboBoxPopupCornerRadius;
         application.Resources["Wcl.ComboBoxPopupElevation"] = metrics.ComboBoxPopupElevation;
         application.Resources["Wcl.ComboBoxPopupShadow"] = metrics.ComboBoxPopupShadow;
+        application.Resources["Wcl.CardPadding"] = metrics.CardPadding;
+        application.Resources["Wcl.CardCornerRadius"] = metrics.CardCornerRadius;
+        application.Resources["Wcl.CardBorderThickness"] = metrics.CardBorderThickness;
+        application.Resources["Wcl.CardElevation"] = metrics.CardElevation;
+        application.Resources["Wcl.CardShadow"] = metrics.CardShadow;
         application.Resources["Wcl.BorderThickness"] = metrics.BorderThickness;
         application.Resources["Wcl.FocusBorderThickness"] = metrics.FocusBorderThickness;
 
@@ -194,6 +199,20 @@ public static class WclTheme
             themeStyles.Add(new Style(selector => selector.OfType<ToolTip>().Template().OfType<Border>())
             {
                 Setters = { new Setter(Border.BoxShadowProperty, metrics.ToolTipShadow) }
+            });
+
+            // Card is a semantic WCL surface backed by a native Border. Keep the
+            // treatment restrained: palette surface, one outline and a small elevation.
+            themeStyles.Add(new Style(selector => selector.OfType<Border>().Class("wcl-card"))
+            {
+                Setters =
+                {
+                    new Setter(Border.BackgroundProperty, themeState.Surface),
+                    new Setter(Border.BorderBrushProperty, themeState.Border),
+                    new Setter(Border.BorderThicknessProperty, metrics.CardBorderThickness),
+                    new Setter(Border.CornerRadiusProperty, metrics.CardCornerRadius),
+                    new Setter(Border.BoxShadowProperty, metrics.CardShadow)
+                }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<Border>().Class("wcl-menu-submenu-presenter"))
