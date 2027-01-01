@@ -52,6 +52,16 @@ public sealed record WclMetrics(
     public BoxShadows ToolTipShadow { get; init; } =
         new(BoxShadow.Parse("0 2 8 0 #40000000"));
 
+    /// <summary>Gets the corner radius used by the native ComboBox drop-down surface.</summary>
+    public CornerRadius ComboBoxPopupCornerRadius { get; init; } = new(4);
+
+    /// <summary>Gets the nominal design elevation for the ComboBox drop-down surface, in epx.</summary>
+    public double ComboBoxPopupElevation { get; init; } = 16;
+
+    /// <summary>Gets the shadow separating the ComboBox drop-down from its host surface.</summary>
+    public BoxShadows ComboBoxPopupShadow { get; init; } =
+        new(BoxShadow.Parse("0 4 16 0 #55000000"));
+
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>
     public static WclMetrics Default { get; } = new(
         ButtonMinHeight: 36,

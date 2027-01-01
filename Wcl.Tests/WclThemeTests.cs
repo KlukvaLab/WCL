@@ -1276,6 +1276,84 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void WclComboBoxDropDownUsesTheLiveThemeSurfaceAndNativePopupParts()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.SetHighContrast(application, false);
+        WclTheme.SetTextScale(application, 1.0);
+        WclTheme.SetFontFamily(application, null);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var selectedItem = new WclComboBoxItem { Content = "Selected option" };
+        var disabledItem = new WclComboBoxItem { Content = "Unavailable option", IsEnabled = false };
+        var comboBox = new WclComboBox { SelectedIndex = 0 };
+        comboBox.Items.Add(selectedItem);
+        comboBox.Items.Add(disabledItem);
+        comboBox.SelectedIndex = 0;
+        var window = new Window { Width = 360, Height = 220, Content = comboBox };
+
+        try
+        {
+            window.Show();
+            comboBox.ApplyTemplate();
+            comboBox.IsDropDownOpen = true;
+            Dispatcher.UIThread.RunJobs();
+
+            var popupBorder = Assert.Single(window.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PopupBorder");
+            var popupScrollViewer = Assert.Single(window.GetVisualDescendants().OfType<ScrollViewer>());
+            Assert.Same(application.Resources["Wcl.Surface"], popupBorder.Background);
+            Assert.Same(application.Resources["Wcl.Border"], popupBorder.BorderBrush);
+            Assert.Equal(new Thickness(1), popupBorder.BorderThickness);
+            Assert.Equal(new CornerRadius(4), popupBorder.CornerRadius);
+            Assert.Equal(new BoxShadows(BoxShadow.Parse("0 4 16 0 #55000000")), popupBorder.BoxShadow);
+            Assert.Same(Brushes.Transparent, popupScrollViewer.Background);
+            Assert.Equal(16d, Assert.IsType<double>(application.Resources["Wcl.ComboBoxPopupElevation"]));
+
+            Assert.Contains("wcl-combo-box-item", selectedItem.Classes);
+            Assert.True(selectedItem.IsSelected);
+            Assert.Same(application.Resources["Wcl.Selection"], selectedItem.Background);
+            Assert.Same(application.Resources["Wcl.SelectionForeground"], selectedItem.Foreground);
+            var lightSelectionBackground = CompositeOver(
+                Assert.IsAssignableFrom<SolidColorBrush>(selectedItem.Background).Color,
+                Assert.IsAssignableFrom<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<SolidColorBrush>(selectedItem.Foreground).Color, lightSelectionBackground) >= 4.5d);
+            Assert.False(disabledItem.IsEnabled);
+            Assert.Same(application.Resources["Wcl.DisabledForeground"], disabledItem.Foreground);
+
+            var popupSurface = Assert.IsAssignableFrom<SolidColorBrush>(popupBorder.Background);
+            var itemSelection = Assert.IsAssignableFrom<SolidColorBrush>(selectedItem.Background);
+            WclTheme.SetHighContrast(application, true);
+            Assert.Equal(Colors.White, popupSurface.Color);
+            Assert.Equal(Colors.Black, Assert.IsAssignableFrom<SolidColorBrush>(application.Resources["Wcl.Foreground"]).Color);
+            Assert.Same(application.Resources["Wcl.SelectionForeground"], selectedItem.Foreground);
+            Assert.Equal(Color.Parse("#FF0000AA"), itemSelection.Color);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<SolidColorBrush>(selectedItem.Foreground).Color, itemSelection.Color) >= 4.5d);
+
+            WclTheme.Apply(application, WclThemeVariant.Dark);
+            Assert.Equal(Colors.Black, popupSurface.Color);
+            WclTheme.SetHighContrast(application, false);
+            Assert.Equal(Color.Parse("#FF2B2B2B"), popupSurface.Color);
+        }
+        finally
+        {
+            comboBox.IsDropDownOpen = false;
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.SetTextScale(application, 1.0);
+            WclTheme.SetFontFamily(application, null);
+            WclTheme.Apply(application, WclThemeVariant.Light);
+        }
+    }
+
+    [Fact]
     public void WclToolTipUsesTransientSurfaceGeometryAndLiveThemeTypography()
     {
         var application = Application.Current!;

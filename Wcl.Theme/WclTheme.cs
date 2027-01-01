@@ -126,6 +126,9 @@ public static class WclTheme
         application.Resources["Wcl.ToolTipCornerRadius"] = metrics.ToolTipCornerRadius;
         application.Resources["Wcl.ToolTipElevation"] = metrics.ToolTipElevation;
         application.Resources["Wcl.ToolTipShadow"] = metrics.ToolTipShadow;
+        application.Resources["Wcl.ComboBoxPopupCornerRadius"] = metrics.ComboBoxPopupCornerRadius;
+        application.Resources["Wcl.ComboBoxPopupElevation"] = metrics.ComboBoxPopupElevation;
+        application.Resources["Wcl.ComboBoxPopupShadow"] = metrics.ComboBoxPopupShadow;
         application.Resources["Wcl.BorderThickness"] = metrics.BorderThickness;
         application.Resources["Wcl.FocusBorderThickness"] = metrics.FocusBorderThickness;
 
@@ -339,8 +342,8 @@ public static class WclTheme
                 }
             });
 
-            // Keep Avalonia's ComboBox template, popup and item-container behavior.
-            // WCL owns the control-level palette and interaction-state values.
+            // Keep Avalonia's ComboBox template, popup placement, scrolling and selection behavior.
+            // WCL styles the popup shell and item-container surfaces without replacing the native parts.
             themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box"))
             {
                 Setters =
@@ -387,6 +390,29 @@ public static class WclTheme
                     new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
                     new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
                 }
+            });
+
+            // Fluent hosts the drop-down in a native Popup whose Border is named PopupBorder.
+            // Target that template descendant so the native popup mechanics remain untouched.
+            themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box")
+                .Template().Descendant().OfType<Border>().Name("PopupBorder"))
+            {
+                Setters =
+                {
+                    new Setter(Border.BackgroundProperty, themeState.Surface),
+                    new Setter(Border.BorderBrushProperty, themeState.Border),
+                    new Setter(Border.BorderThicknessProperty, metrics.BorderThickness),
+                    new Setter(Border.CornerRadiusProperty, metrics.ComboBoxPopupCornerRadius),
+                    new Setter(Border.BoxShadowProperty, metrics.ComboBoxPopupShadow)
+                }
+            });
+
+            // Keep the popup ScrollViewer transparent so the rounded PopupBorder
+            // remains the single painted surface at the drop-down's corners.
+            themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box")
+                .Template().Descendant().OfType<ScrollViewer>())
+            {
+                Setters = { new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent) }
             });
 
             // The selected-value presenter is an inner ContentControl in Avalonia's Fluent
