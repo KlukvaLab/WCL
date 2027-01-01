@@ -3,7 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.Themes.Fluent;
 using Wcl.PreviewHost;
+using Wcl.Parser;
+using Wcl.Render;
 using Xunit;
 
 namespace Wcl.Tests;
@@ -25,13 +28,18 @@ public sealed class PreviewHostLayoutInspectorTests
         };
         var panel = new StackPanel { Children = { checkBox } };
         var window = new Window { Width = 360, Height = 180, Content = panel };
+        var fluentTheme = new FluentTheme();
+        Application.Current!.Styles.Add(fluentTheme);
+        var originalContent = window.Content;
         var inspector = PreviewLayoutInspector.Attach(window);
+        Assert.Same(originalContent, window.Content);
 
         try
         {
             window.Show();
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
+            Assert.Same(originalContent, window.Content);
 
             Assert.False(inspector.IsEnabled);
             Assert.Equal(0, inspector.OutlineCount);
@@ -39,6 +47,7 @@ public sealed class PreviewHostLayoutInspectorTests
             inspector.SetEnabled(true);
             Dispatcher.UIThread.RunJobs();
             Assert.True(inspector.IsEnabled);
+            Assert.Same(originalContent, window.Content);
             Assert.True(inspector.OutlineCount >= 3);
 
             var description = inspector.DescribeForTesting(checkBox);
@@ -56,6 +65,46 @@ public sealed class PreviewHostLayoutInspectorTests
         {
             window.Close();
             Dispatcher.UIThread.RunJobs();
+            Application.Current!.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void InspectorPreservesWclRenderPresenterAsTheDirectWindowContent()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Border Width="120" Height="60" />
+                </Grid>
+            </Window>
+            """;
+        var fluentTheme = new FluentTheme();
+        Application.Current!.Styles.Add(fluentTheme);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var inspector = PreviewLayoutInspector.Attach(window);
+
+        try
+        {
+            Assert.Same(presenter, window.Content);
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            inspector.SetEnabled(true);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Same(presenter, window.Content);
+            Assert.True(presenter.Bounds.Width > 0);
+            Assert.True(presenter.Bounds.Height > 0);
+            Assert.True(inspector.OutlineCount > 0);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            Application.Current!.Styles.Remove(fluentTheme);
         }
     }
 
