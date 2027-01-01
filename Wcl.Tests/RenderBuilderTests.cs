@@ -76,6 +76,49 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderAttachesLayoutTraceAndDetachesItWhenWindowCloses()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <TextBlock Text="Layout trace" />
+                </Grid>
+            </Window>
+            """;
+        var sink = new TestRuntimeDiagnosticSink();
+        var window = new WclRenderBuilder(
+            diagnosticSink: sink,
+            layoutDiagnosticMode: WclLayoutDiagnosticMode.Trace)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+
+        Assert.True(WclLayoutDiagnostics.IsTraceEnabledFor(presenter.RuntimeRoot));
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains(sink.Diagnostics, diagnostic =>
+                diagnostic.Code == WclRuntimeDiagnosticCodes.LayoutMeasureTrace &&
+                diagnostic.Operation == "WclRenderPresenter.MeasureOverride");
+            Assert.Contains(sink.Diagnostics, diagnostic =>
+                diagnostic.Code == WclRuntimeDiagnosticCodes.GridTrackTrace &&
+                diagnostic.Operation == "Grid");
+            Assert.Contains(sink.Diagnostics, diagnostic =>
+                diagnostic.Code == WclRuntimeDiagnosticCodes.LayoutArrangeTrace &&
+                diagnostic.Operation == "WclRenderPresenter.ArrangeOverride");
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.False(WclLayoutDiagnostics.IsTraceEnabledFor(presenter.RuntimeRoot));
+    }
+
+    [Fact]
     public void RuntimeButtonMaterializesFlyoutMenuItems()
     {
         const string xaml = """

@@ -17,6 +17,10 @@ internal static class Program
             App.Theme = options.Theme;
             App.AllowDocumentEvents = options.AllowDocumentEvents;
             App.ForceHighContrast = options.ForceHighContrast;
+            App.LayoutTrace = options.LayoutTrace;
+            log.Write("INFO", options.LayoutTrace
+                ? "Detailed WCL layout tracing is enabled. Expect high-volume Measure/Arrange/Grid records."
+                : "WCL layout diagnostics mode: failures and suspicious results only.");
             AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
                 log.Write("FATAL", $"Unhandled process exception (terminating: {eventArgs.IsTerminating}).", eventArgs.ExceptionObject as Exception);
             TaskScheduler.UnobservedTaskException += (_, eventArgs) =>

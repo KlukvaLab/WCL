@@ -53,6 +53,8 @@ public partial class FrameworkElement
     private WclSize _lastStableArrangedSize;
     private WclSize _lastStableLayoutSlotSize;
 
+    internal WclLayoutDiagnosticSession? LayoutDiagnosticSession { get; set; }
+
     /// <summary>
     /// Gets whether the presentation backend applies <see cref="FrameworkElement.Padding"/>
     /// inside its native control. Runtime-only elements use the default WCL layout inset.
@@ -147,10 +149,25 @@ public partial class FrameworkElement
     public void Measure(WclSize availableSize)
     {
         VerifyAccess();
-        ValidateConstraint(availableSize);
-        if (_isMeasuring || _isArranging)
-            throw new InvalidOperationException("Layout cannot be re-entered for the same element.");
+        var diagnostics = WclLayoutDiagnostics.Find(this);
+        try
+        {
+            ValidateConstraint(availableSize);
+            if (_isMeasuring || _isArranging)
+                throw new InvalidOperationException("Layout cannot be re-entered for the same element.");
+        }
+        catch (Exception exception)
+        {
+            diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutMeasureFailed,
+                WclDiagnosticSeverity.Error, nameof(Measure),
+                $"Measure rejected. Available={WclLayoutDiagnostics.FormatSize(availableSize)}; " +
+                $"IsMeasuring={_isMeasuring}; IsArranging={_isArranging}.", exception);
+            throw;
+        }
 
+        var traceEnabled = diagnostics?.IsTraceEnabled == true;
+        var started = traceEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        var completed = false;
         _isMeasuring = true;
         IsMeasureValid = false;
         MarkArrangeInvalid();
@@ -161,6 +178,7 @@ public partial class FrameworkElement
             {
                 DesiredSize = WclSize.Zero;
                 IsMeasureValid = _measureInvalidationVersion == invalidationVersion;
+                completed = true;
                 return;
             }
 
@@ -172,9 +190,11 @@ public partial class FrameworkElement
             var padding = LayoutPadding;
             var contentWidthConstraint = SubtractFinite(widthConstraint, padding.Left + padding.Right);
             var contentHeightConstraint = SubtractFinite(heightConstraint, padding.Top + padding.Bottom);
-            var measuredContent = MeasureOverride(new WclSize(contentWidthConstraint, contentHeightConstraint));
+            var contentConstraint = new WclSize(contentWidthConstraint, contentHeightConstraint);
+            var measuredContent = MeasureOverride(contentConstraint);
             if (!IsValidDesiredSize(measuredContent))
-                throw new InvalidOperationException("MeasureOverride returned an invalid desired size.");
+                throw new InvalidOperationException(
+                    $"MeasureOverride returned invalid desired size {WclLayoutDiagnostics.FormatSize(measuredContent)}.");
 
             var desired = new WclSize(
                 measuredContent.Width + padding.Left + padding.Right,
@@ -183,15 +203,45 @@ public partial class FrameworkElement
             var desiredHeight = Math.Min(Math.Max(desired.Height, double.IsNaN(Height) ? 0 : Height), heightConstraint) + margin.Top + margin.Bottom;
             var desiredSize = new WclSize(desiredWidth, desiredHeight);
             if (!IsValidDesiredSize(desiredSize))
-                throw new InvalidOperationException("Padding or margin caused the desired size to overflow.");
+                throw new InvalidOperationException(
+                    $"Padding or margin caused invalid desired size {WclLayoutDiagnostics.FormatSize(desiredSize)}.");
             DesiredSize = desiredSize;
             // An invalidation raised from inside MeasureOverride belongs to a later
             // layout pass. Do not let the outer pass overwrite that invalid state.
             IsMeasureValid = _measureInvalidationVersion == invalidationVersion;
+            completed = true;
+
+            if (!IsMeasureValid)
+            {
+                diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutMeasureInvalidated,
+                    WclDiagnosticSeverity.Warning, nameof(Measure),
+                    $"Measure completed but was invalidated before stabilization. Available={WclLayoutDiagnostics.FormatSize(availableSize)}; " +
+                    $"ContentConstraint={WclLayoutDiagnostics.FormatSize(contentConstraint)}; " +
+                    $"MeasuredContent={WclLayoutDiagnostics.FormatSize(measuredContent)}; Desired={WclLayoutDiagnostics.FormatSize(DesiredSize)}.");
+            }
+        }
+        catch (Exception exception)
+        {
+            diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutMeasureFailed,
+                WclDiagnosticSeverity.Error, nameof(Measure),
+                $"Measure failed. Available={WclLayoutDiagnostics.FormatSize(availableSize)}; " +
+                $"PreviousDesired={WclLayoutDiagnostics.FormatSize(DesiredSize)}; " +
+                $"Margin={Margin}; Padding={Padding}; Width={WclLayoutDiagnostics.FormatNumber(Width)}; " +
+                $"Height={WclLayoutDiagnostics.FormatNumber(Height)}.", exception);
+            throw;
         }
         finally
         {
             _isMeasuring = false;
+            if (traceEnabled)
+            {
+                var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                diagnostics!.Report(this, WclRuntimeDiagnosticCodes.LayoutMeasureTrace,
+                    WclDiagnosticSeverity.Info, nameof(Measure),
+                    $"Measure {(completed ? "completed" : "aborted")}. Available={WclLayoutDiagnostics.FormatSize(availableSize)}; " +
+                    $"Desired={WclLayoutDiagnostics.FormatSize(DesiredSize)}; Valid={IsMeasureValid}; " +
+                    $"Elapsed={elapsed.TotalMilliseconds:0.###} ms.");
+            }
         }
     }
 
@@ -199,21 +249,44 @@ public partial class FrameworkElement
     public void Arrange(WclRect finalRect)
     {
         VerifyAccess();
-        if (!double.IsFinite(finalRect.X) || !double.IsFinite(finalRect.Y) ||
-            !double.IsFinite(finalRect.Width) || !double.IsFinite(finalRect.Height) ||
-            finalRect.Width < 0 || finalRect.Height < 0)
-            throw new ArgumentOutOfRangeException(nameof(finalRect), "Layout slot coordinates and dimensions must be finite; dimensions cannot be negative.");
-        if (_isArranging || _isMeasuring)
-            throw new InvalidOperationException("Layout cannot be re-entered for the same element.");
+        var diagnostics = WclLayoutDiagnostics.Find(this);
+        try
+        {
+            if (!double.IsFinite(finalRect.X) || !double.IsFinite(finalRect.Y) ||
+                !double.IsFinite(finalRect.Width) || !double.IsFinite(finalRect.Height) ||
+                finalRect.Width < 0 || finalRect.Height < 0)
+                throw new ArgumentOutOfRangeException(nameof(finalRect),
+                    "Layout slot coordinates and dimensions must be finite; dimensions cannot be negative.");
+            if (_isArranging || _isMeasuring)
+                throw new InvalidOperationException("Layout cannot be re-entered for the same element.");
+        }
+        catch (Exception exception)
+        {
+            diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutArrangeFailed,
+                WclDiagnosticSeverity.Error, nameof(Arrange),
+                $"Arrange rejected. Slot={WclLayoutDiagnostics.FormatRect(finalRect)}; " +
+                $"IsMeasuring={_isMeasuring}; IsArranging={_isArranging}.", exception);
+            throw;
+        }
 
         if (!IsMeasureValid)
         {
             Measure(new WclSize(finalRect.Width, finalRect.Height));
             // Measure can be invalidated from inside MeasureOverride. Do not arrange
             // from a desired size that the Runtime has already marked as stale.
-            if (!IsMeasureValid) return;
+            if (!IsMeasureValid)
+            {
+                diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutArrangeInvalidated,
+                    WclDiagnosticSeverity.Warning, nameof(Arrange),
+                    $"Arrange skipped because Measure is still invalid after re-measuring. Slot={WclLayoutDiagnostics.FormatRect(finalRect)}; " +
+                    $"Desired={WclLayoutDiagnostics.FormatSize(DesiredSize)}.");
+                return;
+            }
         }
 
+        var traceEnabled = diagnostics?.IsTraceEnabled == true;
+        var started = traceEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        var completed = false;
         _isArranging = true;
         IsArrangeValid = false;
         try
@@ -255,10 +328,37 @@ public partial class FrameworkElement
             IsArrangeValid = IsMeasureValid &&
                 _measureInvalidationVersion == measureVersion &&
                 _arrangeInvalidationVersion == arrangeVersion;
+            completed = true;
+        }
+        catch (Exception exception)
+        {
+            diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutArrangeFailed,
+                WclDiagnosticSeverity.Error, nameof(Arrange),
+                $"Arrange failed. Slot={WclLayoutDiagnostics.FormatRect(finalRect)}; " +
+                $"Desired={WclLayoutDiagnostics.FormatSize(DesiredSize)}; " +
+                $"Arranged={WclLayoutDiagnostics.FormatRect(ArrangedRect)}; " +
+                $"Content={WclLayoutDiagnostics.FormatRect(ContentRect)}.", exception);
+            throw;
         }
         finally
         {
             _isArranging = false;
+            if (completed && !IsArrangeValid)
+            {
+                diagnostics?.Report(this, WclRuntimeDiagnosticCodes.LayoutArrangeInvalidated,
+                    WclDiagnosticSeverity.Warning, nameof(Arrange),
+                    $"Arrange completed but was invalidated before stabilization. Slot={WclLayoutDiagnostics.FormatRect(finalRect)}; " +
+                    $"Arranged={WclLayoutDiagnostics.FormatRect(ArrangedRect)}; Desired={WclLayoutDiagnostics.FormatSize(DesiredSize)}.");
+            }
+            if (traceEnabled)
+            {
+                var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                diagnostics!.Report(this, WclRuntimeDiagnosticCodes.LayoutArrangeTrace,
+                    WclDiagnosticSeverity.Info, nameof(Arrange),
+                    $"Arrange {(completed ? "completed" : "aborted")}. Slot={WclLayoutDiagnostics.FormatRect(finalRect)}; " +
+                    $"Arranged={WclLayoutDiagnostics.FormatRect(ArrangedRect)}; Content={WclLayoutDiagnostics.FormatRect(ContentRect)}; " +
+                    $"MeasureValid={IsMeasureValid}; ArrangeValid={IsArrangeValid}; Elapsed={elapsed.TotalMilliseconds:0.###} ms.");
+            }
         }
 
         var newArrangedSize = new WclSize(_arrangedRect.Width, _arrangedRect.Height);

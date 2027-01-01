@@ -87,4 +87,176 @@ public static class WclRuntimeDiagnosticCodes
     public const string ItemsSourceSnapshotTooLarge = "WCLITM001";
     /// <summary>An ItemsSource enumerable threw while a snapshot was being read.</summary>
     public const string ItemsSourceEnumerationFailed = "WCLITM002";
+    /// <summary>A Measure pass failed or received invalid layout input.</summary>
+    public const string LayoutMeasureFailed = "WCLLAY001";
+    /// <summary>An Arrange pass failed or received invalid layout input.</summary>
+    public const string LayoutArrangeFailed = "WCLLAY002";
+    /// <summary>A completed Measure pass invalidated itself before it could become stable.</summary>
+    public const string LayoutMeasureInvalidated = "WCLLAY003";
+    /// <summary>An Arrange pass was skipped or invalidated because its Measure result was stale.</summary>
+    public const string LayoutArrangeInvalidated = "WCLLAY004";
+    /// <summary>A Grid child failed during one of its cell-measurement groups.</summary>
+    public const string GridChildMeasureFailed = "WCLLAY005";
+    /// <summary>A Grid child index was outside the defined track range and was clamped.</summary>
+    public const string GridCellIndexClamped = "WCLLAY006";
+    /// <summary>A Grid child row or column span extended beyond the defined tracks and was clamped.</summary>
+    public const string GridCellSpanClamped = "WCLLAY007";
+    /// <summary>A successful Measure pass and its resulting desired size.</summary>
+    public const string LayoutMeasureTrace = "WCLLAY101";
+    /// <summary>A successful Arrange pass and its resulting geometry.</summary>
+    public const string LayoutArrangeTrace = "WCLLAY102";
+    /// <summary>A Grid measure-group child constraint and desired-size trace.</summary>
+    public const string GridMeasureGroupTrace = "WCLLAY103";
+    /// <summary>A Grid track-resolution or child-slot trace.</summary>
+    public const string GridTrackTrace = "WCLLAY104";
+}
+
+
+/// <summary>Controls how much layout detail is emitted by an attached diagnostic session.</summary>
+public enum WclLayoutDiagnosticMode
+{
+    /// <summary>Report only invalid constraints, failed passes and suspicious invalidation results.</summary>
+    FailuresOnly,
+    /// <summary>Also report every Measure/Arrange pass and Grid cell/track calculation.</summary>
+    Trace
+}
+
+/// <summary>Captures layout diagnostics for one WCL visual tree.</summary>
+public sealed class WclLayoutDiagnosticSession : IDisposable
+{
+    private readonly FrameworkElement _root;
+    private readonly IWclRuntimeDiagnosticSink _sink;
+    private long _sequence;
+    private bool _disposed;
+
+    internal WclLayoutDiagnosticSession(FrameworkElement root, IWclRuntimeDiagnosticSink sink, WclLayoutDiagnosticMode mode)
+    {
+        _root = root;
+        _sink = sink;
+        Mode = mode;
+    }
+
+    /// <summary>Gets the detail level used by this session.</summary>
+    public WclLayoutDiagnosticMode Mode { get; }
+
+    internal bool IsTraceEnabled => !_disposed && Mode == WclLayoutDiagnosticMode.Trace;
+
+    internal void Report(
+        FrameworkElement element,
+        string code,
+        WclDiagnosticSeverity severity,
+        string operation,
+        string message,
+        Exception? exception = null,
+        string? subjectOverride = null)
+    {
+        if (_disposed || (severity == WclDiagnosticSeverity.Info && !IsTraceEnabled))
+            return;
+
+        var sequence = Interlocked.Increment(ref _sequence);
+        var subject = subjectOverride ?? WclLayoutDiagnostics.GetElementPath(element);
+        WclRuntimeDiagnostics.ReportSafely(_sink, new WclRuntimeDiagnostic(
+            code,
+            severity,
+            $"layout#{sequence:D6} {message}",
+            Subject: subject,
+            Exception: exception,
+            Operation: operation));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        if (ReferenceEquals(_root.LayoutDiagnosticSession, this))
+            _root.LayoutDiagnosticSession = null;
+    }
+}
+
+/// <summary>Attaches structured layout diagnostics to a WCL visual tree.</summary>
+public static class WclLayoutDiagnostics
+{
+    /// <summary>Attaches one diagnostic session to a visual-tree root.</summary>
+    public static WclLayoutDiagnosticSession Attach(
+        FrameworkElement root,
+        IWclRuntimeDiagnosticSink sink,
+        WclLayoutDiagnosticMode mode = WclLayoutDiagnosticMode.FailuresOnly)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(sink);
+        if (!Enum.IsDefined(mode))
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        root.VerifyAccess();
+        if (root.LayoutDiagnosticSession is not null)
+            throw new InvalidOperationException("A layout diagnostic session is already attached to this visual-tree root.");
+        var session = new WclLayoutDiagnosticSession(root, sink, mode);
+        root.LayoutDiagnosticSession = session;
+        return session;
+    }
+
+    internal static WclLayoutDiagnosticSession? Find(UIElement element)
+    {
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            if (current is FrameworkElement frameworkElement && frameworkElement.LayoutDiagnosticSession is { } session)
+                return session;
+        }
+        return null;
+    }
+
+    /// <summary>Returns whether verbose layout pass tracing is enabled for this element's tree.</summary>
+    public static bool IsTraceEnabledFor(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return Find(element)?.IsTraceEnabled == true;
+    }
+
+    /// <summary>Reports a diagnostic associated with an element in an attached layout session.</summary>
+    public static void Report(
+        FrameworkElement element,
+        string code,
+        WclDiagnosticSeverity severity,
+        string operation,
+        string message,
+        Exception? exception = null,
+        string? subjectOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        Find(element)?.Report(element, code, severity, operation, message, exception, subjectOverride);
+    }
+
+    /// <summary>Returns a stable visual-tree path containing type, optional name and child index.</summary>
+    public static string GetElementPath(UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.VerifyAccess();
+        var parts = new Stack<string>();
+        for (UIElement? current = element; current is not null; current = current.Parent)
+        {
+            var typeName = current.GetType().Name;
+            var name = current is FrameworkElement frameworkElement && !string.IsNullOrWhiteSpace(frameworkElement.Name)
+                ? $"#{frameworkElement.Name}"
+                : string.Empty;
+            var index = current.Parent is { } parent
+                ? Array.IndexOf(parent.VisualChildren.ToArray(), current)
+                : 0;
+            parts.Push($"{typeName}{name}[{index}]");
+        }
+        return string.Join("/", parts);
+    }
+
+    /// <summary>Formats a WCL size for diagnostic messages, preserving infinity and NaN.</summary>
+    public static string FormatSize(WclSize size) => $"{FormatNumber(size.Width)} × {FormatNumber(size.Height)}";
+
+    /// <summary>Formats a WCL rectangle for diagnostic messages, preserving infinity and NaN.</summary>
+    public static string FormatRect(WclRect rect) =>
+        $"X={FormatNumber(rect.X)}, Y={FormatNumber(rect.Y)}, W={FormatNumber(rect.Width)}, H={FormatNumber(rect.Height)}";
+
+    /// <summary>Formats a numeric layout value for diagnostic messages.</summary>
+    public static string FormatNumber(double value) =>
+        double.IsPositiveInfinity(value) ? "+∞" :
+        double.IsNegativeInfinity(value) ? "-∞" :
+        double.IsNaN(value) ? "NaN" :
+        value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

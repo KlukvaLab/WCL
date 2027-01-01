@@ -50,6 +50,7 @@ public sealed class WclRenderBuilder
     private readonly bool restrictBindingProperties;
     private readonly WclResourceDictionary? applicationResources;
     private readonly IWclRuntimeDiagnosticSink? diagnosticSink;
+    private readonly WclLayoutDiagnosticMode layoutDiagnosticMode;
     private readonly Stack<WclResourceDictionary> resourceScopes = new();
     private readonly Stack<WclControl> templateParents = new();
     private readonly Stack<WclNameScope> bindingNameScopes = new();
@@ -63,12 +64,34 @@ public sealed class WclRenderBuilder
         bool allowDocumentEvents = true,
         bool restrictBindingProperties = false,
         IWclRuntimeDiagnosticSink? diagnosticSink = null)
+        : this(eventHandlerResolver, applicationResources, allowDocumentEvents,
+            restrictBindingProperties, diagnosticSink, WclLayoutDiagnosticMode.FailuresOnly)
+    {
+    }
+
+    /// <summary>Builds Runtime controls with an explicit layout-diagnostic detail level.</summary>
+    public WclRenderBuilder(IWclRuntimeDiagnosticSink? diagnosticSink, WclLayoutDiagnosticMode layoutDiagnosticMode)
+        : this(null, null, allowDocumentEvents: true, restrictBindingProperties: false, diagnosticSink, layoutDiagnosticMode)
+    {
+    }
+
+    /// <summary>Builds Runtime controls with explicit event, resource, security and diagnostic settings.</summary>
+    public WclRenderBuilder(
+        IWclEventHandlerResolver? eventHandlerResolver,
+        WclResourceDictionary? applicationResources,
+        bool allowDocumentEvents,
+        bool restrictBindingProperties,
+        IWclRuntimeDiagnosticSink? diagnosticSink,
+        WclLayoutDiagnosticMode layoutDiagnosticMode)
     {
         this.eventHandlerResolver = eventHandlerResolver;
         this.applicationResources = applicationResources;
         this.allowDocumentEvents = allowDocumentEvents;
         this.restrictBindingProperties = restrictBindingProperties;
         this.diagnosticSink = diagnosticSink;
+        if (!Enum.IsDefined(layoutDiagnosticMode))
+            throw new ArgumentOutOfRangeException(nameof(layoutDiagnosticMode));
+        this.layoutDiagnosticMode = layoutDiagnosticMode;
     }
 
     public Window BuildWindow(WclDocument document)
@@ -153,8 +176,10 @@ public sealed class WclRenderBuilder
         IWclRuntimeDiagnosticSink? diagnosticSink = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return new WclRenderBuilder(allowDocumentEvents: false, restrictBindingProperties: true,
-                diagnosticSink: diagnosticSink ?? this.diagnosticSink)
+        return new WclRenderBuilder(eventHandlerResolver: null, applicationResources: null,
+                allowDocumentEvents: false, restrictBindingProperties: true,
+                diagnosticSink: diagnosticSink ?? this.diagnosticSink,
+                layoutDiagnosticMode: layoutDiagnosticMode)
             .BuildRuntimeWindow(document, dataContext: null, applicationTheme);
     }
 
@@ -303,6 +328,17 @@ public sealed class WclRenderBuilder
             foreach (var bind in pendingOneTimeBindings.ToArray())
                 bind();
             pendingOneTimeBindings.Clear();
+            if (diagnosticSink is not null && runtimeRootForCleanup is { } diagnosticRoot)
+            {
+                var layoutSession = WclLayoutDiagnostics.Attach(diagnosticRoot, diagnosticSink, layoutDiagnosticMode);
+                EventHandler closed = null!;
+                closed = (_, _) =>
+                {
+                    window.Closed -= closed;
+                    layoutSession.Dispose();
+                };
+                window.Closed += closed;
+            }
             return window;
         }
         catch (Exception buildException)

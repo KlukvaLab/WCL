@@ -386,3 +386,31 @@ Linux desktop is the only supported runtime target. CI builds on Ubuntu and runs
 ### PreviewHost layout inspector
 
 Press **F12** in PreviewHost to toggle visual layout diagnostics. The inspector draws an outline around each visible control and shows details for the control under the pointer: type, XAML name, position and size, pointer-local coordinates, desired size, explicit width/height constraints, `Margin`, `Padding` (where supported), visual parent, style classes, visibility and enabled state. The overlay uses Avalonia's `OverlayLayer` and leaves the original `Window.Content` and WCL root presenter untouched. It is intended for visual/layout debugging and does not change the controls' own layout properties. Press F12 again to hide the overlays.
+
+### Runtime layout diagnostics and Rider debugging
+
+The Runtime reuses `IWclRuntimeDiagnosticSink` for layout diagnostics. PreviewHost always attaches a session to the built WCL visual-tree root:
+
+- Default mode (`FailuresOnly`) records failed or invalid layout passes and warnings such as self-invalidated Measure/Arrange passes and Grid cell indexes that were clamped.
+- `--layout-trace` enables high-volume per-pass tracing. Each `Measure` and `Arrange` record includes the element path, incoming constraint or final slot, desired/arranged/content geometry, validity state and elapsed time. Grid adds its Group 1–4 cell constraints, child DesiredSize, row/column and spans, plus the effective Auto/Pixel/Star track sizes, min/max limits and intermediate resolution checkpoints. The Avalonia bridge logs its incoming size, effective viewport constraint and Window ClientSize.
+
+Example:
+
+```bash
+dotnet run --project Wcl.PreviewHost -- \
+  --xaml Wcl.PreviewHost/Samples/ThemeGallery.xaml \
+  --theme dark --allow-document-events --layout-trace
+```
+
+Each session writes a separate `wcl-preview-*.log`. The first writable location is `Wcl.PreviewHost`'s application output directory under `Logs/`; fallback locations are `$XDG_STATE_HOME/wcl/preview-host/logs`, `~/.local/state/wcl/preview-host/logs`, then the system temporary directory `WCL/PreviewHost/Logs`. From the repository, recent logs can be located with:
+
+```bash
+find Wcl.PreviewHost/bin ~/.local/state/wcl/preview-host/logs /tmp/WCL/PreviewHost/Logs \
+  -type f -name 'wcl-preview-*.log' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head
+```
+
+Stable layout diagnostic codes start with `WCLLAY`: `001`/`002` are Measure/Arrange failures; `003`/`004` identify invalidated or skipped passes; `005` adds Grid child-measure context; `006` reports a clamped cell index; `007` reports a clamped row/column span. Trace records use `101`–`104` for Measure, Arrange, Grid child/group and Grid track information. Every entry includes a monotonically increasing layout sequence and a visual-tree path; failures include the exception and the relevant input geometry.
+
+In JetBrains Rider, useful breakpoint locations are `FrameworkElement.Measure`, `FrameworkElement.Arrange`, `WclGrid.MeasureCore`, `WclGrid.MeasureGroup`, `WclGrid.ArrangeCore`, and `WclRenderPresenter.MeasureOverride`. Use a conditional breakpoint for a named child or suspicious constraint, or a tracepoint with **Suspend** disabled to record values without stopping every layout pass. An exception breakpoint for `InvalidOperationException` is useful for re-entry and invalid desired-size failures. On Linux, rely on line/conditional/exception breakpoints and tracepoints rather than .NET data breakpoints.
+
+For hosts other than PreviewHost, attach a session directly to a Runtime root with `WclLayoutDiagnostics.Attach(root, sink, WclLayoutDiagnosticMode.Trace)` and dispose the returned session when the visual tree is no longer active. The default mode is `FailuresOnly`; verbose tracing is opt-in because it can produce a large log and add measurable overhead.

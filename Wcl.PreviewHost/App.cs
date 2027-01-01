@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using Wcl.Render;
 using Wcl.Parser;
 using Wcl.Theme;
+using WclLayoutDiagnosticMode = Wcl.Runtime.WclLayoutDiagnosticMode;
 
 namespace Wcl.PreviewHost;
 
@@ -18,6 +19,7 @@ internal sealed class App : Application
     public static WclThemeVariant Theme { get; set; } = WclThemeVariant.Light;
     public static bool AllowDocumentEvents { get; set; }
     public static bool ForceHighContrast { get; set; }
+    public static bool LayoutTrace { get; set; }
     public static PreviewSessionLog? SessionLog { get; set; }
     private readonly PreviewHostFailureState _failureState = new();
     private readonly CancellationTokenSource _accentLifetime = new();
@@ -198,7 +200,9 @@ internal sealed class App : Application
 
         if (!allowDocumentEvents)
         {
-            return new WclRenderBuilder(diagnosticSink: diagnosticSink)
+            return new WclRenderBuilder(
+                    diagnosticSink: diagnosticSink,
+                    layoutDiagnosticMode: LayoutTrace ? WclLayoutDiagnosticMode.Trace : WclLayoutDiagnosticMode.FailuresOnly)
                 .BuildUntrustedRuntimeWindow(document, runtimeTheme, diagnosticSink);
         }
 
@@ -211,7 +215,8 @@ internal sealed class App : Application
                 eventHandlerResolver: new PreviewEventHandlerResolver(),
                 allowDocumentEvents: true,
                 restrictBindingProperties: true,
-                diagnosticSink: diagnosticSink)
+                diagnosticSink: diagnosticSink,
+                layoutDiagnosticMode: LayoutTrace ? WclLayoutDiagnosticMode.Trace : WclLayoutDiagnosticMode.FailuresOnly)
             .BuildRuntimeWindow(document, dataContext: null, applicationTheme: runtimeTheme);
         window.Opened += (_, _) => Dispatcher.UIThread.Post(() => AttachThemeGalleryFontSelector(window));
         return window;

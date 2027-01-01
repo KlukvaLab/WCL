@@ -120,6 +120,11 @@ public sealed class WclGrid : WclPanel
 
     private WclSize MeasureCore(WclSize availableSize)
     {
+        var traceEnabled = WclLayoutDiagnostics.IsTraceEnabledFor(this);
+        if (traceEnabled)
+            TraceGrid($"MeasureCore start. Available={WclLayoutDiagnostics.FormatSize(availableSize)}; " +
+                $"Rows={RowDefinitions.Count}; Columns={ColumnDefinitions.Count}; Children={Children.Count}; " +
+                $"RowSpacing={WclLayoutDiagnostics.FormatNumber(RowSpacing)}; ColumnSpacing={WclLayoutDiagnostics.FormatNumber(ColumnSpacing)}.");
         var implicitOverlay = RowDefinitions.Count == 0 && ColumnDefinitions.Count == 0;
         var rows = CreateTracks(RowDefinitions.Cast<WclGridDefinition>(), availableSize.Height);
         var columns = CreateTracks(ColumnDefinitions.Cast<WclGridDefinition>(), availableSize.Width);
@@ -136,11 +141,14 @@ public sealed class WclGrid : WclPanel
             }
             _measuredRows = rows;
             _measuredColumns = columns;
-            return new WclSize(desiredWidth, desiredHeight);
+            var desired = new WclSize(desiredWidth, desiredHeight);
+            if (traceEnabled)
+                TraceGrid($"Implicit overlay result. Desired={WclLayoutDiagnostics.FormatSize(desired)}; " + DescribeTracks("rows", rows) + "; " + DescribeTracks("columns", columns));
+            return desired;
         }
 
         var cells = Children.OfType<FrameworkElement>()
-            .Select(child => CreateCell(child, rows, columns))
+            .Select(child => CreateCell(child, rows, columns, "Measure"))
             .ToArray();
         var group1 = cells.Where(x => x.Group == CellGroup.One).ToArray();
         var group2 = cells.Where(x => x.Group == CellGroup.Two).ToArray();
@@ -148,14 +156,20 @@ public sealed class WclGrid : WclPanel
         var group4 = cells.Where(x => x.Group == CellGroup.Four).ToArray();
 
         MeasureGroup(group1, rows, columns);
+        if (traceEnabled)
+            TraceGrid("After Group 1. " + DescribeTracks("rows", rows) + "; " + DescribeTracks("columns", columns));
         var hasAutoRowStarColumnDependency = group2.Length > 0 && group3.Length > 0;
         if (hasAutoRowStarColumnDependency)
         {
             // WinUI's bounded cycle break: first measure Group 2 with an infinite row constraint.
             MeasureGroup(group2, rows, columns, forceRowToInfinity: true, ignoreRowContribution: true);
             ResolveStars(columns, availableSize.Width - ColumnSpacing * Math.Max(0, columns.Count - 1));
+            if (traceEnabled)
+                TraceGrid("After Group 2 infinite-row prepass + column stars. " + DescribeTracks("columns", columns));
             MeasureGroup(group3, rows, columns);
             ResolveStars(rows, availableSize.Height - RowSpacing * Math.Max(0, rows.Count - 1));
+            if (traceEnabled)
+                TraceGrid("After Group 3 + row stars. " + DescribeTracks("rows", rows));
             // The second Group 2 pass contributes row requirements, but not additional column width.
             MeasureGroup(group2, rows, columns, ignoreColumnContribution: true);
         }
@@ -166,8 +180,12 @@ public sealed class WclGrid : WclPanel
             // is measured against the actual viewport width and can contribute its
             // correct height to the Auto row. Group 3 then sees the resolved rows.
             ResolveStars(columns, availableSize.Width - ColumnSpacing * Math.Max(0, columns.Count - 1));
+            if (traceEnabled)
+                TraceGrid("After initial column-star resolution. " + DescribeTracks("columns", columns));
             MeasureGroup(group2, rows, columns);
             ResolveStars(rows, availableSize.Height - RowSpacing * Math.Max(0, rows.Count - 1));
+            if (traceEnabled)
+                TraceGrid("After Group 2 + row-star resolution. " + DescribeTracks("rows", rows));
             MeasureGroup(group3, rows, columns);
         }
 
@@ -179,7 +197,10 @@ public sealed class WclGrid : WclPanel
 
         _measuredRows = rows;
         _measuredColumns = columns;
-        return new WclSize(TotalSize(columns, ColumnSpacing), TotalSize(rows, RowSpacing));
+        var result = new WclSize(TotalSize(columns, ColumnSpacing), TotalSize(rows, RowSpacing));
+        if (traceEnabled)
+            TraceGrid($"MeasureCore result={WclLayoutDiagnostics.FormatSize(result)}; " + DescribeTracks("rows", rows) + "; " + DescribeTracks("columns", columns));
+        return result;
     }
 
     /// <inheritdoc />
@@ -193,6 +214,10 @@ public sealed class WclGrid : WclPanel
 
     private void ArrangeCore(WclSize finalSize)
     {
+        var traceEnabled = WclLayoutDiagnostics.IsTraceEnabledFor(this);
+        if (traceEnabled)
+            TraceGrid($"ArrangeCore start. FinalSize={WclLayoutDiagnostics.FormatSize(finalSize)}; " +
+                $"MeasuredRows={_measuredRows.Count}; MeasuredColumns={_measuredColumns.Count}.");
         var rows = CreateTracks(RowDefinitions.Cast<WclGridDefinition>(), finalSize.Height);
         var columns = CreateTracks(ColumnDefinitions.Cast<WclGridDefinition>(), finalSize.Width);
         if (RowDefinitions.Count == 0 && ColumnDefinitions.Count == 0)
@@ -206,6 +231,8 @@ public sealed class WclGrid : WclPanel
         ResolveStars(columns, finalSize.Width - ColumnSpacing * Math.Max(0, columns.Count - 1));
         ResolveStars(rows, finalSize.Height - RowSpacing * Math.Max(0, rows.Count - 1));
         SetActualSizes(rows, columns);
+        if (traceEnabled)
+            TraceGrid("Arrange track resolution. " + DescribeTracks("rows", rows) + "; " + DescribeTracks("columns", columns));
 
         var columnOffsets = BuildOffsets(columns, ColumnSpacing);
         var rowOffsets = BuildOffsets(rows, RowSpacing);
@@ -217,18 +244,42 @@ public sealed class WclGrid : WclPanel
                 continue;
             }
 
-            var cell = CreateCell(child, rows, columns);
+            var cell = CreateCell(child, rows, columns, "Arrange");
             var width = RangeSize(columns, cell.Column, cell.ColumnSpan) + ColumnSpacing * (cell.ColumnSpan - 1);
             var height = RangeSize(rows, cell.Row, cell.RowSpan) + RowSpacing * (cell.RowSpan - 1);
-            child.Arrange(new WclRect(
+            var childSlot = new WclRect(
                 ContentRect.X + columnOffsets[cell.Column],
-                ContentRect.Y + rowOffsets[cell.Row], width, height));
+                ContentRect.Y + rowOffsets[cell.Row], width, height);
+            try
+            {
+                child.Arrange(childSlot);
+            }
+            catch (Exception exception)
+            {
+                WclLayoutDiagnostics.Report(this, WclRuntimeDiagnosticCodes.LayoutArrangeFailed,
+                    WclDiagnosticSeverity.Error, "Grid.ArrangeChild",
+                    $"Grid failed arranging child {WclLayoutDiagnostics.GetElementPath(child)} at row={cell.Row}, column={cell.Column}, " +
+                    $"rowSpan={cell.RowSpan}, columnSpan={cell.ColumnSpan}; slot={WclLayoutDiagnostics.FormatRect(childSlot)}.", exception);
+                throw;
+            }
+            if (traceEnabled)
+                TraceGrid($"Arranged child {WclLayoutDiagnostics.GetElementPath(child)}; row={cell.Row}; column={cell.Column}; " +
+                    $"rowSpan={cell.RowSpan}; columnSpan={cell.ColumnSpan}; slot={WclLayoutDiagnostics.FormatRect(childSlot)}; " +
+                    $"arranged={WclLayoutDiagnostics.FormatRect(child.ArrangedRect)}.");
         }
     }
 
     private void MeasureGroup(Cell[] cells, List<Track> rows, List<Track> columns,
         bool forceRowToInfinity = false, bool ignoreRowContribution = false, bool ignoreColumnContribution = false)
     {
+        var traceEnabled = WclLayoutDiagnostics.IsTraceEnabledFor(this);
+        if (traceEnabled)
+        {
+            var groupName = cells.Length == 0 ? "(empty)" : cells[0].Group.ToString();
+            TraceGrid($"MeasureGroup {groupName} start; cells={cells.Length}; forceRowToInfinity={forceRowToInfinity}; " +
+                $"ignoreRowContribution={ignoreRowContribution}; ignoreColumnContribution={ignoreColumnContribution}.");
+        }
+
         foreach (var cell in cells)
         {
             if (cell.Child.Visibility == WclVisibility.Collapsed) continue;
@@ -236,7 +287,34 @@ public sealed class WclGrid : WclPanel
             var height = forceRowToInfinity
                 ? double.PositiveInfinity
                 : GetAxisConstraint(rows, cell.Row, cell.RowSpan, RowSpacing);
-            cell.Child.Measure(new WclSize(width, height));
+            var constraint = new WclSize(width, height);
+            var childPath = WclLayoutDiagnostics.GetElementPath(cell.Child);
+            try
+            {
+                cell.Child.Measure(constraint);
+            }
+            catch (Exception exception)
+            {
+                WclLayoutDiagnostics.Report(this, WclRuntimeDiagnosticCodes.GridChildMeasureFailed,
+                    WclDiagnosticSeverity.Error, "Grid.MeasureGroup",
+                    $"Grid cell measurement failed. Group={cell.Group}; Child={childPath}; row={cell.Row}; column={cell.Column}; " +
+                    $"rowSpan={cell.RowSpan}; columnSpan={cell.ColumnSpan}; constraint={WclLayoutDiagnostics.FormatSize(constraint)}; " +
+                    $"ignoreRowContribution={ignoreRowContribution}; ignoreColumnContribution={ignoreColumnContribution}.",
+                    exception, $"{WclLayoutDiagnostics.GetElementPath(this)} -> {childPath}");
+                throw;
+            }
+
+            if (traceEnabled)
+            {
+                WclLayoutDiagnostics.Report(this, WclRuntimeDiagnosticCodes.GridMeasureGroupTrace,
+                    WclDiagnosticSeverity.Info, "Grid.MeasureGroup",
+                    $"Group={cell.Group}; child={childPath}; row={cell.Row}; column={cell.Column}; " +
+                    $"rowSpan={cell.RowSpan}; columnSpan={cell.ColumnSpan}; constraint={WclLayoutDiagnostics.FormatSize(constraint)}; " +
+                    $"desired={WclLayoutDiagnostics.FormatSize(cell.Child.DesiredSize)}; " +
+                    $"ignoreRowContribution={ignoreRowContribution}; ignoreColumnContribution={ignoreColumnContribution}.",
+                    subjectOverride: $"{WclLayoutDiagnostics.GetElementPath(this)} -> {childPath}");
+            }
+
             if (cell.ColumnSpan == 1 && !ignoreColumnContribution)
                 AccumulateSingleTrack(columns[cell.Column], cell.Child.DesiredSize.Width);
             if (cell.RowSpan == 1 && !ignoreRowContribution)
@@ -246,6 +324,8 @@ public sealed class WclGrid : WclPanel
         if (!ignoreColumnContribution || !ignoreRowContribution)
             ApplySpanRequirements(cells, rows, columns, RowSpacing, ColumnSpacing,
                 ignoreRowContribution, ignoreColumnContribution);
+        if (traceEnabled)
+            TraceGrid($"MeasureGroup completed. " + DescribeTracks("rows", rows) + "; " + DescribeTracks("columns", columns));
     }
 
     private static void ApplySpanRequirements(Cell[] cells, List<Track> rows, List<Track> columns,
@@ -323,12 +403,31 @@ public sealed class WclGrid : WclPanel
         }
     }
 
-    private static Cell CreateCell(FrameworkElement child, List<Track> rows, List<Track> columns)
+    private static Cell CreateCell(FrameworkElement child, List<Track> rows, List<Track> columns, string phase)
     {
-        var row = Math.Min(child.GetValue(WclGridProperties.RowProperty), rows.Count - 1);
-        var column = Math.Min(child.GetValue(WclGridProperties.ColumnProperty), columns.Count - 1);
-        var rowSpan = Math.Min(child.GetValue(WclGridProperties.RowSpanProperty), rows.Count - row);
-        var columnSpan = Math.Min(child.GetValue(WclGridProperties.ColumnSpanProperty), columns.Count - column);
+        var requestedRow = child.GetValue(WclGridProperties.RowProperty);
+        var requestedColumn = child.GetValue(WclGridProperties.ColumnProperty);
+        var row = Math.Min(requestedRow, rows.Count - 1);
+        var column = Math.Min(requestedColumn, columns.Count - 1);
+        if (row != requestedRow || column != requestedColumn)
+        {
+            WclLayoutDiagnostics.Report(child, WclRuntimeDiagnosticCodes.GridCellIndexClamped,
+                WclDiagnosticSeverity.Warning, $"Grid.{phase}.CreateCell",
+                $"Grid child cell index was clamped during {phase}. Requested row={requestedRow}, column={requestedColumn}; " +
+                $"effective row={row}, column={column}; row tracks={rows.Count}, column tracks={columns.Count}.");
+        }
+        var requestedRowSpan = child.GetValue(WclGridProperties.RowSpanProperty);
+        var requestedColumnSpan = child.GetValue(WclGridProperties.ColumnSpanProperty);
+        var rowSpan = Math.Min(requestedRowSpan, rows.Count - row);
+        var columnSpan = Math.Min(requestedColumnSpan, columns.Count - column);
+        if (rowSpan != requestedRowSpan || columnSpan != requestedColumnSpan)
+        {
+            WclLayoutDiagnostics.Report(child, WclRuntimeDiagnosticCodes.GridCellSpanClamped,
+                WclDiagnosticSeverity.Warning, $"Grid.{phase}.CreateCell",
+                $"Grid child cell span was clamped during {phase}. Requested rowSpan={requestedRowSpan}, columnSpan={requestedColumnSpan}; " +
+                $"effective rowSpan={rowSpan}, columnSpan={columnSpan}; row tracks remaining={rows.Count - row}, " +
+                $"column tracks remaining={columns.Count - column}.");
+        }
         var rowHasStar = Contains(rows, row, rowSpan, WclGridUnitType.Star);
         var columnHasStar = Contains(columns, column, columnSpan, WclGridUnitType.Star);
         var rowHasAuto = Contains(rows, row, rowSpan, WclGridUnitType.Auto);
@@ -456,6 +555,18 @@ public sealed class WclGrid : WclPanel
         }
         return offsets;
     }
+
+    private void TraceGrid(string message)
+    {
+        WclLayoutDiagnostics.Report(this, WclRuntimeDiagnosticCodes.GridTrackTrace,
+            WclDiagnosticSeverity.Info, "Grid", message);
+    }
+
+    private static string DescribeTracks(string axis, List<Track> tracks) =>
+        $"{axis}=[{string.Join("; ", tracks.Select((track, index) =>
+            $"{index}:{track.EffectiveType}({track.Length.UnitType} {WclLayoutDiagnostics.FormatNumber(track.Length.Value)}) " +
+            $"size={WclLayoutDiagnostics.FormatNumber(track.Size)} min={WclLayoutDiagnostics.FormatNumber(track.Minimum)} " +
+            $"max={WclLayoutDiagnostics.FormatNumber(track.Maximum)}"))}]";
 
     private void EnsureDefinitionsMutable()
     {

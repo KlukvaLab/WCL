@@ -88,11 +88,19 @@ internal sealed class PreviewSessionLog : IWclRuntimeDiagnosticSink, IDisposable
         var details = new StringBuilder()
             .Append(diagnostic.Code).Append(" [").Append(diagnostic.Severity).Append("]: ")
             .Append(diagnostic.Message);
+        if (diagnostic.Subject is not null) details.Append(" | subject: ").Append(diagnostic.Subject);
         if (diagnostic.Operation is not null) details.Append(" | operation: ").Append(diagnostic.Operation);
         if (diagnostic.Path is not null) details.Append(" | path: ").Append(diagnostic.Path);
         if (diagnostic.SourceLocation is not null) details.Append(" | source: ").Append(diagnostic.SourceLocation);
         if (diagnostic.Exception is not null) details.AppendLine().Append(diagnostic.Exception);
-        Write(diagnostic.Severity == WclDiagnosticSeverity.Error ? "ERROR" : "WARN", details.ToString());
+        var level = diagnostic.Severity switch
+        {
+            WclDiagnosticSeverity.Info => "INFO",
+            WclDiagnosticSeverity.Warning => "WARN",
+            WclDiagnosticSeverity.Error => "ERROR",
+            _ => "INFO"
+        };
+        Write(level, details.ToString());
     }
 
     public void Write(string level, string message, Exception? exception = null)

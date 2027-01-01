@@ -613,12 +613,23 @@ public sealed class WclRenderPresenter : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
+        var traceLayout = WclLayoutDiagnostics.IsTraceEnabledFor(_runtimeRoot);
+        var incomingSize = availableSize;
         // A nested presenter is only the native visual host for a panel already
         // measured by its ancestor's WCL layout tree. Measuring its RuntimeRoot
         // again from Avalonia can overwrite the correct width constraint with a
         // stale native constraint and undo text wrapping after a window resize.
         if (Parent is WclRenderPresenter)
-            return new Size(_runtimeRoot.DesiredSize.Width, _runtimeRoot.DesiredSize.Height);
+        {
+            var nestedResult = new Size(_runtimeRoot.DesiredSize.Width, _runtimeRoot.DesiredSize.Height);
+            if (traceLayout)
+                WclLayoutDiagnostics.Report(_runtimeRoot, WclRuntimeDiagnosticCodes.LayoutMeasureTrace,
+                    WclDiagnosticSeverity.Info, "WclRenderPresenter.MeasureOverride",
+                    $"Nested native presenter keeps RuntimeRoot desired size. AvaloniaAvailable={incomingSize}; " +
+                    $"RuntimeDesired={WclLayoutDiagnostics.FormatSize(_runtimeRoot.DesiredSize)}; " +
+                    $"RuntimeMeasureValid={_runtimeRoot.IsMeasureValid}.");
+            return nestedResult;
+        }
 
         // Avalonia may measure Window content with an infinite constraint before
         // arranging it to the actual client area. WCL Grid must see the viewport
@@ -639,11 +650,26 @@ public sealed class WclRenderPresenter : Panel
         }
 
         _runtimeRoot.Measure(new WclSize(availableSize.Width, availableSize.Height));
-        return new Size(_runtimeRoot.DesiredSize.Width, _runtimeRoot.DesiredSize.Height);
+        var result = new Size(_runtimeRoot.DesiredSize.Width, _runtimeRoot.DesiredSize.Height);
+        if (traceLayout)
+        {
+            var clientSizeText = TopLevel.GetTopLevel(this) is Window owner
+                ? owner.ClientSize.ToString()
+                : "(unavailable)";
+            WclLayoutDiagnostics.Report(_runtimeRoot, WclRuntimeDiagnosticCodes.LayoutMeasureTrace,
+                WclDiagnosticSeverity.Info, "WclRenderPresenter.MeasureOverride",
+                $"Root native presenter constraint bridge. AvaloniaIncoming={incomingSize}; " +
+                $"EffectiveConstraint={availableSize}; WindowClient={clientSizeText}; " +
+                $"RuntimeDesired={WclLayoutDiagnostics.FormatSize(_runtimeRoot.DesiredSize)}; " +
+                $"RuntimeMeasureValid={_runtimeRoot.IsMeasureValid}.");
+        }
+        return result;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        var traceLayout = WclLayoutDiagnostics.IsTraceEnabledFor(_runtimeRoot);
+        var isRootPresenter = Parent is not WclRenderPresenter;
         // A nested presenter is a native host for a WCL panel that its parent has
         // already arranged. Keep nested presenters in the same viewport coordinate
         // space as the WCL tree; arranging the runtime root again here would reset
@@ -662,6 +688,13 @@ public sealed class WclRenderPresenter : Panel
             RefreshRuntimeKeyTips();
         }
 
+        if (traceLayout)
+            WclLayoutDiagnostics.Report(_runtimeRoot, WclRuntimeDiagnosticCodes.LayoutArrangeTrace,
+                WclDiagnosticSeverity.Info, "WclRenderPresenter.ArrangeOverride",
+                $"{(isRootPresenter ? "Root" : "Nested")} native presenter arrange. FinalSize={finalSize}; " +
+                $"RuntimeSlot={WclLayoutDiagnostics.FormatRect(_runtimeRoot.LayoutSlot)}; " +
+                $"RuntimeArranged={WclLayoutDiagnostics.FormatRect(_runtimeRoot.ArrangedRect)}; " +
+                $"RuntimeArrangeValid={_runtimeRoot.IsArrangeValid}.");
         return finalSize;
     }
 }

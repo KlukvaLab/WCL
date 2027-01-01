@@ -2,7 +2,7 @@ using Wcl.Theme;
 
 namespace Wcl.PreviewHost;
 
-internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents, bool ForceHighContrast)
+internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents, bool ForceHighContrast, bool LayoutTrace)
 {
     public static PreviewOptions Parse(IReadOnlyList<string> args)
     {
@@ -10,6 +10,7 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
         var theme = WclThemeVariant.Light;
         var allowDocumentEvents = false;
         var forceHighContrast = false;
+        var layoutTrace = false;
 
         for (var index = 0; index < args.Count; index++)
         {
@@ -29,6 +30,10 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
                     forceHighContrast = true;
                     break;
 
+                case "--layout-trace":
+                    layoutTrace = true;
+                    break;
+
                 case "--theme":
                     if (++index >= args.Count)
                         throw new ArgumentException("Expected light or dark after --theme.");
@@ -43,7 +48,7 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
                 case "--help":
                 case "-h":
                     throw new ArgumentException(
-                        "Usage: Wcl.PreviewHost [--xaml file.xaml] [--theme light|dark] [--allow-document-events]");
+                        "Usage: Wcl.PreviewHost [--xaml file.xaml] [--theme light|dark] [--allow-document-events] [--high-contrast] [--layout-trace]");
 
                 default:
                     if (args[index].StartsWith("-", StringComparison.Ordinal))
@@ -56,6 +61,6 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
         }
 
         path ??= Path.Combine(AppContext.BaseDirectory, "Samples", "Hello.xaml");
-        return new PreviewOptions(Path.GetFullPath(path), theme, allowDocumentEvents, forceHighContrast);
+        return new PreviewOptions(Path.GetFullPath(path), theme, allowDocumentEvents, forceHighContrast, layoutTrace);
     }
 }
