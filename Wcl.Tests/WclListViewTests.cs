@@ -261,10 +261,20 @@ public sealed class WclListViewTests
     public void RuntimeListViewGroupsSourceItemsWithoutChangingFlatSelectionIndices()
     {
         const string xaml = """
-            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
                 <StackPanel>
                     <ListView Height="180" ItemsSource="{Binding Entries}" DisplayMemberPath="Name"
-                              GroupMemberPath="Department" SelectionMode="Multiple" />
+                              GroupMemberPath="Department" SelectionMode="Multiple">
+                        <ListView.Template>
+                            <ControlTemplate>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <ScrollViewer>
+                                        <ItemsPresenter x:Name="PART_ItemsPresenter" />
+                                    </ScrollViewer>
+                                </Border>
+                            </ControlTemplate>
+                        </ListView.Template>
+                    </ListView>
                 </StackPanel>
             </Window>
             """;
@@ -284,6 +294,14 @@ public sealed class WclListViewTests
         var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        native.ApplyTemplate();
+        var itemsPresenter = Assert.Single(native.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+        Assert.Same(native.ItemsPanel, itemsPresenter.ItemsPanel);
 
         Assert.Equal(5, runtime.Items.Count);
         Assert.Equal(8, native.Items.Count);

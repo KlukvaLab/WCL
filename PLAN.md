@@ -526,3 +526,8 @@ Regression coverage extends the custom ListView template integration test to inc
 ### GridView scroll synchronization lifetime (2027-01-01)
 
 Hardened `WclListView.CreateGridViewHeader` so replacing a generated GridView header explicitly detaches the previous item ScrollViewer's `PropertyChanged` handler before installing the next subscription. `SetGridViewColumns` also detaches the current synchronization before clearing or rebuilding the template. This prevents old template scroll viewers from retaining header controls and their event closure after a template rebuild. Existing custom-template/GridView scroll synchronization regression tests pass. Verification on 2027-01-01: Release solution build completed with 0 warnings / 0 errors; `Wcl.Tests` passed 771/771 and `Wcl.SkiaTests` passed 21/21; `git diff --check` passed. Local verification only; GitHub-hosted Actions was not checked.
+
+
+### Grouped ListView with custom ControlTemplate (2027-01-01)
+
+Extended `RuntimeListViewGroupsSourceItemsWithoutChangingFlatSelectionIndices` to use a custom ListView ControlTemplate with `PART_ItemsPresenter`. The test now shows the window, realizes the native template, verifies the ItemsPresenter uses the owning ListView's ItemsPanel, and then exercises the existing grouped source-index mapping, multi-selection, observable insertion and grouping removal assertions. This covers the interaction between grouping and the custom-template presenter rather than testing those features only in isolation.
