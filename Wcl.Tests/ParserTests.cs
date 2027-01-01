@@ -129,6 +129,56 @@ public sealed class ParserTests
         Assert.Equal("1", grid.Children[1].FindProperty("Grid.Row")?.Value);
     }
 
+    [Theory]
+    [InlineData("""
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="*" /></Grid.RowDefinitions>
+        """, "Grid.RowDefinitions")]
+    [InlineData("""
+        <Button.ContentTemplate><DataTemplate><TextBlock Text="First" /></DataTemplate></Button.ContentTemplate>
+        <Button.ContentTemplate><DataTemplate><TextBlock Text="Second" /></DataTemplate></Button.ContentTemplate>
+        """, "Button.ContentTemplate")]
+    [InlineData("""
+        <Window.Resources><x:String x:Key="First">one</x:String></Window.Resources>
+        <Window.Resources><x:String x:Key="Second">two</x:String></Window.Resources>
+        """, "Window.Resources")]
+    public void RejectsDuplicatePropertyElementDeclarations(string propertyElements, string propertyName)
+    {
+        var xaml = $"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                {(propertyName == "Grid.RowDefinitions" ? "<Grid>" + propertyElements + "</Grid>" : propertyName == "Button.ContentTemplate" ? "<Button>" + propertyElements + "</Button>" : propertyElements)}
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+
+        Assert.Contains(propertyName, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only once", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+        Assert.True(exception.Location.Column > 0);
+    }
+
+    [Fact]
+    public void AllowsDifferentPropertyElementDeclarationsOnTheSameOwner()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                </Grid>
+            </Window>
+            """;
+
+        var grid = WclXamlParser.Parse(xaml).Root.Children[0];
+
+        Assert.Equal(
+            new[] { "RowDefinitions", "ColumnDefinitions" },
+            grid.PropertyElements.Select(property => property.Name).ToArray());
+    }
+
     [Fact]
     public void ParsesDataTemplateIntoTypedIrWithoutExecutingBindings()
     {

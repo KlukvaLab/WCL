@@ -213,6 +213,7 @@ public static class WclXamlParser
         var properties = new List<WclProperty>();
         var events = new List<WclEvent>();
         var propertyElements = new List<WclPropertyElement>();
+        var declaredPropertyElements = new HashSet<string>(StringComparer.Ordinal);
         WclVisualStateGroupsDefinition? visualStateGroups = null;
 
         foreach (var attribute in element.Attributes())
@@ -297,6 +298,16 @@ public static class WclXamlParser
             {
                 var ownerType = childName[..separator];
                 var propertyName = childName[(separator + 1)..];
+                // These two property-element forms retain specialized validation so their
+                // diagnostics can identify the owning declaration more precisely.
+                var hasSpecializedDuplicateValidation =
+                    (ownerType == "VisualStateManager" && propertyName == "VisualStateGroups") ||
+                    (ownerType == "DataTemplate" && propertyName == "Resources");
+                var propertyElementKey = $"{ownerType}\0{propertyName}";
+                if (!hasSpecializedDuplicateValidation && !declaredPropertyElements.Add(propertyElementKey))
+                    throw new WclException(
+                        $"Property element '{ownerType}.{propertyName}' can be declared only once on '{element.Name.LocalName}'.",
+                        GetLocation(child));
                 if (!string.Equals(child.Name.NamespaceName, PresentationNamespace, StringComparison.Ordinal))
                     throw new WclException("Property elements must use the supported presentation namespace.", GetLocation(child));
                 var isVisualStateGroups = ownerType == "VisualStateManager" && propertyName == "VisualStateGroups";

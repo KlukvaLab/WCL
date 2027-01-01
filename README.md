@@ -104,9 +104,13 @@ and `Padding` setters (where the native target exposes the corresponding propert
 
 Unknown elements, properties, event names, namespaces and invalid property values
 produce diagnostics with source line/column information when available. They are
-not silently dropped. The parser recognizes the narrow `{StaticResource Key}`
-attribute syntax as a typed, data-only IR reference; it does not resolve the key,
-execute the extension, or activate CLR types.
+not silently dropped. A property element may appear at most once for a given
+owner/property pair (for example, two `Grid.RowDefinitions` declarations are
+rejected); distinct properties such as `Grid.RowDefinitions` and
+`Grid.ColumnDefinitions` remain independent. Duplicate declarations are rejected
+with the location of the second declaration. The parser recognizes the narrow
+`{StaticResource Key}` attribute syntax as a typed, data-only IR reference; it
+does not resolve the key, execute the extension, or activate CLR types.
 
 ## Build and run
 
@@ -274,7 +278,7 @@ The parser and backend-neutral IR recognize a restricted `ListView.View` / `Grid
 Before either Avalonia builder starts recursive control creation, it iteratively validates the complete reachable IR graph, including ordinary children, property-element items, and inline DataTemplate/ControlTemplate visual roots. Materialization is limited to 128 nested visual/template levels and 100,000 element occurrences. Cyclic IR graphs are rejected before materialization. This protects the backend from manually constructed or otherwise non-parser-produced IR that bypasses the parser's XML limits. Repeated references are counted for each materialization occurrence; normal parsed XAML is a tree and does not share nodes.
 
 
-`WclXamlParser.ParseFile` checks the opened file length and also enforces byte and decoded-character limits while reading. The bounded read prevents a file that grows or is replaced after an initial metadata check from bypassing the 64 MiB byte cap; BOM-based UTF encodings remain supported.
+`WclXamlParser` rejects input above 16 MiB and element nesting deeper than 512 levels. `WclXamlParser.ParseFile` additionally checks the opened file length and enforces byte and decoded-character limits while reading. The bounded read prevents a file that grows or is replaced after an initial metadata check from bypassing the 64 MiB byte cap; BOM-based UTF encodings remain supported.
 
 
 ## Kotlin integration

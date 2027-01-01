@@ -42,6 +42,7 @@ The parser must not instantiate arbitrary CLR types or execute markup extensions
 - [x] Implement the initial Grid sizing (`Auto`, pixel, star), row/column placement and spans in the preview model/backend.
 - [x] Map Grid definitions and attached placement to Avalonia Grid only in the backend.
 - [x] Add parser, layout translation, and headless tests for multiple rows/columns, attached properties, and invalid definitions.
+- [x] Reject duplicate property-element declarations for the same owner/property pair with a source-aware diagnostic; allow distinct property elements on the same owner.
 
 **Implementation criteria:** parser/backend tests cover the documented two-row layout and no attached property is silently ignored. **Manual check completed:** user confirmed the header and button appear in the intended two rows and the button receives clicks.
 
