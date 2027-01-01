@@ -888,3 +888,8 @@ The ThemeGallery Card is intermittently absent after a fresh launch, then appear
 ### CheckBox outer gutter revision (2027-01-01)
 
 The earlier 8 epx inset lived only on the template's `PART_Surface`; the CheckBox control itself still occupied the parent's full row width. Move the default gap to the actual Runtime/native CheckBox layout margin: 8 epx on each horizontal side. Remove the additional inner surface inset, so the hover/focus border, content and native hit-test area share the same bounds, while the blank gutter stays outside the control. Runtime assigns this default before applying explicit XAML properties, so user-specified `Margin` continues to override it.
+
+
+### PreviewHost visual layout inspector (2027-01-01)
+
+Added a PreviewHost-only F12 toggle that overlays bounds for every visible Control and reports the deepest control under the pointer. The information panel includes type/name, window-relative bounds, pointer-local position, desired size, explicit width/height and min/max constraints, Margin, Padding when available, visual parent, classes and enabled/visible state. The overlay is hit-test transparent and is installed for both trusted ThemeGallery previews and untrusted XAML previews; it does not change layout or require document event handlers. Regression tests cover the toggle, non-F12 key pass-through, outline population, and CheckBox Margin/Padding reporting.

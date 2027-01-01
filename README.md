@@ -381,3 +381,8 @@ The language-neutral Kotlin-facing API boundary and initial protocol proposal ar
 Linux desktop is the only supported runtime target. CI builds on Ubuntu and runs the headless Runtime/integration and Skia rendering suites. These tests do not replace a graphical-session smoke test: release candidates must also be launched and exercised in a real Linux desktop session (window creation/close, resize, keyboard focus, text input/IME, clipboard, DPI/scaling and accessibility integration). Record the display session and distribution for manual results. Windows and macOS builds are not release gates and are not maintained.
 
 `Wcl.Render` names WCL's rendering integration layer; it does not rename, wrap as WCL-owned code, or claim authorship of Avalonia. The `Avalonia.*` NuGet packages remain explicit third-party dependencies and are covered by `THIRD-PARTY-NOTICES.md`.
+
+
+### PreviewHost layout inspector
+
+Press **F12** in PreviewHost to toggle visual layout diagnostics. The inspector draws an outline around each visible control and shows details for the control under the pointer: type, XAML name, position and size, pointer-local coordinates, desired size, explicit width/height constraints, `Margin`, `Padding` (where supported), visual parent, style classes, visibility and enabled state. It is intended for visual/layout debugging and does not change the controls' own layout properties. Press F12 again to hide the overlays.

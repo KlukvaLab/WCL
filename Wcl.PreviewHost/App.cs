@@ -82,6 +82,7 @@ internal sealed class App : Application
                 SessionLog?.Write("INFO", $"Loading XAML: {XamlPath}");
                 var document = WclXamlParser.ParseFile(XamlPath);
                 desktop.MainWindow = BuildPreviewWindow(document, Theme, AllowDocumentEvents, SessionLog);
+                _ = PreviewLayoutInspector.Attach(desktop.MainWindow);
                 _failureState.TryMarkRunning();
                 _ = StartSystemAccentMonitoringAsync();
             }
