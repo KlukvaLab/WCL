@@ -1,22 +1,50 @@
 namespace Wcl.Runtime;
 
-/// <summary>Minimum effective window dimensions required to activate an adaptive visual state.</summary>
+/// <summary>Identifies the geometry source used by an adaptive visual-state trigger.</summary>
+public enum WclAdaptiveTriggerScope
+{
+    /// <summary>Uses the top-level Window client size.</summary>
+    Window,
+    /// <summary>Uses the visual-state root's effective arranged size.</summary>
+    Container
+}
+
+/// <summary>Minimum dimensions required to activate an adaptive visual state.</summary>
 public sealed record WclAdaptiveTrigger
 {
-    public WclAdaptiveTrigger(double minWindowWidth = 0, double minWindowHeight = 0)
+    public WclAdaptiveTrigger(
+        double minWindowWidth = 0,
+        double minWindowHeight = 0,
+        WclAdaptiveTriggerScope scope = WclAdaptiveTriggerScope.Window)
     {
         if (!double.IsFinite(minWindowWidth) || minWindowWidth is < 0 or > 32768)
             throw new ArgumentOutOfRangeException(nameof(minWindowWidth));
         if (!double.IsFinite(minWindowHeight) || minWindowHeight is < 0 or > 32768)
             throw new ArgumentOutOfRangeException(nameof(minWindowHeight));
+        if (!Enum.IsDefined(scope))
+            throw new ArgumentOutOfRangeException(nameof(scope));
         MinWindowWidth = minWindowWidth;
         MinWindowHeight = minWindowHeight;
+        Scope = scope;
     }
 
+    /// <summary>Gets the minimum width threshold (legacy Window-scoped API name).</summary>
     public double MinWindowWidth { get; }
+    /// <summary>Gets the minimum height threshold (legacy Window-scoped API name).</summary>
     public double MinWindowHeight { get; }
-    public bool IsActive(double windowWidth, double windowHeight) =>
-        windowWidth >= MinWindowWidth && windowHeight >= MinWindowHeight;
+    /// <summary>Gets the minimum width threshold independent of geometry scope.</summary>
+    public double MinWidth => MinWindowWidth;
+    /// <summary>Gets the minimum height threshold independent of geometry scope.</summary>
+    public double MinHeight => MinWindowHeight;
+    /// <summary>Gets the geometry source for these thresholds.</summary>
+    public WclAdaptiveTriggerScope Scope { get; }
+
+    /// <summary>Creates a trigger measured against an element's arranged size.</summary>
+    public static WclAdaptiveTrigger ForContainer(double minWidth = 0, double minHeight = 0) =>
+        new(minWidth, minHeight, WclAdaptiveTriggerScope.Container);
+
+    public bool IsActive(double width, double height) =>
+        width >= MinWindowWidth && height >= MinWindowHeight;
 }
 
 /// <summary>A named visual state with optional adaptive trigger and dependency-property setters.</summary>
@@ -255,11 +283,15 @@ public sealed class WclVisualStateGroup
         _owner = collection;
     }
 
-    internal WclVisualState? SelectAdaptiveState(double windowWidth, double windowHeight)
+    internal WclVisualState? SelectAdaptiveState(
+        double width,
+        double height,
+        WclAdaptiveTriggerScope scope)
     {
         VerifyAccess();
         return _states
-            .Where(state => state.AdaptiveTrigger is { } trigger && trigger.IsActive(windowWidth, windowHeight))
+            .Where(state => state.AdaptiveTrigger is { } trigger &&
+                trigger.Scope == scope && trigger.IsActive(width, height))
             .OrderByDescending(state => state.AdaptiveTrigger!.MinWindowWidth)
             .ThenByDescending(state => state.AdaptiveTrigger!.MinWindowHeight)
             .FirstOrDefault();
@@ -525,9 +557,33 @@ public static class WclVisualStateManager
         if (!GroupsByRoot.TryGetValue(root, out var collection))
             return;
 
+        UpdateAdaptiveStatesForScope(collection, windowWidth, windowHeight, WclAdaptiveTriggerScope.Window);
+    }
+
+    /// <summary>Re-evaluates container-scoped AdaptiveTrigger states using the root's arranged dimensions.</summary>
+    public static void UpdateContainerAdaptiveStates(UIElement root, double width, double height)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        root.VerifyAccess();
+        if (!double.IsFinite(width) || width < 0)
+            throw new ArgumentOutOfRangeException(nameof(width));
+        if (!double.IsFinite(height) || height < 0)
+            throw new ArgumentOutOfRangeException(nameof(height));
+        if (!GroupsByRoot.TryGetValue(root, out var collection))
+            return;
+
+        UpdateAdaptiveStatesForScope(collection, width, height, WclAdaptiveTriggerScope.Container);
+    }
+
+    private static void UpdateAdaptiveStatesForScope(
+        WclVisualStateGroupCollection collection,
+        double width,
+        double height,
+        WclAdaptiveTriggerScope scope)
+    {
         foreach (var group in collection.Groups)
         {
-            var state = group.SelectAdaptiveState(windowWidth, windowHeight);
+            var state = group.SelectAdaptiveState(width, height, scope);
             if (state is not null)
                 group.SetCurrentState(state);
         }

@@ -22,6 +22,9 @@
     <None Include="../Wcl.PreviewHost/Samples/ResponsiveReflow.xaml"
           Link="Samples/ResponsiveReflow.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Wcl.PreviewHost/Samples/ContainerAdaptiveLayout.xaml"
+          Link="Samples/ContainerAdaptiveLayout.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Wcl.Parser/Wcl.Parser.csproj" />

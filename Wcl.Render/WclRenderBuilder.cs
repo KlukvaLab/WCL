@@ -273,7 +273,6 @@ public sealed class WclRenderBuilder
                 window.Content = GetNativeControl(builtRoot);
                 if (runtimeRootForCleanup is { } runtimeRoot)
                 {
-                    ApplyRuntimeVisualStateGroups(runtimeRoot, root.Children[0], allowAdaptiveTriggers: true);
                     runtimeRoot.RequestedTheme = applicationTheme;
                     // Merged dictionaries are searched from last to first: window resources
                     // override application resources while application resources remain fallback.
@@ -282,8 +281,7 @@ public sealed class WclRenderBuilder
                     if (rootResources.Dictionary.Count > 0)
                         runtimeRoot.Resources.AddMergedDictionary(rootResources.Dictionary);
                     QueueRuntimeWindowLocalization(runtimeRoot, window, root);
-                    if (root.Children[0].VisualStateGroups?.Groups.Any(group =>
-                            group.States.Any(state => state.AdaptiveTrigger is not null)) == true)
+                    if (HasWindowAdaptiveTriggers(root.Children[0]))
                         AttachAdaptiveWindowTriggers(window, runtimeRoot);
 
                     // Runtime proxies and presenter callbacks are owned by this tree. Close
@@ -356,6 +354,11 @@ public sealed class WclRenderBuilder
                 foreach (var entry in localResources.Entries)
                     runtimeElement.Resources.Add(entry.Key, entry.Value);
                 QueueRuntimeLocalization(runtimeElement, element);
+                if (element.VisualStateGroups is not null)
+                {
+                    ApplyRuntimeVisualStateGroups(runtimeElement, element);
+                    AttachAdaptiveContainerTriggers(runtimeElement, element);
+                }
             }
             return built;
         }
@@ -1398,7 +1401,6 @@ public sealed class WclRenderBuilder
                 var runtimeRoot = GetRuntimeElement(built)
                     ?? throw new WclException("The ControlTemplate visual root did not produce a WCL FrameworkElement.", visualRoot.Source);
                 WclAvaloniaControlSync.RegisterNativeControl(runtimeRoot, GetNativeControl(built));
-                ApplyRuntimeVisualStateGroups(runtimeRoot, visualRoot, allowAdaptiveTriggers: false);
                 WclAvaloniaRuntimeLifetime.Track(templatedParent,
                     () => WclAvaloniaControlSync.DisposeRuntimeTree(runtimeRoot));
                 if (WclAvaloniaRuntimeLifetime.IsDisposed(templatedParent))
@@ -1481,14 +1483,15 @@ public sealed class WclRenderBuilder
             if (!visited.Add(element))
                 return;
 
-            var adaptiveGroups = element.VisualStateGroups?.Groups
-                .Where(group => group.States.Any(state => state.AdaptiveTrigger is not null))
+            var windowScopedAdaptiveGroups = element.VisualStateGroups?.Groups
+                .Where(group => group.States.Any(state =>
+                    state.AdaptiveTrigger is { IsContainerScope: false }))
                 .ToArray() ?? Array.Empty<WclVisualStateGroupDefinition>();
-            if (!isWindowContentRoot && adaptiveGroups.Length > 0)
+            if (!isWindowContentRoot && windowScopedAdaptiveGroups.Length > 0)
             {
                 throw new WclException(
-                    "AdaptiveTrigger is currently supported only on the Window content root; nested elements and template/data-template roots do not have an owning Window-size scope.",
-                    adaptiveGroups[0].Source);
+                    "Window-scoped AdaptiveTrigger is supported only on the Window content root; use MinWidth/MinHeight for a nested container scope.",
+                    windowScopedAdaptiveGroups[0].Source);
             }
 
             foreach (var child in element.Children)
@@ -1524,15 +1527,10 @@ public sealed class WclRenderBuilder
         }
     }
 
-    private void ApplyRuntimeVisualStateGroups(UIElement root, WclElement definition, bool allowAdaptiveTriggers)
+    private void ApplyRuntimeVisualStateGroups(UIElement root, WclElement definition)
     {
         if (definition.VisualStateGroups is not { } groupsDefinition)
             return;
-
-        if (!allowAdaptiveTriggers && groupsDefinition.Groups.Any(group => group.States.Any(state => state.AdaptiveTrigger is not null)))
-            throw new WclException(
-                "AdaptiveTrigger is currently supported on the Window content root, not inside a ControlTemplate visual root.",
-                groupsDefinition.Source);
 
         var groups = WclVisualStateManager.GetVisualStateGroups(root);
         var transitionsByTarget = new Dictionary<(Control Target, AvaloniaProperty Property), TransitionBase>();
@@ -1545,7 +1543,10 @@ public sealed class WclRenderBuilder
             foreach (var stateDefinition in groupDefinition.States)
             {
                 var adaptiveTrigger = stateDefinition.AdaptiveTrigger is { } trigger
-                    ? new WclAdaptiveTrigger(trigger.MinWindowWidth, trigger.MinWindowHeight)
+                    ? new WclAdaptiveTrigger(
+                        trigger.MinWindowWidth,
+                        trigger.MinWindowHeight,
+                        trigger.IsContainerScope ? WclAdaptiveTriggerScope.Container : WclAdaptiveTriggerScope.Window)
                     : null;
                 var state = new WclVisualState(stateDefinition.Name, adaptiveTrigger);
                 foreach (var setterDefinition in stateDefinition.Setters)
@@ -1590,6 +1591,28 @@ public sealed class WclRenderBuilder
                 }
             }
         }
+    }
+
+    private static bool HasWindowAdaptiveTriggers(WclElement definition) =>
+        definition.VisualStateGroups?.Groups.Any(group => group.States.Any(state =>
+            state.AdaptiveTrigger is { IsContainerScope: false })) == true;
+
+    private static void AttachAdaptiveContainerTriggers(FrameworkElement runtimeRoot, WclElement definition)
+    {
+        if (definition.VisualStateGroups?.Groups.Any(group => group.States.Any(state =>
+                state.AdaptiveTrigger is { IsContainerScope: true })) != true)
+            return;
+
+        EventHandler<WclArrangedSizeChangedEventArgs> sizeChanged = (_, args) =>
+            WclVisualStateManager.UpdateContainerAdaptiveStates(
+                runtimeRoot, args.NewSize.Width, args.NewSize.Height);
+        runtimeRoot.ArrangedSizeChanged += sizeChanged;
+        WclAvaloniaRuntimeLifetime.Track(runtimeRoot, () => runtimeRoot.ArrangedSizeChanged -= sizeChanged);
+
+        var initialSize = runtimeRoot.IsArrangeValid
+            ? new WclSize(runtimeRoot.ArrangedRect.Width, runtimeRoot.ArrangedRect.Height)
+            : WclSize.Zero;
+        WclVisualStateManager.UpdateContainerAdaptiveStates(runtimeRoot, initialSize.Width, initialSize.Height);
     }
 
     private static void AttachAdaptiveWindowTriggers(Window window, FrameworkElement runtimeRoot)

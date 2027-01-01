@@ -108,18 +108,32 @@ CommonStates and FocusStates. A bounded `VisualTransition` supports one
 `VisualTransition` per group with `GeneratedDuration` from zero to one minute;
 its Avalonia backend animates supported `Opacity`, `Width`, `Height`, `Margin`,
 and `Padding` setters (where the native target exposes the corresponding property). `From`, `To`,
-`Storyboard`, keyframes and trigger types other than the limited page-root `AdaptiveTrigger` are not implemented.
+`Storyboard`, keyframes and trigger types other than the two scoped `AdaptiveTrigger` forms are not implemented.
 
-When built through `BuildRuntimeWindow`, the Window content root may also declare
-`VisualStateManager.VisualStateGroups` with `VisualState.StateTriggers` containing one
-`<AdaptiveTrigger MinWindowWidth="..." MinWindowHeight="..." />`.
-This is a Runtime-window feature; the legacy direct Avalonia `BuildWindow` path does
-not evaluate these groups. The values are finite effective pixels in the range 0–32768;
-at least one minimum must be specified. Each adaptive group must contain exactly one baseline state whose two
-minimum dimensions are zero. On resize, WCL evaluates the actual Window client size,
-selects the matching state with the greatest minimum width (minimum height breaks ties),
-and applies its typed Setter values. In addition to ordinary allow-listed properties,
-page-root states can reposition direct Grid children with `Element.Grid.Row`,
+When built through `BuildRuntimeWindow`, a visual root can declare
+`VisualStateManager.VisualStateGroups` with a scoped `AdaptiveTrigger`. The two
+attribute forms intentionally measure different rectangles:
+
+```xml
+<!-- Window content root only: the Window client size. -->
+<AdaptiveTrigger MinWindowWidth="641" MinWindowHeight="400" />
+
+<!-- Any nested element or template root: that element's arranged size. -->
+<AdaptiveTrigger MinWidth="320" MinHeight="180" />
+```
+
+Window-scoped triggers remain restricted to the Window content root. Container-scoped
+triggers work on nested page elements and on ControlTemplate, ContentTemplate and
+DataTemplate roots; every generated template instance gets its own independent state
+selection based on its own arranged width/height. A group cannot mix the two scopes.
+Each adaptive group must contain exactly one always-active baseline with both dimensions
+set to zero, unique threshold pairs, and finite effective-pixel values in the range
+0–32768. On each size change, WCL selects the matching state with the greatest minimum
+width (minimum height breaks ties). Container groups are reevaluated only after a stable
+Arrange pass; subscriptions are released with their owning Runtime/template lifetime.
+The legacy direct Avalonia `BuildWindow` path does not evaluate adaptive triggers.
+
+Page-root states can also reposition direct Grid children with `Element.Grid.Row`,
 `Element.Grid.Column`, `Element.Grid.RowSpan` and `Element.Grid.ColumnSpan`. A named
 `WclGrid` can replace its track axes with `GridName.RowDefinitions` and
 `GridName.ColumnDefinitions`; values are comma-separated `Auto`, pixel, `*` or weighted
@@ -130,14 +144,12 @@ state overlay is removed. Alternate state track strings currently specify length
 they do not specify Min/Max constraints.
 
 A responsive page can therefore switch from stacked rows to side-by-side columns without
-rebuilding its visual tree. `ThemeGallery.xaml` still uses this system only for its gutter
-change: 12 epx to 24 epx at 641 epx, with an additional 16 epx scrollbar reserve. This
-remains a first page-level implementation: `AdaptiveTrigger` on nested elements and
-inside ControlTemplate/DataTemplate visual roots is rejected because those roots do not
-yet have an owning Window-size scope. ThemeGallery uses Compact / Comfortable / Spacious
-page gutters at 0 / 641 / 1008 epx; its current responsive treatment is still gutter-only.
-Other trigger types, nested responsive scopes, and a complete WinUI VisualStateManager
-are not implemented.
+rebuilding its visual tree. `ResponsiveReflow.xaml` demonstrates Window breakpoints at
+641 and 1008 epx; a nested card or repeated data item can instead use its own `MinWidth` /
+`MinHeight` thresholds. ThemeGallery uses its Window-root trigger only for gutter changes:
+12 epx Compact, 24 epx Comfortable and 32 epx Spacious, with an additional 16 epx scrollbar
+reserve. Its content layout remains gutter-only. Other trigger types and a complete WinUI
+VisualStateManager are not implemented.
 
 Unknown elements, properties, event names, namespaces and invalid property values
 produce diagnostics with source line/column information when available. They are
@@ -176,8 +188,8 @@ This Linux-only prototype does not implement full Microsoft.UI.Xaml, WinUI binar
 COM/WinRT, full DependencyProperty precedence/inheritance, a full binding engine, general markup-extension
 execution, arbitrary resource instantiation/resolution, styles from XAML, attached properties beyond Grid placement and the initial AutomationProperties
 name/help-text/automation-id subset, the full WinUI template lifecycle,
-Composition, full VisualTransition/Storyboard/keyframe animation, AdaptiveTrigger
-outside the Window content root, other trigger types, code-behind compilation,
+Composition, full VisualTransition/Storyboard/keyframe animation, Window-scoped
+AdaptiveTrigger outside the Window content root, other trigger types, code-behind compilation,
 navigation or arbitrary CLR
 type activation. It does not execute markup extensions or instantiate types named by
 untrusted XAML.

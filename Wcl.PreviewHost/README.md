@@ -73,6 +73,20 @@ Window-root `AdaptiveTrigger` and Grid VisualState setters to switch three conte
 sections between stacked rows below 641 epx, two columns from 641 epx, and three
 columns from 1008 epx. The states replace `RowDefinitions` / `ColumnDefinitions`
 and adjust `Grid.Row`, `Grid.Column` and `Grid.ColumnSpan` without rebuilding controls.
+
+For local component breakpoints, use `AdaptiveTrigger MinWidth="..." MinHeight="..."`
+in a nested element's own VisualState group. Those dimensions come from the element's
+stable arranged size rather than the Window. This form is supported on ordinary nested
+page elements and on ControlTemplate / ContentTemplate / DataTemplate roots, including
+separate state selection for multiple generated item instances. `MinWindowWidth` /
+`MinWindowHeight` retain Window-only semantics and still belong on the Window content root.
+
+`Samples/ContainerAdaptiveLayout.xaml` demonstrates a fixed 220 epx navigation rail and
+a workspace that switches its Activity and Storage cards between stacked and adjacent
+columns at a 480 epx workspace width. Resize the Window: the trigger follows the remaining
+workspace width, not the Window width. Preview it with:
+
+    dotnet run --project wcl/Wcl.PreviewHost -- --xaml wcl/Wcl.PreviewHost/Samples/ContainerAdaptiveLayout.xaml
 ThemeGallery uses the same three width classes for page gutters: 12 epx at Compact,
 24 epx at Comfortable, and 32 epx at Spacious (plus a 16 epx scrollbar reserve on
 the right). Preview the reflow sample with:

@@ -115,11 +115,15 @@ public sealed record WclVisualStateDefinition(
     public WclAdaptiveTriggerDefinition? AdaptiveTrigger { get; init; }
 }
 
-/// <summary>Data-only minimum window-size trigger for a visual state.</summary>
+/// <summary>Data-only minimum-dimension trigger for a visual state.</summary>
 public sealed record WclAdaptiveTriggerDefinition(
     double MinWindowWidth,
     double MinWindowHeight,
-    WclSourceLocation Source);
+    WclSourceLocation Source)
+{
+    /// <summary>True when the thresholds are measured against this visual-state root's arranged size.</summary>
+    public bool IsContainerScope { get; init; }
+}
 
 public sealed record WclVisualStateSetterDefinition(
     string Target,

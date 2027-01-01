@@ -88,6 +88,45 @@ public sealed class VisualStateManagerTests
     }
 
     [Fact]
+    public void WindowAndContainerAdaptiveUpdatesEvaluateOnlyTheirOwnScope()
+    {
+        var root = new WclGrid();
+        var windowGroup = new WclVisualStateGroup("WindowWidthStates");
+        var windowCompact = new WclVisualState("WindowCompact",
+            new WclAdaptiveTrigger(0, 0, WclAdaptiveTriggerScope.Window));
+        var windowExpanded = new WclVisualState("WindowExpanded",
+            new WclAdaptiveTrigger(641, 0, WclAdaptiveTriggerScope.Window));
+        windowGroup.AddState(windowCompact);
+        windowGroup.AddState(windowExpanded);
+
+        var containerGroup = new WclVisualStateGroup("ContainerWidthStates");
+        var containerCompact = new WclVisualState("ContainerCompact",
+            new WclAdaptiveTrigger(0, 0, WclAdaptiveTriggerScope.Container));
+        var containerExpanded = new WclVisualState("ContainerExpanded",
+            new WclAdaptiveTrigger(320, 180, WclAdaptiveTriggerScope.Container));
+        containerGroup.AddState(containerCompact);
+        containerGroup.AddState(containerExpanded);
+
+        var groups = WclVisualStateManager.GetVisualStateGroups(root);
+        groups.Add(windowGroup);
+        groups.Add(containerGroup);
+
+        WclVisualStateManager.UpdateContainerAdaptiveStates(root, 0, 0);
+        WclVisualStateManager.UpdateAdaptiveStates(root, 800, 600);
+        Assert.Same(windowExpanded, windowGroup.CurrentState);
+        Assert.Same(containerCompact, containerGroup.CurrentState);
+
+        WclVisualStateManager.UpdateContainerAdaptiveStates(root, 400, 200);
+        Assert.Same(containerExpanded, containerGroup.CurrentState);
+        WclVisualStateManager.UpdateAdaptiveStates(root, 500, 600);
+        Assert.Same(windowCompact, windowGroup.CurrentState);
+        Assert.Same(containerExpanded, containerGroup.CurrentState);
+
+        WclVisualStateManager.UpdateContainerAdaptiveStates(root, 300, 200);
+        Assert.Same(containerCompact, containerGroup.CurrentState);
+    }
+
+    [Fact]
     public void GeneratedDurationIsStoredAndRejectsOutOfRangeValues()
     {
         var group = new WclVisualStateGroup("CommonStates");

@@ -586,6 +586,102 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void NestedContainerAdaptiveTriggersFollowTheirOwnArrangedSizeAndDetachOnClose()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    Width="800" Height="400">
+                <Grid>
+                    <Border x:Name="Host" Width="300" HorizontalAlignment="Left">
+                        <Grid x:Name="Card">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CardWidthStates">
+                                    <VisualState x:Name="Compact">
+                                        <VisualState.StateTriggers><AdaptiveTrigger MinWidth="0" /></VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="CardContent.Margin" Value="4" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Expanded">
+                                        <VisualState.StateTriggers><AdaptiveTrigger MinWidth="250" MinHeight="100" /></VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="CardContent.Margin" Value="16" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="CardContent" Margin="1" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        WclGrid card;
+        WclBorder host;
+        WclBorder cardContent;
+        WclVisualStateGroup group;
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var page = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+            host = Assert.IsAssignableFrom<WclBorder>(Assert.Single(page.VisualChildren));
+            card = Assert.IsType<WclGrid>(host.PresentedContent);
+            cardContent = Assert.IsAssignableFrom<WclBorder>(Assert.Single(card.VisualChildren));
+            group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(card).Groups);
+
+            Assert.Equal(300, card.ArrangedRect.Width);
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(16), cardContent.Margin);
+
+            // The Window remains wide; only the nested host's width changes.
+            host.Width = 220;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(220, card.ArrangedRect.Width);
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(4), cardContent.Margin);
+
+            window.Width = 500;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(4), cardContent.Margin);
+
+            host.Width = 360;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(360, card.ArrangedRect.Width);
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(16), cardContent.Margin);
+
+            window.Width = 400;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(16), cardContent.Margin);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // Closing the Window disposes the nested scope subscription with the Runtime tree.
+        card.Measure(new WclSize(120, 100));
+        card.Arrange(new WclRect(0, 0, 120, 100));
+        Assert.Equal("Expanded", group.CurrentState?.Name);
+        Assert.Equal(new WclThickness(16), cardContent.Margin);
+    }
+
+    [Fact]
     public void RuntimeAdaptiveVisualStatesReflowGridTracksAndAttachedPlacement()
     {
         const string xaml = """
@@ -812,6 +908,64 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void ContainerAdaptiveLayoutSampleReflowsUsingWorkspaceWidthNotWindowWidth()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Samples", "ContainerAdaptiveLayout.xaml");
+        var xaml = File.ReadAllText(path);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var page = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+            var pageChildren = page.VisualChildren.Cast<FrameworkElement>().ToArray();
+            var contentArea = Assert.IsAssignableFrom<WclBorder>(pageChildren[2]);
+            var cardHost = Assert.IsAssignableFrom<WclGrid>(contentArea.PresentedContent);
+            var cardChildren = cardHost.VisualChildren.Cast<FrameworkElement>().ToArray();
+            var activity = Assert.IsAssignableFrom<WclBorder>(cardChildren[1]);
+            var storage = Assert.IsAssignableFrom<WclBorder>(cardChildren[2]);
+            var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(cardHost).Groups);
+
+            Assert.True(window.ClientSize.Width > 641);
+            Assert.True(cardHost.ArrangedRect.Width >= 480);
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(2, cardHost.RowDefinitions.Count);
+            Assert.Equal(2, cardHost.ColumnDefinitions.Count);
+            Assert.Equal(1, activity.GetValue(WclGridProperties.RowProperty));
+            Assert.Equal(1, storage.GetValue(WclGridProperties.ColumnProperty));
+
+            // Window width remains above 641 epx, but the workspace falls below 480 epx.
+            window.Width = 700;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(window.ClientSize.Width > 641);
+            Assert.True(cardHost.ArrangedRect.Width < 480);
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(3, cardHost.RowDefinitions.Count);
+            Assert.Single(cardHost.ColumnDefinitions);
+            Assert.Equal(2, storage.GetValue(WclGridProperties.RowProperty));
+
+            window.Width = 900;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(2, cardHost.RowDefinitions.Count);
+            Assert.Equal(2, cardHost.ColumnDefinitions.Count);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsAdaptiveTriggersOnNestedPageElementsInsteadOfIgnoringThem()
     {
         const string xaml = """
@@ -837,8 +991,8 @@ public sealed class RenderBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only on the Window content root", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("nested elements", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Window-scoped AdaptiveTrigger", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("MinWidth/MinHeight", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
     }
 
@@ -874,8 +1028,8 @@ public sealed class RenderBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only on the Window content root", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("template/data-template roots", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Window-scoped AdaptiveTrigger", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("MinWidth/MinHeight", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
     }
 
@@ -2909,11 +3063,28 @@ public sealed class RenderBuilderTests
         var items = new ObservableCollection<TrackedTemplateItem> { first, second };
         var source = new ItemTemplateCollectionModel(items);
         var xaml = $$"""
-            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
                 <Grid>
                     <{{controlType}} ItemsSource="{Binding Items}">
                         <{{controlType}}.ItemTemplate>
-                            <DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate>
+                            <DataTemplate>
+                                <Border>
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="ItemWidthStates">
+                                            <VisualState x:Name="Compact">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWidth="0" /></VisualState.StateTriggers>
+                                                <VisualState.Setters><Setter Target="ItemContent.Margin" Value="4" /></VisualState.Setters>
+                                            </VisualState>
+                                            <VisualState x:Name="Expanded">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWidth="250" /></VisualState.StateTriggers>
+                                                <VisualState.Setters><Setter Target="ItemContent.Margin" Value="16" /></VisualState.Setters>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                    <Border x:Name="ItemContent"><TextBlock Text="{Binding Name}" /></Border>
+                                </Border>
+                            </DataTemplate>
                         </{{controlType}}.ItemTemplate>
                     </{{controlType}}>
                 </Grid>
@@ -2933,12 +3104,34 @@ public sealed class RenderBuilderTests
 
         try
         {
-            var firstVisual = Assert.IsAssignableFrom<WclTextBlock>(template!.Build(first));
-            var secondVisual = Assert.IsAssignableFrom<WclTextBlock>(template.Build(second));
-            Assert.Equal("first", firstVisual.Text);
-            Assert.Equal("second", secondVisual.Text);
+            var firstVisual = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(template!.Build(first));
+            var secondVisual = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(template.Build(second));
+            var firstContent = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(Assert.Single(firstVisual.VisualChildren));
+            var secondContent = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(Assert.Single(secondVisual.VisualChildren));
+            var firstText = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(firstContent.VisualChildren));
+            var secondText = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(secondContent.VisualChildren));
+            var firstGroup = Assert.Single(WclVisualStateManager.GetVisualStateGroups(firstVisual).Groups);
+            var secondGroup = Assert.Single(WclVisualStateManager.GetVisualStateGroups(secondVisual).Groups);
+            Assert.Equal("first", firstText.Text);
+            Assert.Equal("second", secondText.Text);
             Assert.Equal(2, first.ActiveSubscriptions); // ItemsSource observer + generated TextBlock binding.
             Assert.Equal(2, second.ActiveSubscriptions);
+
+            firstVisual.Measure(new WclSize(300, 120));
+            firstVisual.Arrange(new WclRect(0, 0, 300, 120));
+            secondVisual.Measure(new WclSize(200, 120));
+            secondVisual.Arrange(new WclRect(0, 0, 200, 120));
+            Assert.Equal("Expanded", firstGroup.CurrentState?.Name);
+            Assert.Equal("Compact", secondGroup.CurrentState?.Name);
+            Assert.Equal(new WclThickness(16), firstContent.Margin);
+            Assert.Equal(new WclThickness(4), secondContent.Margin);
+
+            firstVisual.Measure(new WclSize(180, 120));
+            firstVisual.Arrange(new WclRect(0, 0, 180, 120));
+            Assert.Equal("Compact", firstGroup.CurrentState?.Name);
+            Assert.Equal("Compact", secondGroup.CurrentState?.Name);
+            Assert.Equal(new WclThickness(4), firstContent.Margin);
+            Assert.Equal(new WclThickness(4), secondContent.Margin);
 
             // The current native adapter rebuilds the entire Items collection for a new
             // Runtime snapshot, so all generated visuals from the old snapshot are retired.
@@ -2947,8 +3140,10 @@ public sealed class RenderBuilderTests
             Assert.Equal(0, first.ActiveSubscriptions);
             Assert.Equal(1, second.ActiveSubscriptions); // The surviving item still belongs to ItemsSource.
 
-            var replacementVisual = Assert.IsAssignableFrom<WclTextBlock>(template.Build(second));
-            Assert.Equal("second", replacementVisual.Text);
+            var replacementVisual = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(template.Build(second));
+            var replacementContent = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(Assert.Single(replacementVisual.VisualChildren));
+            var replacementText = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(replacementContent.VisualChildren));
+            Assert.Equal("second", replacementText.Text);
             Assert.Equal(2, second.ActiveSubscriptions);
 
             SetItemTemplate(runtimeControl, null);
@@ -4519,6 +4714,118 @@ public sealed class RenderBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("cannot combine visual child content and a template", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ContainerAdaptiveTriggersWorkOnControlTemplateInstances()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Button Width="300">
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border>
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="TemplateWidthStates">
+                                            <VisualState x:Name="Compact">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWidth="0" /></VisualState.StateTriggers>
+                                                <VisualState.Setters>
+                                                    <Setter Target="TemplateContent.Margin" Value="4" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                            <VisualState x:Name="Expanded">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWidth="250" /></VisualState.StateTriggers>
+                                                <VisualState.Setters>
+                                                    <Setter Target="TemplateContent.Margin" Value="16" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                    <Border x:Name="TemplateContent" Margin="1" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var page = Assert.IsType<WclGrid>(Assert.IsType<WclRenderPresenter>(window.Content).RuntimeRoot);
+        var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(page.VisualChildren));
+        var templateRoot = Assert.IsAssignableFrom<FrameworkElement>(button.PresentedContent);
+        var content = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(Assert.Single(templateRoot.VisualChildren));
+        var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(templateRoot).Groups);
+
+        templateRoot.Measure(new WclSize(300, 120));
+        templateRoot.Arrange(new WclRect(0, 0, 300, 120));
+        Assert.Equal("Expanded", group.CurrentState?.Name);
+        Assert.Equal(new WclThickness(16), content.Margin);
+
+        templateRoot.Measure(new WclSize(200, 120));
+        templateRoot.Arrange(new WclRect(0, 0, 200, 120));
+        Assert.Equal("Compact", group.CurrentState?.Name);
+        Assert.Equal(new WclThickness(4), content.Margin);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public void ContainerAdaptiveTriggersWorkOnDataTemplateInstances()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <ContentControl Width="300" Content="Card">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <Border>
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="DataTemplateWidthStates">
+                                            <VisualState x:Name="Compact">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWidth="0" /></VisualState.StateTriggers>
+                                                <VisualState.Setters>
+                                                    <Setter Target="TemplateContent.Margin" Value="4" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                            <VisualState x:Name="Expanded">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWidth="250" /></VisualState.StateTriggers>
+                                                <VisualState.Setters>
+                                                    <Setter Target="TemplateContent.Margin" Value="16" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                    <Border x:Name="TemplateContent" Margin="1" />
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var page = Assert.IsType<WclGrid>(Assert.IsType<WclRenderPresenter>(window.Content).RuntimeRoot);
+        var contentControl = Assert.IsAssignableFrom<WclContentControl>(Assert.Single(page.VisualChildren));
+        var templateRoot = Assert.IsAssignableFrom<FrameworkElement>(contentControl.PresentedContent);
+        var content = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(Assert.Single(templateRoot.VisualChildren));
+        var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(templateRoot).Groups);
+
+        templateRoot.Measure(new WclSize(300, 120));
+        templateRoot.Arrange(new WclRect(0, 0, 300, 120));
+        Assert.Equal("Expanded", group.CurrentState?.Name);
+        Assert.Equal(new WclThickness(16), content.Margin);
+
+        templateRoot.Measure(new WclSize(200, 120));
+        templateRoot.Arrange(new WclRect(0, 0, 200, 120));
+        Assert.Equal("Compact", group.CurrentState?.Name);
+        Assert.Equal(new WclThickness(4), content.Margin);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
     }
 
     [Fact]

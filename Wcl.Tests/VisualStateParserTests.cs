@@ -173,17 +173,50 @@ public sealed class VisualStateParserTests
         var group = Assert.Single(WclXamlParser.Parse(xaml).Root.Children[0].VisualStateGroups!.Groups);
         Assert.Equal(0, group.States[0].AdaptiveTrigger!.MinWindowWidth);
         Assert.Equal(0, group.States[0].AdaptiveTrigger!.MinWindowHeight);
+        Assert.False(group.States[0].AdaptiveTrigger!.IsContainerScope);
         Assert.Equal(1008, group.States[1].AdaptiveTrigger!.MinWindowWidth);
         Assert.Equal(600, group.States[1].AdaptiveTrigger!.MinWindowHeight);
         Assert.True(group.States[1].AdaptiveTrigger!.Source.Line > 0);
         Assert.Equal("Content.Margin", Assert.Single(group.States[1].Setters).Target);
     }
 
+    [Fact]
+    public void ParsesContainerAdaptiveTriggerDimensionsIntoIr()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Border>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CardWidthStates">
+                                <VisualState x:Name="Compact">
+                                    <VisualState.StateTriggers><AdaptiveTrigger MinWidth="0" /></VisualState.StateTriggers>
+                                </VisualState>
+                                <VisualState x:Name="Expanded">
+                                    <VisualState.StateTriggers><AdaptiveTrigger MinWidth="320" MinHeight="180" /></VisualState.StateTriggers>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+
+        var nestedRoot = WclXamlParser.Parse(xaml).Root.Children[0].Children[0];
+        var group = Assert.Single(nestedRoot.VisualStateGroups!.Groups);
+        Assert.True(group.States[0].AdaptiveTrigger!.IsContainerScope);
+        Assert.Equal(0, group.States[0].AdaptiveTrigger!.MinWindowWidth);
+        Assert.Equal(320, group.States[1].AdaptiveTrigger!.MinWindowWidth);
+        Assert.Equal(180, group.States[1].AdaptiveTrigger!.MinWindowHeight);
+    }
+
     [Theory]
     [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger /></VisualState.StateTriggers></VisualState>", "requires MinWindowWidth")]
     [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth=\"-1\" /></VisualState.StateTriggers></VisualState>", "between 0 and 32768")]
     [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth=\"NaN\" /></VisualState.StateTriggers></VisualState>", "between 0 and 32768")]
-    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWidth=\"640\" /></VisualState.StateTriggers></VisualState>", "MinWindowWidth or MinWindowHeight")]
+    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWidth=\"640\" /></VisualState.StateTriggers></VisualState>", "cannot mix Window-scoped and container-scoped")]
+    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth=\"0\" MinWidth=\"640\" /></VisualState.StateTriggers></VisualState>", "cannot mix MinWindowWidth/MinWindowHeight with MinWidth/MinHeight")]
     public void RejectsMalformedAdaptiveTriggerDeclarations(string visualStateMarkup, string expectedMessage)
     {
         var xaml = $$"""

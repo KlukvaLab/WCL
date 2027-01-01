@@ -707,17 +707,28 @@ public static class WclXamlParser
             var adaptiveStates = states.Where(state => state.AdaptiveTrigger is not null).ToArray();
             if (adaptiveStates.Length > 0)
             {
+                if (adaptiveStates.Select(state => state.AdaptiveTrigger!.IsContainerScope).Distinct().Count() > 1)
+                    throw new WclException(
+                        "A VisualStateGroup cannot mix Window-scoped and container-scoped AdaptiveTrigger declarations.",
+                        adaptiveStates.First(state => state.AdaptiveTrigger!.IsContainerScope).Source);
+
+                var isContainerScope = adaptiveStates[0].AdaptiveTrigger!.IsContainerScope;
                 var fallbackStates = adaptiveStates.Where(state =>
                     state.AdaptiveTrigger!.MinWindowWidth == 0 && state.AdaptiveTrigger.MinWindowHeight == 0).ToArray();
                 if (fallbackStates.Length != 1)
+                {
+                    var baseline = isContainerScope
+                        ? "MinWidth=\"0\" and MinHeight=\"0\""
+                        : "MinWindowWidth=\"0\" and MinWindowHeight=\"0\"";
                     throw new WclException(
-                        "A VisualStateGroup with AdaptiveTrigger requires exactly one baseline state with MinWindowWidth=\"0\" and MinWindowHeight=\"0\".",
+                        $"A VisualStateGroup with AdaptiveTrigger requires exactly one baseline state with {baseline}.",
                         groupElement is null ? source : GetLocation(groupElement));
+                }
                 var duplicateTriggers = adaptiveStates
                     .GroupBy(state => (state.AdaptiveTrigger!.MinWindowWidth, state.AdaptiveTrigger.MinWindowHeight))
                     .FirstOrDefault(group => group.Count() > 1);
                 if (duplicateTriggers is not null)
-                    throw new WclException("AdaptiveTrigger minimum window-size combinations must be unique within a VisualStateGroup.", duplicateTriggers.First().Source);
+                    throw new WclException("AdaptiveTrigger minimum-size combinations must be unique within a VisualStateGroup.", duplicateTriggers.First().Source);
             }
             groups.Add(new WclVisualStateGroupDefinition(groupName, states, GetLocation(groupElement)) { GeneratedDuration = generatedDuration });
         }
@@ -737,23 +748,41 @@ public static class WclXamlParser
         var trigger = triggers[0];
         double? minWidth = null;
         double? minHeight = null;
+        var hasWindowScopeAttribute = false;
+        var hasContainerScopeAttribute = false;
         foreach (var attribute in trigger.Attributes())
         {
             if (attribute.IsNamespaceDeclaration) continue;
             if (attribute.Name.NamespaceName.Length != 0 ||
-                attribute.Name.LocalName is not ("MinWindowWidth" or "MinWindowHeight"))
-                throw new WclException($"AdaptiveTrigger attribute '{attribute.Name}' is not supported; use MinWindowWidth or MinWindowHeight.", GetLocation(attribute));
+                attribute.Name.LocalName is not ("MinWindowWidth" or "MinWindowHeight" or "MinWidth" or "MinHeight"))
+                throw new WclException(
+                    $"AdaptiveTrigger attribute '{attribute.Name}' is not supported; use MinWindowWidth/MinWindowHeight or MinWidth/MinHeight.",
+                    GetLocation(attribute));
+
+            var isWindowAttribute = attribute.Name.LocalName.StartsWith("MinWindow", StringComparison.Ordinal);
+            hasWindowScopeAttribute |= isWindowAttribute;
+            hasContainerScopeAttribute |= !isWindowAttribute;
             if (!double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
                 !double.IsFinite(value) || value < 0 || value > 32768)
                 throw new WclException($"AdaptiveTrigger.{attribute.Name.LocalName} must be a finite value between 0 and 32768 epx.", GetLocation(attribute));
-            if (attribute.Name.LocalName == "MinWindowWidth") minWidth = value;
+
+            if (attribute.Name.LocalName is "MinWindowWidth" or "MinWidth") minWidth = value;
             else minHeight = value;
         }
+        if (hasWindowScopeAttribute && hasContainerScopeAttribute)
+            throw new WclException(
+                "AdaptiveTrigger cannot mix MinWindowWidth/MinWindowHeight with MinWidth/MinHeight.",
+                GetLocation(trigger));
         if (minWidth is null && minHeight is null)
-            throw new WclException("AdaptiveTrigger requires MinWindowWidth and/or MinWindowHeight.", GetLocation(trigger));
+            throw new WclException(
+                "AdaptiveTrigger requires MinWindowWidth/MinWindowHeight or MinWidth/MinHeight.",
+                GetLocation(trigger));
         if (trigger.Elements().Any() || trigger.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
             throw new WclException("AdaptiveTrigger must be empty and specify minimum dimensions as attributes.", GetLocation(trigger));
-        return new WclAdaptiveTriggerDefinition(minWidth ?? 0, minHeight ?? 0, GetLocation(trigger));
+        return new WclAdaptiveTriggerDefinition(minWidth ?? 0, minHeight ?? 0, GetLocation(trigger))
+        {
+            IsContainerScope = hasContainerScopeAttribute
+        };
     }
 
     private static void EnsurePresentationElement(XElement element, string expected)
