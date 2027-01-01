@@ -359,6 +359,52 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void WclFlyoutMenuItemUsesFocusVisibleOnlyForKeyboardNavigation()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var menuItem = new WclMenuFlyoutItem { Header = "Open", Focusable = true };
+        var menu = new Menu { Items = { menuItem } };
+        var other = new Button { Content = "Other" };
+        var window = new Window
+        {
+            Width = 260,
+            Height = 140,
+            Content = new StackPanel { Children = { menu, other } }
+        };
+        window.Show();
+        menuItem.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            Assert.Contains("wcl-menu-flyout-entry", menuItem.Classes);
+            Assert.True(menuItem.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(":focus-visible", menuItem.Classes);
+            Assert.Equal(new Thickness(1), menuItem.BorderThickness);
+
+            Assert.True(other.Focus(NavigationMethod.Pointer));
+            Assert.True(menuItem.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":focus-visible", menuItem.Classes);
+            Assert.Equal(new Thickness(2), menuItem.BorderThickness);
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(menuItem.BorderBrush).Color);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
     public void WclTextBoxUsesFocusVisibleOnlyForKeyboardNavigation()
     {
         var application = Application.Current!;
@@ -1392,7 +1438,12 @@ public sealed class WclThemeTests
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(selectedItem.Foreground).Color);
+        Assert.True(standaloneItem.Focus(NavigationMethod.Pointer));
+        Assert.DoesNotContain(":focus-visible", standaloneItem.Classes);
+        Assert.Equal(new Thickness(1), standaloneItem.BorderThickness);
+        Assert.True(comboBox.Focus(NavigationMethod.Pointer));
         Assert.True(standaloneItem.Focus(NavigationMethod.Tab));
+        Assert.Contains(":focus-visible", standaloneItem.Classes);
         Assert.Equal(new Thickness(2), standaloneItem.BorderThickness);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
