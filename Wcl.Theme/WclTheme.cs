@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -934,7 +935,7 @@ public static class WclTheme
                 Child = checkmark
             };
 
-            void UpdateCheckVisual()
+            void UpdateCheckVisual(bool showFocusRing = false)
             {
                 var isChecked = checkBox.IsChecked == true;
                 var isIndeterminate = checkBox.IsChecked is null;
@@ -943,24 +944,21 @@ public static class WclTheme
                     : Geometry.Parse("M 2,8 L 6,12 L 14,3");
                 checkmark.Opacity = isChecked || isIndeterminate ? 1 : 0;
                 indicator.Background = isChecked || isIndeterminate ? accent : Brushes.Transparent;
-                indicator.BorderBrush = isChecked || isIndeterminate ? accent : uncheckedBorder;
+                indicator.BorderBrush = isChecked || isIndeterminate || showFocusRing ? accent : uncheckedBorder;
+                indicator.BorderThickness = showFocusRing ? metrics.FocusBorderThickness : metrics.BorderThickness;
             }
 
             checkBox.PropertyChanged += (_, args) =>
             {
                 if (args.Property == ToggleButton.IsCheckedProperty)
-                    UpdateCheckVisual();
+                    UpdateCheckVisual(checkBox.Classes.Contains(":focus-visible"));
             };
-            checkBox.GotFocus += (_, _) =>
+            checkBox.GotFocus += (_, args) =>
             {
-                indicator.BorderBrush = accent;
-                indicator.BorderThickness = metrics.FocusBorderThickness;
+                var keyboardNavigation = args.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional;
+                UpdateCheckVisual(keyboardNavigation);
             };
-            checkBox.LostFocus += (_, _) =>
-            {
-                indicator.BorderThickness = metrics.BorderThickness;
-                UpdateCheckVisual();
-            };
+            checkBox.LostFocus += (_, _) => UpdateCheckVisual();
             UpdateCheckVisual();
             var contentPresenter = new ContentPresenter
             {

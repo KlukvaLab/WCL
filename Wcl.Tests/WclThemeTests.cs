@@ -222,6 +222,187 @@ public sealed class WclThemeTests
         }
     }
 
+    [Fact]
+    public void WclCheckBoxIndicatorFocusRingIsKeyboardOnly()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var checkBox = new WclCheckBox { Content = "Keyboard focus", Focusable = true };
+        var other = new Button { Content = "Other" };
+        var window = new Window
+        {
+            Width = 260,
+            Height = 100,
+            Content = new StackPanel { Children = { checkBox, other } }
+        };
+        window.Show();
+        checkBox.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
+            Assert.Equal(new Thickness(1), indicator.BorderThickness);
+
+            Assert.True(checkBox.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(checkBox.IsFocused);
+            Assert.DoesNotContain(":focus-visible", checkBox.Classes);
+            Assert.Equal(new Thickness(1), indicator.BorderThickness);
+
+            Assert.True(other.Focus(NavigationMethod.Pointer));
+            Assert.True(checkBox.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":focus-visible", checkBox.Classes);
+            Assert.Equal(new Thickness(2), indicator.BorderThickness);
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+                Assert.IsType<SolidColorBrush>(indicator.BorderBrush).Color);
+            checkBox.IsChecked = true;
+            Assert.Equal(new Thickness(2), indicator.BorderThickness);
+            checkBox.IsChecked = false;
+            Assert.Equal(new Thickness(2), indicator.BorderThickness);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void WclComboBoxUsesFocusVisibleOnlyForKeyboardNavigation()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var comboBox = new WclComboBox { Focusable = true, Items = { "One", "Two" } };
+        var other = new Button { Content = "Other" };
+        var window = new Window
+        {
+            Width = 260,
+            Height = 100,
+            Content = new StackPanel { Children = { comboBox, other } }
+        };
+        window.Show();
+        comboBox.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            Assert.True(comboBox.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(":focus-visible", comboBox.Classes);
+            Assert.Equal(new Thickness(1), comboBox.BorderThickness);
+
+            Assert.True(other.Focus(NavigationMethod.Pointer));
+            Assert.True(comboBox.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":focus-visible", comboBox.Classes);
+            Assert.Equal(new Thickness(2), comboBox.BorderThickness);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void WclListViewItemUsesFocusVisibleOnlyForKeyboardNavigation()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var item = new WclListViewItem { Content = "List item", Focusable = true };
+        var listView = new WclListView { Items = { item } };
+        var other = new Button { Content = "Other" };
+        var window = new Window
+        {
+            Width = 260,
+            Height = 140,
+            Content = new StackPanel { Children = { listView, other } }
+        };
+        window.Show();
+        listView.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            Assert.Contains("wcl-list-view-item", item.Classes);
+            Assert.True(item.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(":focus-visible", item.Classes);
+            Assert.Equal(new Thickness(1), item.BorderThickness);
+
+            Assert.True(other.Focus(NavigationMethod.Pointer));
+            Assert.True(item.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":focus-visible", item.Classes);
+            Assert.Equal(new Thickness(2), item.BorderThickness);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void WclTextBoxUsesFocusVisibleOnlyForKeyboardNavigation()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var textBox = new WclTextBox { Text = "Input", Focusable = true };
+        var other = new Button { Content = "Other" };
+        var window = new Window
+        {
+            Width = 260,
+            Height = 100,
+            Content = new StackPanel { Children = { textBox, other } }
+        };
+        window.Show();
+        textBox.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            var surface = Assert.Single(
+                textBox.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_BorderElement");
+
+            Assert.True(textBox.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(":focus-visible", textBox.Classes);
+            Assert.Equal(new Thickness(1), surface.BorderThickness);
+
+            Assert.True(other.Focus(NavigationMethod.Pointer));
+            Assert.True(textBox.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":focus-visible", textBox.Classes);
+            Assert.Equal(new Thickness(2), surface.BorderThickness);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
     [Theory]
     [InlineData(0d, 0.5d, 1d, 0, 128, 255)]
     [InlineData(0.047058823529411764d, 0.45882352941176469d, 0.87058823529411766d, 12, 117, 222)]
