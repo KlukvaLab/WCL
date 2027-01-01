@@ -721,34 +721,55 @@ public sealed class RenderBuilderTests
             var header = Assert.IsAssignableFrom<WclBorder>(children[0]);
             var overview = Assert.IsAssignableFrom<WclBorder>(children[1]);
             var details = Assert.IsAssignableFrom<WclBorder>(children[2]);
+            var metrics = Assert.IsAssignableFrom<WclBorder>(children[3]);
             var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(grid).Groups);
 
-            Assert.Equal("Expanded", group.CurrentState?.Name);
-            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal("Medium", group.CurrentState?.Name);
+            Assert.Equal(3, grid.RowDefinitions.Count);
             Assert.Equal(2, grid.ColumnDefinitions.Count);
             Assert.Equal(2, header.GetValue(WclGridProperties.ColumnSpanProperty));
             Assert.True(details.LayoutSlot.X > overview.LayoutSlot.X);
             Assert.Equal(overview.LayoutSlot.Y, details.LayoutSlot.Y);
+            Assert.Equal(2, metrics.GetValue(WclGridProperties.RowProperty));
+            Assert.Equal(2, metrics.GetValue(WclGridProperties.ColumnSpanProperty));
 
             window.Width = 500;
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
             Assert.Equal("Compact", group.CurrentState?.Name);
-            Assert.Equal(3, grid.RowDefinitions.Count);
+            Assert.Equal(4, grid.RowDefinitions.Count);
             Assert.Single(grid.ColumnDefinitions);
             Assert.Equal(1, header.GetValue(WclGridProperties.ColumnSpanProperty));
             Assert.True(overview.LayoutSlot.Y > header.LayoutSlot.Y);
             Assert.True(details.LayoutSlot.Y > overview.LayoutSlot.Y);
+            Assert.True(metrics.LayoutSlot.Y > details.LayoutSlot.Y);
 
             window.Width = 900;
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal("Expanded", group.CurrentState?.Name);
-            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal("Medium", group.CurrentState?.Name);
+            Assert.Equal(3, grid.RowDefinitions.Count);
             Assert.Equal(2, grid.ColumnDefinitions.Count);
             Assert.True(details.LayoutSlot.X > overview.LayoutSlot.X);
+
+            window.Width = 1100;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Large", group.CurrentState?.Name);
+            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal(3, grid.ColumnDefinitions.Count);
+            Assert.True(details.LayoutSlot.X > overview.LayoutSlot.X);
+            Assert.True(metrics.LayoutSlot.X > details.LayoutSlot.X);
+
+            window.Width = 900;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Medium", group.CurrentState?.Name);
+            Assert.Equal(2, grid.ColumnDefinitions.Count);
+            Assert.Equal(2, metrics.GetValue(WclGridProperties.ColumnSpanProperty));
         }
         finally
         {

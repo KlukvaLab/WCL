@@ -640,6 +640,18 @@ public sealed class WclThemeTests
             Assert.Equal("Comfortable", responsiveGroup.CurrentState?.Name);
             Assert.Equal(new Thickness(24, 10, 40, 10), scrollViewer.Padding);
 
+            window.Width = 1100;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Spacious", responsiveGroup.CurrentState?.Name);
+            Assert.Equal(new Thickness(32, 10, 48, 10), scrollViewer.Padding);
+
+            window.Width = 720;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Comfortable", responsiveGroup.CurrentState?.Name);
+            Assert.Equal(new Thickness(24, 10, 40, 10), scrollViewer.Padding);
+
             window.Width = 500;
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();

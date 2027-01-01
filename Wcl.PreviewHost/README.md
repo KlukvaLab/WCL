@@ -69,10 +69,13 @@ The runtime layout tests also cover a narrow 80px viewport where a Grid column's
 `MinWidth="120"` intentionally overflows its viewport: the track keeps its
 minimum width and the root presenter clips the rendered content to the window.
 `Samples/ResponsiveReflow.xaml` is a separate adaptive-layout example. It uses a
-Window-root `AdaptiveTrigger` and the new Grid VisualState setters to switch two
-content sections between stacked rows and adjacent columns at 641 epx. The state
-replaces `RowDefinitions` / `ColumnDefinitions` and adjusts `Grid.Row`, `Grid.Column`
-and `Grid.ColumnSpan` without rebuilding the controls. Preview it with:
+Window-root `AdaptiveTrigger` and Grid VisualState setters to switch three content
+sections between stacked rows below 641 epx, two columns from 641 epx, and three
+columns from 1008 epx. The states replace `RowDefinitions` / `ColumnDefinitions`
+and adjust `Grid.Row`, `Grid.Column` and `Grid.ColumnSpan` without rebuilding controls.
+ThemeGallery uses the same three width classes for page gutters: 12 epx at Compact,
+24 epx at Comfortable, and 32 epx at Spacious (plus a 16 epx scrollbar reserve on
+the right). Preview the reflow sample with:
 
     dotnet run --project wcl/Wcl.PreviewHost -- --xaml wcl/Wcl.PreviewHost/Samples/ResponsiveReflow.xaml
 

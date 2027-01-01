@@ -17,7 +17,7 @@
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*,*" />
+                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*,*,*" />
                         <Setter Target="PageGrid.ColumnDefinitions" Value="*" />
                         <Setter Target="PageHeader.Grid.Row" Value="0" />
                         <Setter Target="PageHeader.Grid.Column" Value="0" />
@@ -28,14 +28,17 @@
                         <Setter Target="DetailsCard.Grid.Row" Value="2" />
                         <Setter Target="DetailsCard.Grid.Column" Value="0" />
                         <Setter Target="DetailsCard.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="MetricsCard.Grid.Row" Value="3" />
+                        <Setter Target="MetricsCard.Grid.Column" Value="0" />
+                        <Setter Target="MetricsCard.Grid.ColumnSpan" Value="1" />
                     </VisualState.Setters>
                 </VisualState>
-                <VisualState x:Name="Expanded">
+                <VisualState x:Name="Medium">
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="641" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*" />
+                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*,*" />
                         <Setter Target="PageGrid.ColumnDefinitions" Value="*,*" />
                         <Setter Target="PageHeader.Grid.Row" Value="0" />
                         <Setter Target="PageHeader.Grid.Column" Value="0" />
@@ -46,17 +49,41 @@
                         <Setter Target="DetailsCard.Grid.Row" Value="1" />
                         <Setter Target="DetailsCard.Grid.Column" Value="1" />
                         <Setter Target="DetailsCard.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="MetricsCard.Grid.Row" Value="2" />
+                        <Setter Target="MetricsCard.Grid.Column" Value="0" />
+                        <Setter Target="MetricsCard.Grid.ColumnSpan" Value="2" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Large">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1008" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*" />
+                        <Setter Target="PageGrid.ColumnDefinitions" Value="*,*,*" />
+                        <Setter Target="PageHeader.Grid.Row" Value="0" />
+                        <Setter Target="PageHeader.Grid.Column" Value="0" />
+                        <Setter Target="PageHeader.Grid.ColumnSpan" Value="3" />
+                        <Setter Target="OverviewCard.Grid.Row" Value="1" />
+                        <Setter Target="OverviewCard.Grid.Column" Value="0" />
+                        <Setter Target="OverviewCard.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="DetailsCard.Grid.Row" Value="1" />
+                        <Setter Target="DetailsCard.Grid.Column" Value="1" />
+                        <Setter Target="DetailsCard.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="MetricsCard.Grid.Row" Value="1" />
+                        <Setter Target="MetricsCard.Grid.Column" Value="2" />
+                        <Setter Target="MetricsCard.Grid.ColumnSpan" Value="1" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <Border x:Name="PageHeader" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+        <Border x:Name="PageHeader" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3"
                 Margin="16,16,16,8" Padding="16">
             <StackPanel Spacing="6">
                 <TextBlock Text="Adaptive Grid reflow" FontSize="26" />
                 <TextBlock TextWrapping="Wrap"
-                           Text="At narrow widths these sections stack vertically. From 641 epx, they move into two columns without rebuilding the visual tree." />
+                           Text="Compact stacks the sections, Medium uses two columns, and Large uses three columns from 1008 epx. The visual tree stays intact." />
             </StackPanel>
         </Border>
 
@@ -65,7 +92,7 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Overview" FontSize="20" />
                 <TextBlock TextWrapping="Wrap"
-                           Text="The page keeps the same three visual elements. The Compact state changes the row and column track sets and the attached placement values." />
+                           Text="Compact, Medium and Large replace only Grid tracks and attached placement values. The same controls stay alive through every transition." />
                 <TextBlock Text="Grid.Row / Grid.Column / Grid.ColumnSpan" />
             </StackPanel>
         </Border>
@@ -75,8 +102,18 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Details" FontSize="20" />
                 <TextBlock TextWrapping="Wrap"
-                           Text="The Expanded state moves this section next to Overview. Switching back restores the original declared Grid track definitions and local placement." />
+                           Text="Medium places this section beside Overview. Large gives it a dedicated third column." />
                 <TextBlock Text="Resize the window to test both states." />
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="MetricsCard" Grid.Row="3" Grid.Column="0"
+                Margin="16,8,16,16" Padding="16">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Metrics" FontSize="20" />
+                <TextBlock TextWrapping="Wrap"
+                           Text="This third section spans both columns in Medium and receives its own column in Large." />
+                <TextBlock Text="Large breakpoint: 1008 epx" />
             </StackPanel>
         </Border>
     </Grid>

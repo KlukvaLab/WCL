@@ -125,6 +125,14 @@
                     <Setter Target="PageScrollViewer.Padding" Value="24,10,40,10" />
                 </VisualState.Setters>
             </VisualState>
+            <VisualState x:Name="Spacious">
+                <VisualState.StateTriggers>
+                    <AdaptiveTrigger MinWindowWidth="1008" />
+                </VisualState.StateTriggers>
+                <VisualState.Setters>
+                    <Setter Target="PageScrollViewer.Padding" Value="32,10,48,10" />
+                </VisualState.Setters>
+            </VisualState>
         </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
     </Grid>
