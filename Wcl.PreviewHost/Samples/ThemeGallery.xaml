@@ -1,17 +1,19 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        Title="WCL Theme Gallery" Width="760" Height="760" MinWidth="560" MinHeight="520">
-    <ScrollViewer Margin="20" Padding="12,10,28,10">
-        <StackPanel Spacing="18">
+        Title="WCL Theme Gallery" Width="760" Height="760" MinWidth="360" MinHeight="420">
+    <ScrollViewer Margin="16" Padding="12,10,28,10"
+                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="16">
             <StackPanel Spacing="4">
-                <TextBlock Text="WCL theme gallery" FontSize="26" FontWeight="SemiBold" />
-                <TextBlock Text="A single surface for reviewing the WCL light and dark palettes. Launch with --theme light or --theme dark." />
+                <TextBlock Text="WCL theme gallery" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock Text="A single surface for reviewing the WCL light and dark palettes. Launch with --theme light or --theme dark."
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">
                 <TextBlock Text="Buttons" FontSize="18" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Button Content="Primary action" />
-                    <Button Content="Disabled" IsEnabled="False" />
+                    <Button Name="PrimaryAction" Content="Primary action" Width="136" Height="36" />
+                    <Button Content="Disabled" Width="112" Height="36" IsEnabled="False" />
                 </StackPanel>
             </StackPanel>
 
@@ -20,7 +22,7 @@
                 <CheckBox Content="Notifications enabled" IsChecked="True" />
                 <CheckBox Content="Three-state option" IsThreeState="True" IsChecked="True" />
                 <CheckBox Content="Unavailable option" IsEnabled="False" />
-                <ComboBox Width="300" SelectedIndex="1">
+                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="1">
                     <ComboBoxItem Content="Compact density" />
                     <ComboBoxItem Content="Comfortable density" />
                     <ComboBoxItem Content="Unavailable density" IsEnabled="False" />
@@ -29,14 +31,14 @@
 
             <StackPanel Spacing="8">
                 <TextBlock Text="Text input" FontSize="18" FontWeight="SemiBold" />
-                <TextBox Width="420" Text="Editable WCL text" PlaceholderText="Enter a value" />
-                <TextBox Width="420" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
+                <TextBox HorizontalAlignment="Stretch" Text="Editable WCL text" PlaceholderText="Enter a value" />
+                <TextBox HorizontalAlignment="Stretch" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
                          Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
             </StackPanel>
 
             <StackPanel Spacing="8">
                 <TextBlock Text="List selection" FontSize="18" FontWeight="SemiBold" />
-                <ListView Height="160" SelectedIndex="1">
+                <ListView HorizontalAlignment="Stretch" Height="160" SelectedIndex="1">
                     <ListViewItem Content="First item" />
                     <ListViewItem Content="Selected item" />
                     <ListViewItem Content="Third item" />
@@ -46,7 +48,7 @@
 
             <StackPanel Spacing="8">
                 <TextBlock Text="Flyout menu" FontSize="18" FontWeight="SemiBold" />
-                <Button Content="Open menu">
+                <Button Name="FlyoutTrigger" Content="Open menu" Width="132" Height="36" HorizontalAlignment="Left">
                     <Button.Flyout>
                         <MenuFlyoutItem Text="Create" />
                         <ToggleMenuFlyoutItem Text="Show guides" IsChecked="True" />

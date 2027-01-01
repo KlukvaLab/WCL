@@ -38,7 +38,7 @@ public sealed record WclMetrics(
         CheckBoxIndicatorCornerRadius: new CornerRadius(3),
         InputMinHeight: 32,
         ComboBoxMinWidth: 120,
-        InputPadding: new Thickness(10, 6),
+        InputPadding: new Thickness(12, 8),
         ComboBoxItemMinHeight: 32,
         ComboBoxItemPadding: new Thickness(10, 6),
         MenuItemMinHeight: 32,

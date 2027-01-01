@@ -618,14 +618,17 @@ public sealed class WclRenderPresenter : Panel
         // again from Avalonia can overwrite the correct width constraint with a
         // stale native constraint and undo text wrapping after a window resize.
         if (Parent is WclRenderPresenter)
-            return availableSize;
+            return new Size(_runtimeRoot.DesiredSize.Width, _runtimeRoot.DesiredSize.Height);
 
         // Avalonia may measure Window content with an infinite constraint before
         // arranging it to the actual client area. WCL Grid must see the viewport
         // width during Measure so Auto rows can measure wrapped text at the width
         // that will actually be arranged. Otherwise the Star row is treated as Auto
         // during Measure and its stale track sizes can consume the lower viewport.
-        if (TopLevel.GetTopLevel(this) is Window window)
+        // Only the Window's actual content root should replace an initial infinite
+        // measure with the client size. A presenter inside ScrollViewer must keep
+        // the infinite scrolling axis so its full document contributes to Extent.
+        if (TopLevel.GetTopLevel(this) is Window window && ReferenceEquals(window.Content, this))
         {
             var clientSize = window.ClientSize;
             availableSize = new Size(
@@ -1357,8 +1360,12 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
 
     protected override WclSize MeasureOverride(WclSize availableSize)
     {
-        NativeControl.Measure(new Size(availableSize.Width, availableSize.Height));
+        // Measure the WCL content first so its nested WclRenderPresenter exposes
+        // the complete desired extent to Avalonia's native ScrollViewer. Measuring
+        // the native host first would see a stale (often viewport-sized) content
+        // presenter and truncate vertical scrolling after initial layout / resize.
         _ = base.MeasureOverride(availableSize);
+        NativeControl.Measure(new Size(availableSize.Width, availableSize.Height));
         return new WclSize(NativeControl.DesiredSize.Width, NativeControl.DesiredSize.Height);
     }
 

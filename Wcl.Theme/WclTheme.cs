@@ -26,6 +26,7 @@ public enum WclThemeVariant
 public static class WclTheme
 {
     private static readonly ConditionalWeakTable<Application, WclThemeState> ApplicationThemeStates = new();
+    private static readonly FontFamily DefaultFontFamily = FontFamily.Parse("Segoe UI Variable, Segoe UI, sans-serif");
 
     public static void Apply(Application application, WclThemeVariant variant)
     {
@@ -54,6 +55,8 @@ public static class WclTheme
         application.Resources["Wcl.DisabledForeground"] = themeState.DisabledForeground;
         application.Resources["Wcl.Selection"] = themeState.Selection;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
+        application.Resources["Wcl.FontFamily"] = DefaultFontFamily;
+        application.Resources["Wcl.BodyFontSize"] = 14d;
         application.Resources["Wcl.ButtonMinHeight"] = metrics.ButtonMinHeight;
         application.Resources["Wcl.ButtonMinWidth"] = metrics.ButtonMinWidth;
         application.Resources["Wcl.ButtonPadding"] = metrics.ButtonPadding;
@@ -79,10 +82,23 @@ public static class WclTheme
 
         if (!themeState.StylesInitialized)
         {
+            // Prefer the Windows UI typeface while retaining Avalonia/platform fallback
+            // when Segoe UI Variable is not installed (for example on Linux).
+            themeStyles.Add(new Style(selector => selector.OfType<TextBlock>())
+            {
+                Setters =
+                {
+                    new Setter(TextBlock.FontFamilyProperty, DefaultFontFamily),
+                    new Setter(TextBlock.FontSizeProperty, 14d),
+                    new Setter(TextBlock.FontWeightProperty, FontWeight.Normal)
+                }
+            });
+
             themeStyles.Add(new Style(selector => selector.OfType<WclButton>())
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.ButtonMinHeight),
                 new Setter(Layoutable.MinWidthProperty, metrics.ButtonMinWidth),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ButtonPadding),
@@ -130,6 +146,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.CheckBoxMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.CheckBoxPadding),
                 new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
@@ -179,6 +196,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.InputMinHeight),
                 new Setter(Layoutable.MinWidthProperty, metrics.ComboBoxMinWidth),
                 new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
@@ -252,6 +270,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.MenuItemMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.MenuItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -337,6 +356,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.ComboBoxItemMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ComboBoxItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -381,6 +401,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.BorderBrushProperty, themeState.Border),
@@ -394,6 +415,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.ComboBoxItemMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ComboBoxItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -437,6 +459,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ScrollViewerPadding)
@@ -447,6 +470,7 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(Layoutable.MinHeightProperty, metrics.InputMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
@@ -595,11 +619,11 @@ public static class WclTheme
                 Name = "PART_Checkmark",
                 Data = Geometry.Parse("M 2,8 L 6,12 L 14,3"),
                 Stroke = accentForeground,
-                StrokeThickness = 2,
+                StrokeThickness = 1.75,
                 StrokeLineCap = PenLineCap.Round,
                 StrokeJoin = PenLineJoin.Round,
-                Width = 14,
-                Height = 14,
+                Width = 12,
+                Height = 12,
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,

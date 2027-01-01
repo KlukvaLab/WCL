@@ -152,7 +152,7 @@ public sealed class WclThemeTests
         Assert.Equal(18, metrics.CheckBoxIndicatorSize);
         Assert.Equal(32, metrics.InputMinHeight);
         Assert.Equal(120, metrics.ComboBoxMinWidth);
-        Assert.Equal(new Thickness(10, 6), metrics.InputPadding);
+        Assert.Equal(new Thickness(12, 8), metrics.InputPadding);
         Assert.Equal(32, metrics.ComboBoxItemMinHeight);
         Assert.Equal(32, metrics.MenuItemMinHeight);
         Assert.Equal(new Thickness(12, 6), metrics.MenuItemPadding);
@@ -400,12 +400,80 @@ public sealed class WclThemeTests
         Assert.Contains(nativeControls, control => control is WclTextBox);
         var galleryTitle = Assert.Single(nativeControls.OfType<TextBlock>(), text => text.Text == "WCL theme gallery");
         var buttonsHeading = Assert.Single(nativeControls.OfType<TextBlock>(), text => text.Text == "Buttons");
-        Assert.Equal(26, galleryTitle.FontSize);
+        Assert.Equal(28, galleryTitle.FontSize);
         Assert.Equal(FontWeight.SemiBold, galleryTitle.FontWeight);
+        Assert.Contains("Segoe UI Variable", galleryTitle.FontFamily.ToString(), StringComparison.Ordinal);
         Assert.Equal(18, buttonsHeading.FontSize);
         Assert.Equal(FontWeight.SemiBold, buttonsHeading.FontWeight);
 
         window.Close();
+    }
+
+    [Fact]
+    public void ThemeGalleryRemainsScrollableAndFlyoutReachableAtNarrowWindowWidth()
+    {
+        var samplePath = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "../../../../Wcl.PreviewHost/Samples/ThemeGallery.xaml"));
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.ParseFile(samplePath));
+        window.Width = 360;
+        window.Height = 420;
+        window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var scrollViewer = Assert.Single(window.GetVisualDescendants().OfType<WclScrollViewer>());
+            scrollViewer.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(ScrollBarVisibility.Disabled, scrollViewer.HorizontalScrollBarVisibility);
+            Assert.Equal(ScrollBarVisibility.Auto, scrollViewer.VerticalScrollBarVisibility);
+            Assert.True(scrollViewer.Viewport.Width > 0);
+            var narrowViewportWidth = scrollViewer.Viewport.Width;
+            Assert.True(scrollViewer.Extent.Height > scrollViewer.Viewport.Height);
+            Assert.True(scrollViewer.Extent.Width <= scrollViewer.Viewport.Width + 1,
+                $"Gallery content width {scrollViewer.Extent.Width} exceeded viewport {scrollViewer.Viewport.Width}.");
+
+            var primaryAction = Assert.Single(window.GetVisualDescendants().OfType<WclButton>(),
+                button => button.Name == "PrimaryAction");
+            Assert.Equal(136, primaryAction.Bounds.Width);
+            Assert.Equal(36, primaryAction.Bounds.Height);
+
+            var flyoutButton = Assert.Single(window.GetVisualDescendants().OfType<WclButton>(),
+                button => button.Name == "FlyoutTrigger");
+            Assert.NotNull(flyoutButton.Flyout);
+
+            scrollViewer.ScrollToEnd();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(scrollViewer.Offset.Y > 0);
+            var buttonOrigin = flyoutButton.TranslatePoint(new Point(0, 0), scrollViewer);
+            Assert.NotNull(buttonOrigin);
+            Assert.True(buttonOrigin.Value.Y >= 0,
+                $"Flyout trigger started above the viewport: y={buttonOrigin.Value.Y}, height={flyoutButton.Bounds.Height}, viewport={scrollViewer.Viewport.Height}, offset={scrollViewer.Offset.Y}.");
+            Assert.True(buttonOrigin.Value.Y + flyoutButton.Bounds.Height <= scrollViewer.Viewport.Height + 1,
+                $"Flyout trigger ended below the viewport: y={buttonOrigin.Value.Y}, height={flyoutButton.Bounds.Height}, viewport={scrollViewer.Viewport.Height}, offset={scrollViewer.Offset.Y}.");
+
+            window.Width = 720;
+            window.Height = 600;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(scrollViewer.Viewport.Width > narrowViewportWidth + 100,
+                "The content viewport should follow a wider window instead of retaining a stale fixed width.");
+            Assert.True(scrollViewer.Extent.Width <= scrollViewer.Viewport.Width + 1,
+                $"The resized gallery overflows horizontally: extent={scrollViewer.Extent.Width}, viewport={scrollViewer.Viewport.Width}.");
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Fact]
@@ -450,6 +518,7 @@ public sealed class WclThemeTests
         Assert.Equal(button.Background, surface.Background);
         Assert.Equal(36d, button.MinHeight);
         Assert.Equal(80d, button.MinWidth);
+        Assert.Contains("Segoe UI Variable", button.FontFamily.ToString(), StringComparison.Ordinal);
         Assert.Equal(HorizontalAlignment.Center, button.HorizontalContentAlignment);
         Assert.Equal(VerticalAlignment.Center, button.VerticalContentAlignment);
         Assert.Equal(HorizontalAlignment.Center, presenter.HorizontalAlignment);
@@ -477,8 +546,8 @@ public sealed class WclThemeTests
         Assert.Equal(0d, checkmark.Opacity);
         Assert.Equal(HorizontalAlignment.Center, checkmark.HorizontalAlignment);
         Assert.Equal(VerticalAlignment.Center, checkmark.VerticalAlignment);
-        Assert.Equal(14d, checkmark.Width);
-        Assert.Equal(14d, checkmark.Height);
+        Assert.Equal(12d, checkmark.Width);
+        Assert.Equal(12d, checkmark.Height);
         Assert.Equal(Stretch.Uniform, checkmark.Stretch);
         Assert.Equal(new Thickness(0), checkmark.Margin);
         Assert.Equal(new Thickness(8, 4), checkBox.Padding);
@@ -534,11 +603,11 @@ public sealed class WclThemeTests
 
         Assert.Contains("wcl-combo-box", comboBox.Classes);
         Assert.Equal(1, comboBox.SelectedIndex);
-        Assert.Equal(new Thickness(10, 6), comboBox.Padding);
+        Assert.Equal(new Thickness(12, 8), comboBox.Padding);
         var selectedValuePresenter = Assert.Single(
             comboBox.GetVisualDescendants().OfType<ContentControl>(),
             control => control.Name == "ContentPresenter");
-        Assert.Equal(new Thickness(10, 6), selectedValuePresenter.Padding);
+        Assert.Equal(new Thickness(12, 8), selectedValuePresenter.Padding);
         Assert.Equal(HorizontalAlignment.Left, selectedValuePresenter.HorizontalContentAlignment);
         Assert.Equal(VerticalAlignment.Center, selectedValuePresenter.VerticalContentAlignment);
         Assert.Equal(new Thickness(1), comboBox.BorderThickness);
@@ -595,11 +664,11 @@ public sealed class WclThemeTests
         Assert.Equal(global::Avalonia.Media.TextWrapping.Wrap, textBox.TextWrapping);
         Assert.Equal(0, textBox.SelectionStart);
         Assert.Equal(8, textBox.SelectionEnd);
-        Assert.Equal(new Thickness(10, 6), textBox.Padding);
+        Assert.Equal(new Thickness(12, 8), textBox.Padding);
         var textScrollViewer = Assert.Single(
             textBox.GetVisualDescendants().OfType<ScrollViewer>(),
             scrollViewer => scrollViewer.Name == "PART_ScrollViewer");
-        Assert.Equal(new Thickness(10, 6), textScrollViewer.Padding);
+        Assert.Equal(new Thickness(12, 8), textScrollViewer.Padding);
         Assert.Equal(new Thickness(1), textBox.BorderThickness);
         Assert.Equal(new CornerRadius(4), textBox.CornerRadius);
         Assert.Equal(
