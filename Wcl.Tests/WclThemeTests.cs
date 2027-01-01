@@ -64,6 +64,8 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(12, 6), metrics.MenuItemPadding);
         Assert.Equal(new Thickness(12, 8), metrics.ListGroupHeaderPadding);
         Assert.Equal(new Thickness(12, 8), metrics.GridViewHeaderPadding);
+        Assert.Equal(new Thickness(4), metrics.ListViewPadding);
+        Assert.Equal(new Thickness(12, 10, 28, 10), metrics.ScrollViewerPadding);
         Assert.Equal(new CornerRadius(4), metrics.ControlCornerRadius);
         Assert.Equal(new CornerRadius(3), metrics.ItemCornerRadius);
         Assert.Equal(new Thickness(1), metrics.BorderThickness);
@@ -82,6 +84,8 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.GridViewHeaderPadding"]));
+        Assert.Equal(new Thickness(4), Assert.IsType<Thickness>(application.Resources["Wcl.ListViewPadding"]));
+        Assert.Equal(new Thickness(12, 10, 28, 10), Assert.IsType<Thickness>(application.Resources["Wcl.ScrollViewerPadding"]));
         Assert.Equal(new CornerRadius(4), Assert.IsType<CornerRadius>(application.Resources["Wcl.ControlCornerRadius"]));
         Assert.Equal(new Thickness(1), Assert.IsType<Thickness>(application.Resources["Wcl.BorderThickness"]));
         Assert.Equal(new Thickness(2), Assert.IsType<Thickness>(application.Resources["Wcl.FocusBorderThickness"]));
@@ -120,6 +124,7 @@ public sealed class WclThemeTests
         scrollViewer.ApplyTemplate();
 
         Assert.Equal(new Thickness(1), listView.BorderThickness);
+        Assert.Equal(new Thickness(4), listView.Padding);
         Assert.Equal(new CornerRadius(4), listView.CornerRadius);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color,
@@ -127,6 +132,7 @@ public sealed class WclThemeTests
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color,
             Assert.IsType<SolidColorBrush>(scrollViewer.Background).Color);
+        Assert.Equal(new Thickness(12, 10, 28, 10), scrollViewer.Padding);
 
         window.Close();
     }

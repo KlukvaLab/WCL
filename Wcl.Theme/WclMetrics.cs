@@ -20,6 +20,8 @@ public sealed record WclMetrics(
     Thickness MenuItemPadding,
     Thickness ListGroupHeaderPadding,
     Thickness GridViewHeaderPadding,
+    Thickness ListViewPadding,
+    Thickness ScrollViewerPadding,
     CornerRadius ControlCornerRadius,
     CornerRadius ItemCornerRadius,
     Thickness BorderThickness,
@@ -43,6 +45,10 @@ public sealed record WclMetrics(
         MenuItemPadding: new Thickness(12, 6),
         ListGroupHeaderPadding: new Thickness(12, 8),
         GridViewHeaderPadding: new Thickness(12, 8),
+        ListViewPadding: new Thickness(4),
+        // Reserve a stable right-side content gutter so overlay-style scrollbars do not
+        // visually collide with the final column of text or controls.
+        ScrollViewerPadding: new Thickness(12, 10, 28, 10),
         ControlCornerRadius: new CornerRadius(4),
         ItemCornerRadius: new CornerRadius(3),
         BorderThickness: new Thickness(1),

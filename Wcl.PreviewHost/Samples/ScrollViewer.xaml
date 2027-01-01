@@ -3,6 +3,7 @@
     <StackPanel Margin="24" Spacing="12">
         <TextBlock Text="ScrollViewer delegates scrolling mechanics to Avalonia." />
         <ScrollViewer Height="210"
+                      Padding="12,10,28,10"
                       HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Visible">
             <StackPanel Spacing="8">

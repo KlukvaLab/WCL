@@ -67,6 +67,8 @@ public static class WclTheme
         application.Resources["Wcl.MenuItemPadding"] = metrics.MenuItemPadding;
         application.Resources["Wcl.ListGroupHeaderPadding"] = metrics.ListGroupHeaderPadding;
         application.Resources["Wcl.GridViewHeaderPadding"] = metrics.GridViewHeaderPadding;
+        application.Resources["Wcl.ListViewPadding"] = metrics.ListViewPadding;
+        application.Resources["Wcl.ScrollViewerPadding"] = metrics.ScrollViewerPadding;
         application.Resources["Wcl.ControlCornerRadius"] = metrics.ControlCornerRadius;
         application.Resources["Wcl.ItemCornerRadius"] = metrics.ItemCornerRadius;
         application.Resources["Wcl.BorderThickness"] = metrics.BorderThickness;
@@ -365,7 +367,8 @@ public static class WclTheme
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.BorderBrushProperty, themeState.Border),
                 new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
-                new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius)
+                new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
+                new Setter(TemplatedControl.PaddingProperty, metrics.ListViewPadding)
             }
             });
 
@@ -417,7 +420,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
-                new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground)
+                new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
+                new Setter(TemplatedControl.PaddingProperty, metrics.ScrollViewerPadding)
             }
             });
 

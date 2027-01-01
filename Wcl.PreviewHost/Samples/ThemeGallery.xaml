@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         Title="WCL Theme Gallery" Width="760" Height="760" MinWidth="560" MinHeight="520">
-    <ScrollViewer Margin="20">
+    <ScrollViewer Margin="20" Padding="12,10,28,10">
         <StackPanel Spacing="18">
             <StackPanel Spacing="4">
                 <TextBlock Text="WCL theme gallery" FontSize="26" FontWeight="SemiBold" />
