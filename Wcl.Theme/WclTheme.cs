@@ -122,6 +122,10 @@ public static class WclTheme
         application.Resources["Wcl.OverlayCornerRadius"] = metrics.OverlayCornerRadius;
         application.Resources["Wcl.OverlayElevation"] = metrics.OverlayElevation;
         application.Resources["Wcl.OverlayShadow"] = metrics.OverlayShadow;
+        application.Resources["Wcl.ToolTipPadding"] = metrics.ToolTipPadding;
+        application.Resources["Wcl.ToolTipCornerRadius"] = metrics.ToolTipCornerRadius;
+        application.Resources["Wcl.ToolTipElevation"] = metrics.ToolTipElevation;
+        application.Resources["Wcl.ToolTipShadow"] = metrics.ToolTipShadow;
         application.Resources["Wcl.BorderThickness"] = metrics.BorderThickness;
         application.Resources["Wcl.FocusBorderThickness"] = metrics.FocusBorderThickness;
 
@@ -164,6 +168,29 @@ public static class WclTheme
                     new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                     new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight)
                 }
+            });
+
+            // Tooltips use the same semantic surface/foreground as other transient UI,
+            // but keep a quieter frame and a lower elevation than Flyouts.
+            themeStyles.Add(new Style(selector => selector.OfType<ToolTip>())
+            {
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.Border),
+                    new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
+                    new Setter(TemplatedControl.PaddingProperty, metrics.ToolTipPadding),
+                    new Setter(TemplatedControl.CornerRadiusProperty, metrics.ToolTipCornerRadius),
+                    new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
+                    new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                    new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight)
+                }
+            });
+
+            themeStyles.Add(new Style(selector => selector.OfType<ToolTip>().Template().OfType<Border>())
+            {
+                Setters = { new Setter(Border.BoxShadowProperty, metrics.ToolTipShadow) }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<Border>().Class("wcl-menu-submenu-presenter"))
@@ -887,6 +914,7 @@ public static class WclTheme
             AddFontStyle(FontStyle(selector => selector!.OfType<WclCheckBox>(), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ComboBox>().Class("wcl-combo-box"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<FlyoutPresenter>().Class("wcl-flyout-presenter"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<ToolTip>(), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ComboBoxItem>().Class("wcl-combo-box-item"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), fontFamily, TemplatedControl.FontFamilyProperty));
@@ -930,6 +958,7 @@ public static class WclTheme
             AddScaledStyle(selector => selector!.OfType<WclCheckBox>(), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ComboBox>().Class("wcl-combo-box"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<FlyoutPresenter>().Class("wcl-flyout-presenter"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<ToolTip>(), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ComboBoxItem>().Class("wcl-combo-box-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);

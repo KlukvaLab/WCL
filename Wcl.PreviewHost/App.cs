@@ -224,6 +224,12 @@ internal sealed class App : Application
         if (selector is null)
             return;
 
+        var primaryAction = window.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button => button.Name == "PrimaryAction");
+        if (primaryAction is not null)
+            ToolTip.SetTip(primaryAction, "Example tooltip styled by WCL.");
+
         EventHandler<SelectionChangedEventArgs> handler = (_, _) =>
             Dispatcher.UIThread.Post(() =>
             {

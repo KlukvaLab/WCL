@@ -1068,7 +1068,7 @@ public sealed class WclThemeTests
             var overriddenStyleCounts = styleGroups.Select(group => group.Count).ToArray();
             var changedGroups = overriddenStyleCounts
                 .Select((count, index) => (count, index))
-                .Where(entry => entry.count == baselineStyleCounts[entry.index] + 12)
+                .Where(entry => entry.count == baselineStyleCounts[entry.index] + 13)
                 .ToArray();
             Assert.Single(changedGroups);
             Assert.Equal(baselineStyleCounts.Where((_, index) => index != changedGroups[0].index),
@@ -1169,7 +1169,7 @@ public sealed class WclThemeTests
             Assert.Equal(21, Assert.IsType<double>(application.Resources["Wcl.BodyFontSize"]));
             Assert.Equal(42, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Title.FontSize"]));
             Assert.Equal(54, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Title.LineHeight"]));
-            Assert.Equal(baselineStyleCount + 14, styleGroups.Sum(styles => styles.Count));
+            Assert.Equal(baselineStyleCount + 15, styleGroups.Sum(styles => styles.Count));
 
             var scaledRuntimeResources = WclTheme.CreateRuntimeResources(1.5);
             Assert.True(scaledRuntimeResources.TryGetValue("Wcl.TypeRamp.Title.FontSize", out var scaledTitleSize));
@@ -1183,7 +1183,7 @@ public sealed class WclThemeTests
             Assert.Equal(25, body.LineHeight);
             Assert.Equal(25, textBox.LineHeight);
             Assert.Equal(44, explicitLineHeightTextBox.LineHeight);
-            Assert.Equal(baselineStyleCount + 14, styleGroups.Sum(styles => styles.Count));
+            Assert.Equal(baselineStyleCount + 15, styleGroups.Sum(styles => styles.Count));
 
             var createdLater = new TextBlock { Text = "Created later" };
             panel.Children.Add(createdLater);
@@ -1272,6 +1272,126 @@ public sealed class WclThemeTests
             window.Close();
             Dispatcher.UIThread.RunJobs();
             application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void WclToolTipUsesTransientSurfaceGeometryAndLiveThemeTypography()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.SetHighContrast(application, false);
+        WclTheme.SetTextScale(application, 1.0);
+        WclTheme.SetFontFamily(application, null);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var toolTip = new ToolTip { Content = "Primary action details" };
+        var window = new Window
+        {
+            Width = 320,
+            Height = 180,
+            Content = toolTip
+        };
+
+        window.Show();
+        toolTip.ApplyTemplate();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            Assert.Same(application.Resources["Wcl.Surface"], toolTip.Background);
+            Assert.Same(application.Resources["Wcl.Foreground"], toolTip.Foreground);
+            Assert.Same(application.Resources["Wcl.Border"], toolTip.BorderBrush);
+            Assert.Equal(new Thickness(1), toolTip.BorderThickness);
+            Assert.Equal(new Thickness(8, 4), toolTip.Padding);
+            Assert.Equal(new CornerRadius(4), toolTip.CornerRadius);
+            Assert.Equal(14, toolTip.FontSize);
+            Assert.Equal(FontWeight.Normal, toolTip.FontWeight);
+            Assert.Equal(16d, Assert.IsType<double>(application.Resources["Wcl.ToolTipElevation"]));
+            Assert.Equal(new Thickness(8, 4), Assert.IsType<Thickness>(application.Resources["Wcl.ToolTipPadding"]));
+
+            var tooltipBorders = toolTip.GetVisualDescendants().OfType<Border>().ToArray();
+            Assert.NotEmpty(tooltipBorders);
+            Assert.All(tooltipBorders, border =>
+                Assert.Equal(new BoxShadows(BoxShadow.Parse("0 2 8 0 #40000000")), border.BoxShadow));
+
+            var background = Assert.IsAssignableFrom<SolidColorBrush>(toolTip.Background);
+            var foreground = Assert.IsAssignableFrom<SolidColorBrush>(toolTip.Foreground);
+            WclTheme.SetHighContrast(application, true);
+            Assert.Equal(Colors.White, background.Color);
+            Assert.Equal(Colors.Black, foreground.Color);
+
+            WclTheme.Apply(application, WclThemeVariant.Dark);
+            Assert.Equal(Colors.Black, background.Color);
+            Assert.Equal(Colors.White, foreground.Color);
+
+            WclTheme.SetTextScale(application, 2.0);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(28, toolTip.FontSize);
+            WclTheme.SetFontFamily(application, FontFamily.Parse("Inter"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Inter", toolTip.FontFamily.FamilyNames.Single());
+
+            WclTheme.SetTextScale(application, 1.0);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(14, toolTip.FontSize);
+        }
+        finally
+        {
+            WclTheme.SetTextScale(application, 1.0);
+            WclTheme.SetFontFamily(application, null);
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.Apply(application, WclThemeVariant.Light);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void WclToolTipAttachedPropertyOpensTheStyledNativePopup()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        WclTheme.SetHighContrast(application, false);
+        WclTheme.SetTextScale(application, 1.0);
+        WclTheme.SetFontFamily(application, null);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+
+        var trigger = new Button { Content = "Run" };
+        ToolTip.SetTip(trigger, "WCL popup tooltip");
+        var window = new Window { Width = 320, Height = 180, Content = trigger };
+
+        try
+        {
+            window.Show();
+            ToolTip.SetIsOpen(trigger, true);
+            Dispatcher.UIThread.RunJobs();
+
+            var toolTip = Assert.Single(window.GetVisualDescendants().OfType<ToolTip>());
+            Assert.Equal("WCL popup tooltip", ToolTip.GetTip(trigger));
+            Assert.Same(application.Resources["Wcl.Surface"], toolTip.Background);
+            Assert.Same(application.Resources["Wcl.Foreground"], toolTip.Foreground);
+            Assert.Same(application.Resources["Wcl.Border"], toolTip.BorderBrush);
+            Assert.Equal(new Thickness(8, 4), toolTip.Padding);
+            Assert.Equal(new CornerRadius(4), toolTip.CornerRadius);
+            Assert.Contains(toolTip.GetVisualDescendants().OfType<Border>(), border =>
+                border.BoxShadow == new BoxShadows(BoxShadow.Parse("0 2 8 0 #40000000")));
+        }
+        finally
+        {
+            ToolTip.SetIsOpen(trigger, false);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.SetTextScale(application, 1.0);
+            WclTheme.SetFontFamily(application, null);
+            WclTheme.Apply(application, WclThemeVariant.Light);
         }
     }
 

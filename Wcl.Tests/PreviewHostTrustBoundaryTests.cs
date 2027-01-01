@@ -79,6 +79,7 @@ public sealed class PreviewHostTrustBoundaryTests
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
                     <TextBlock Text="Sample" />
+                    <Button Name="PrimaryAction" Content="Run" />
                     <ComboBox Name="FontFamilySelector" SelectedIndex="0">
                         <ComboBoxItem Content="WCL automatic fallback" />
                         <ComboBoxItem Content="Segoe UI Variable" />
@@ -104,6 +105,8 @@ public sealed class PreviewHostTrustBoundaryTests
         try
         {
             var disabledCombo = Assert.Single(disabledWindow.GetVisualDescendants().OfType<ComboBox>());
+            var disabledButton = Assert.Single(disabledWindow.GetVisualDescendants().OfType<Button>());
+            Assert.Null(ToolTip.GetTip(disabledButton));
             Assert.Equal(9, disabledCombo.Items.Count);
             disabledCombo.SelectedIndex = 8;
             Assert.Equal("Segoe UI Variable", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
@@ -123,6 +126,8 @@ public sealed class PreviewHostTrustBoundaryTests
         {
             Assert.Equal(1, openedCount);
             var enabledCombo = Assert.Single(enabledWindow.GetVisualDescendants().OfType<ComboBox>());
+            var enabledButton = Assert.Single(enabledWindow.GetVisualDescendants().OfType<Button>());
+            Assert.Equal("Example tooltip styled by WCL.", ToolTip.GetTip(enabledButton));
             Assert.Equal("FontFamilySelector", enabledCombo.Name);
             Assert.Equal(9, enabledCombo.Items.Count);
             enabledCombo.SelectedIndex = 8;

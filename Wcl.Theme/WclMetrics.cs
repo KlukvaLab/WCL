@@ -39,6 +39,19 @@ public sealed record WclMetrics(
     public Thickness CheckBoxOutlineInset { get; init; } =
         new(WclCheckBox.DefaultHorizontalInset, 0);
 
+    /// <summary>Gets the inner spacing for short transient tooltip content.</summary>
+    public Thickness ToolTipPadding { get; init; } = new(8, 4);
+
+    /// <summary>Gets the corner radius used by transient tooltip surfaces.</summary>
+    public CornerRadius ToolTipCornerRadius { get; init; } = new(4);
+
+    /// <summary>Gets the nominal design elevation for tooltip surfaces, in epx.</summary>
+    public double ToolTipElevation { get; init; } = 16;
+
+    /// <summary>Gets the restrained shadow used to separate tooltips from their host surface.</summary>
+    public BoxShadows ToolTipShadow { get; init; } =
+        new(BoxShadow.Parse("0 2 8 0 #40000000"));
+
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>
     public static WclMetrics Default { get; } = new(
         ButtonMinHeight: 36,
