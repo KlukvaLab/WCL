@@ -2,13 +2,14 @@ using Wcl.Theme;
 
 namespace Wcl.PreviewHost;
 
-internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents)
+internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents, bool ForceHighContrast)
 {
     public static PreviewOptions Parse(IReadOnlyList<string> args)
     {
         string? path = null;
         var theme = WclThemeVariant.Light;
         var allowDocumentEvents = false;
+        var forceHighContrast = false;
 
         for (var index = 0; index < args.Count; index++)
         {
@@ -22,6 +23,10 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
 
                 case "--allow-document-events":
                     allowDocumentEvents = true;
+                    break;
+
+                case "--high-contrast":
+                    forceHighContrast = true;
                     break;
 
                 case "--theme":
@@ -51,6 +56,6 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
         }
 
         path ??= Path.Combine(AppContext.BaseDirectory, "Samples", "Hello.xaml");
-        return new PreviewOptions(Path.GetFullPath(path), theme, allowDocumentEvents);
+        return new PreviewOptions(Path.GetFullPath(path), theme, allowDocumentEvents, forceHighContrast);
     }
 }

@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -17,6 +19,7 @@ internal sealed class App : Application
     public static string XamlPath { get; set; } = string.Empty;
     public static WclThemeVariant Theme { get; set; } = WclThemeVariant.Light;
     public static bool AllowDocumentEvents { get; set; }
+    public static bool ForceHighContrast { get; set; }
     public static PreviewSessionLog? SessionLog { get; set; }
     private readonly PreviewHostFailureState _failureState = new();
     private readonly CancellationTokenSource _accentLifetime = new();
@@ -26,6 +29,9 @@ internal sealed class App : Application
     {
         Styles.Add(new FluentTheme());
         WclTheme.Apply(this, Theme);
+        if (ForceHighContrast)
+            WclTheme.SetHighContrast(this, true);
+        LogThemePaletteState("after application initialization");
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -108,9 +114,22 @@ internal sealed class App : Application
             _systemAccentProvider = provider;
             provider.AccentColorChanged += ApplySystemAccent;
             WclTheme.SetAccentColor(this, provider.CurrentAccentColor);
+            LogThemePaletteState("after initial system accent");
             SessionLog?.Write("INFO", provider.CurrentAccentColor is null
                 ? "System accent portal has no accent-color value; using the built-in WCL accent."
                 : $"Using system accent color {provider.CurrentAccentColor.Value} from the XDG Desktop Portal.");
+
+            if (ForceHighContrast)
+            {
+                SessionLog?.Write("INFO", "High-contrast mode is forced by the PreviewHost --high-contrast option.");
+            }
+            else
+            {
+                provider.HighContrastPreferenceChanged += ApplySystemHighContrastPreference;
+                var highContrast = provider.CurrentHighContrastPreference == true;
+                WclTheme.SetHighContrast(this, highContrast);
+                SessionLog?.Write("INFO", $"XDG Desktop Portal contrast preference: {(highContrast ? "higher contrast" : "no higher-contrast preference")}.");
+            }
         }
         catch (OperationCanceledException) when (_accentLifetime.IsCancellationRequested)
         {
@@ -120,6 +139,31 @@ internal sealed class App : Application
         {
             SessionLog?.Write("WARN", "Could not initialize the system accent portal; using the built-in WCL accent.", exception);
         }
+    }
+
+    private void LogThemePaletteState(string stage)
+    {
+        var highContrast = Resources["Wcl.HighContrast"];
+        var selection = (SolidColorBrush)Resources["Wcl.Selection"]!;
+        var selectionForeground = (SolidColorBrush)Resources["Wcl.SelectionForeground"]!;
+        SessionLog?.Write(
+            "INFO",
+            $"WCL palette {stage}: HighContrast={highContrast}; Selection={selection.Color}; SelectionForeground={selectionForeground.Color}.");
+    }
+
+    private void ApplySystemHighContrastPreference(bool? preference)
+    {
+        if (ForceHighContrast || _accentLifetime.IsCancellationRequested)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_accentLifetime.IsCancellationRequested || ForceHighContrast)
+                return;
+
+            WclTheme.SetHighContrast(this, preference == true);
+            LogThemePaletteState("after portal contrast update");
+        });
     }
 
     private void ApplySystemAccent(Avalonia.Media.Color? color)

@@ -70,7 +70,10 @@ public static class WclTheme
         var bodyFontWeight = ToAvaloniaFontWeight(bodyTypography.FontWeight);
         var strongFontWeight = ToAvaloniaFontWeight(strongTypography.FontWeight);
         var systemAccentColor = themeState.SystemAccentColor;
-        themeState.UpdatePalette(variant, WclPalette.For(variant, systemAccentColor), systemAccentColor);
+        themeState.UpdatePalette(
+            variant,
+            WclPalette.For(variant, systemAccentColor, themeState.HighContrast),
+            systemAccentColor);
         var themeStyles = themeState.Styles;
 
         application.Resources["Wcl.WindowBackground"] = themeState.WindowBackground;
@@ -90,6 +93,7 @@ public static class WclTheme
         application.Resources["Wcl.Selection"] = themeState.Selection;
         application.Resources["Wcl.SelectionForeground"] = themeState.SelectionForeground;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
+        application.Resources["Wcl.HighContrast"] = themeState.HighContrast;
         application.Resources["Wcl.FontFamily"] = themeState.FontFamilyOverride ?? DefaultFontFamily;
         UpdateTypographyResources(application, typeRamp, themeState.TextScale);
         application.Resources["Wcl.ButtonMinHeight"] = metrics.ButtonMinHeight;
@@ -539,11 +543,12 @@ public static class WclTheme
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item"))
             {
                 Setters =
             {
                 new Setter(Control.FocusAdornerProperty, null),
+                new Setter(TemplatedControl.TemplateProperty, CreateListViewItemTemplate()),
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
@@ -557,12 +562,12 @@ public static class WclTheme
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item").Class(":pointerover"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":pointerover"))
             {
                 Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.HoverSurface) }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item").Class(":selected"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":selected"))
             {
                 Setters =
             {
@@ -571,7 +576,7 @@ public static class WclTheme
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item").Class(":focus-visible"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":focus-visible"))
             {
                 Setters =
             {
@@ -580,7 +585,7 @@ public static class WclTheme
             }
             });
 
-            themeStyles.Add(new Style(selector => selector.OfType<ListBoxItem>().Class("wcl-list-view-item").Class(":disabled"))
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":disabled"))
             {
                 Setters = { new Setter(Visual.OpacityProperty, 0.5d) }
             });
@@ -617,7 +622,7 @@ public static class WclTheme
                 new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
                 new Setter(TextBox.CaretBrushProperty, themeState.Accent),
                 new Setter(TextBox.SelectionBrushProperty, themeState.Selection),
-                new Setter(TextBox.SelectionForegroundBrushProperty, Brushes.White)
+                new Setter(TextBox.SelectionForegroundBrushProperty, themeState.SelectionForeground)
             }
             });
 
@@ -729,6 +734,20 @@ public static class WclTheme
         }
     }
 
+    /// <summary>Enables or disables WCL's high-contrast palette without changing the Light/Dark variant.</summary>
+    /// <remarks>Call on Avalonia's UI thread after applying a WCL theme. Existing themed controls update in place.</remarks>
+    public static void SetHighContrast(Application application, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (!Dispatcher.UIThread.CheckAccess())
+            throw new InvalidOperationException("High-contrast updates must run on the Avalonia UI thread.");
+        if (!ApplicationThemeStates.TryGetValue(application, out var themeState))
+            throw new InvalidOperationException("Apply a WCL theme before setting high contrast.");
+
+        themeState.SetHighContrast(enabled);
+        application.Resources["Wcl.HighContrast"] = enabled;
+    }
+
     /// <summary>Applies an optional system accent to the existing theme brushes.</summary>
     /// <remarks>Call on Avalonia's UI thread. Passing null restores the built-in theme accent.</remarks>
     public static void SetAccentColor(Application application, Color? systemAccentColor)
@@ -787,6 +806,7 @@ public static class WclTheme
         private Color? _systemAccentColor;
 
         public Color? SystemAccentColor => _systemAccentColor;
+        public bool HighContrast { get; private set; }
 
         public void SetFontFamily(FontFamily? fontFamily)
         {
@@ -822,7 +842,7 @@ public static class WclTheme
             AddFontStyle(FontStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ComboBoxItem>().Class("wcl-combo-box-item"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), fontFamily, TemplatedControl.FontFamilyProperty));
-            AddFontStyle(FontStyle(selector => selector!.OfType<ListBoxItem>().Class("wcl-list-view-item"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<WclListViewItem>().Class("wcl-list-view-item"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ScrollViewer>().Class("wcl-scroll-viewer"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"), fontFamily, TemplatedControl.FontFamilyProperty));
         }
@@ -865,7 +885,7 @@ public static class WclTheme
             AddScaledStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ComboBoxItem>().Class("wcl-combo-box-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
-            AddScaledStyle(selector => selector!.OfType<ListBoxItem>().Class("wcl-list-view-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<WclListViewItem>().Class("wcl-list-view-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ScrollViewer>().Class("wcl-scroll-viewer"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"),
                 TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body, TextBox.LineHeightProperty);
@@ -896,7 +916,22 @@ public static class WclTheme
                 return;
 
             _systemAccentColor = systemAccentColor;
-            UpdateAccentBrushes(WclPalette.For(_variant, systemAccentColor));
+            UpdatePalette(
+                _variant,
+                WclPalette.For(_variant, systemAccentColor, HighContrast),
+                systemAccentColor);
+        }
+
+        public void SetHighContrast(bool enabled)
+        {
+            if (HighContrast == enabled)
+                return;
+
+            HighContrast = enabled;
+            UpdatePalette(
+                _variant,
+                WclPalette.For(_variant, _systemAccentColor, HighContrast),
+                _systemAccentColor);
         }
 
         private void UpdateAccentBrushes(WclPalette palette)
@@ -1012,6 +1047,27 @@ public static class WclTheme
                     Children = { indicator, contentPresenter }
                 }
             };
+        });
+
+    private static FuncControlTemplate<ListBoxItem> CreateListViewItemTemplate() =>
+        new((item, _) => new Border
+        {
+            Name = "PART_Surface",
+            [!Border.BackgroundProperty] = new TemplateBinding(TemplatedControl.BackgroundProperty),
+            [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
+            [!Border.BorderThicknessProperty] = new TemplateBinding(TemplatedControl.BorderThicknessProperty),
+            [!Border.CornerRadiusProperty] = new TemplateBinding(TemplatedControl.CornerRadiusProperty),
+            [!Border.PaddingProperty] = new TemplateBinding(TemplatedControl.PaddingProperty),
+            Child = new ContentPresenter
+            {
+                Name = "PART_ContentPresenter",
+                [!ContentPresenter.ContentProperty] = new TemplateBinding(ContentControl.ContentProperty),
+                [!ContentPresenter.ContentTemplateProperty] = new TemplateBinding(ContentControl.ContentTemplateProperty),
+                [!ContentPresenter.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty),
+                [!ContentPresenter.HorizontalAlignmentProperty] = new TemplateBinding(ContentControl.HorizontalContentAlignmentProperty),
+                [!ContentPresenter.VerticalAlignmentProperty] = new TemplateBinding(ContentControl.VerticalContentAlignmentProperty),
+                RecognizesAccessKey = true
+            }
         });
 
     private static FuncControlTemplate<WclButton> CreateButtonTemplate() =>

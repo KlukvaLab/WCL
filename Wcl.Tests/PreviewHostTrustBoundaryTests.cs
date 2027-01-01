@@ -29,9 +29,13 @@ public sealed class PreviewHostTrustBoundaryTests
     {
         var defaults = PreviewOptions.Parse(["--xaml", "view.xaml"]);
         Assert.False(defaults.AllowDocumentEvents);
+        Assert.False(defaults.ForceHighContrast);
 
         var enabled = PreviewOptions.Parse(["--xaml", "view.xaml", "--allow-document-events"]);
         Assert.True(enabled.AllowDocumentEvents);
+
+        var highContrast = PreviewOptions.Parse(["--xaml", "view.xaml", "--high-contrast"]);
+        Assert.True(highContrast.ForceHighContrast);
     }
 
     [Fact]

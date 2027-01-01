@@ -32,6 +32,61 @@ public sealed record WclPalette(
         _ => throw new ArgumentOutOfRangeException(nameof(variant))
     };
 
+    /// <summary>
+    /// Returns the regular palette with the optional system accent replacing only accent-derived tokens,
+    /// or the dedicated high-contrast palette when the host requests increased contrast.
+    /// </summary>
+    public static WclPalette For(
+        WclThemeVariant variant,
+        Color? systemAccentColor,
+        bool highContrast) =>
+        highContrast
+            ? ForHighContrast(variant, systemAccentColor)
+            : For(variant, systemAccentColor);
+
+    /// <summary>
+    /// Creates a high-contrast palette with a monochrome surface/foreground pair and an accent
+    /// that remains distinguishable from the surface. An unsuitable system accent is replaced
+    /// by a high-contrast variant default.
+    /// </summary>
+    public static WclPalette ForHighContrast(WclThemeVariant variant, Color? systemAccentColor = null)
+    {
+        var dark = variant switch
+        {
+            WclThemeVariant.Light => false,
+            WclThemeVariant.Dark => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(variant))
+        };
+        var surface = dark ? Colors.Black : Colors.White;
+        var foreground = dark ? Colors.White : Colors.Black;
+        var fallbackAccent = dark
+            ? Color.Parse("#FF00FFFF")
+            : Color.Parse("#FF0000AA");
+        var accent = systemAccentColor is { } supplied &&
+                     ContrastRatio(supplied, surface) >= 3d &&
+                     ContrastRatio(GetContrastingForeground(supplied), supplied) >= 4.5d
+            ? supplied
+            : fallbackAccent;
+        var hover = dark ? BlendTowardWhite(accent, 0.20d) : ScaleRgb(accent, 0.82d);
+        var pressed = dark ? BlendTowardWhite(accent, 0.40d) : ScaleRgb(accent, 0.68d);
+
+        return new WclPalette(
+            WindowBackground: ToHex(surface),
+            Surface: ToHex(surface),
+            Foreground: ToHex(foreground),
+            Accent: ToHex(accent),
+            AccentHover: ToHex(hover),
+            AccentPressed: ToHex(pressed),
+            AccentForeground: ToHex(GetContrastingForeground(accent)),
+            Border: ToHex(foreground),
+            HoverSurface: dark ? "#FF282828" : "#FFE6E6E6",
+            PressedSurface: dark ? "#FF444444" : "#FFCCCCCC",
+            DisabledSurface: dark ? "#FF1A1A1A" : "#FFF0F0F0",
+            DisabledForeground: dark ? "#FFAAAAAA" : "#FF595959",
+            Selection: ToHex(accent),
+            AccentFocusRing: ToHex(GetContrastingForeground(accent)));
+    }
+
     /// <summary>Returns a palette with the optional system accent replacing only accent-derived tokens.</summary>
     public static WclPalette For(WclThemeVariant variant, Color? systemAccentColor)
     {
@@ -61,6 +116,21 @@ public sealed record WclPalette(
         var whiteContrast = 1.05d / (luminance + 0.05d);
         var blackContrast = (luminance + 0.05d) / 0.05d;
         return whiteContrast >= blackContrast ? Colors.White : Colors.Black;
+    }
+
+    private static Color BlendTowardWhite(Color color, double amount) => Color.FromArgb(
+        color.A,
+        ToByte(color.R + ((byte.MaxValue - color.R) * amount)),
+        ToByte(color.G + ((byte.MaxValue - color.G) * amount)),
+        ToByte(color.B + ((byte.MaxValue - color.B) * amount)));
+
+    private static double ContrastRatio(Color first, Color second)
+    {
+        var firstLuminance = RelativeLuminance(first);
+        var secondLuminance = RelativeLuminance(second);
+        var lighter = Math.Max(firstLuminance, secondLuminance);
+        var darker = Math.Min(firstLuminance, secondLuminance);
+        return (lighter + 0.05d) / (darker + 0.05d);
     }
 
     private static Color ScaleRgb(Color color, double factor) => Color.FromArgb(

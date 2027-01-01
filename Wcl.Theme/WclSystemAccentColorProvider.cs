@@ -4,8 +4,8 @@ using Tmds.DBus.Protocol;
 namespace Wcl.Theme;
 
 /// <summary>
-/// Reads the optional system accent color from the XDG Desktop Portal Settings interface.
-/// The portal is read-only and may be absent or may not expose an accent color.
+/// Reads the optional system accent color and contrast preference from the XDG Desktop Portal Settings interface.
+/// The portal is read-only; individual appearance keys may be absent on older backends.
 /// </summary>
 public sealed class WclSystemAccentColorProvider : IDisposable
 {
@@ -14,10 +14,12 @@ public sealed class WclSystemAccentColorProvider : IDisposable
     private const string PortalInterface = "org.freedesktop.portal.Settings";
     private const string AppearanceNamespace = "org.freedesktop.appearance";
     private const string AccentColorKey = "accent-color";
+    private const string ContrastKey = "contrast";
 
     private readonly DBusConnection _connection;
     private IDisposable? _signalSubscription;
-    private int _signalGeneration;
+    private int _accentSignalGeneration;
+    private int _contrastSignalGeneration;
     private int _disposed;
 
     private WclSystemAccentColorProvider(DBusConnection connection) => _connection = connection;
@@ -25,8 +27,14 @@ public sealed class WclSystemAccentColorProvider : IDisposable
     /// <summary>Gets the last accent color read from the portal, or null when unset/unsupported.</summary>
     public Color? CurrentAccentColor { get; private set; }
 
+    /// <summary>Gets the host's high-contrast preference, or null when the portal does not expose it.</summary>
+    public bool? CurrentHighContrastPreference { get; private set; }
+
     /// <summary>Raised when the portal reports a new accent color. A null value means unset.</summary>
     public event Action<Color?>? AccentColorChanged;
+
+    /// <summary>Raised when the portal reports a new contrast preference. Null means unavailable.</summary>
+    public event Action<bool?>? HighContrastPreferenceChanged;
 
     /// <summary>
     /// Connects to the user session bus, subscribes to portal setting changes, and reads the
@@ -65,10 +73,17 @@ public sealed class WclSystemAccentColorProvider : IDisposable
                 flags: ObserverFlags.None,
                 state: null).ConfigureAwait(false);
 
-            var generation = Volatile.Read(ref provider._signalGeneration);
+            var accentGeneration = Volatile.Read(ref provider._accentSignalGeneration);
             var initialColor = await provider.ReadAccentColorAsync(timeout.Token).ConfigureAwait(false);
-            if (generation == Volatile.Read(ref provider._signalGeneration))
+            if (accentGeneration == Volatile.Read(ref provider._accentSignalGeneration))
                 provider.PublishAccentColor(initialColor);
+
+            var contrastGeneration = Volatile.Read(ref provider._contrastSignalGeneration);
+            var initialContrast = await provider.ReadHighContrastPreferenceAsync(
+                timeout.Token,
+                cancellationToken).ConfigureAwait(false);
+            if (contrastGeneration == Volatile.Read(ref provider._contrastSignalGeneration))
+                provider.PublishHighContrastPreference(initialContrast);
 
             return provider;
         }
@@ -115,6 +130,35 @@ public sealed class WclSystemAccentColorProvider : IDisposable
 
     private async Task<Color?> ReadAccentColorAsync(CancellationToken cancellationToken)
     {
+        var value = await ReadPortalSettingAsync(AccentColorKey, cancellationToken).ConfigureAwait(false);
+        return TryReadAccentColor(value);
+    }
+
+    private async Task<bool?> ReadHighContrastPreferenceAsync(
+        CancellationToken timeoutToken,
+        CancellationToken callerToken)
+    {
+        try
+        {
+            var value = await ReadPortalSettingAsync(ContrastKey, timeoutToken).ConfigureAwait(false);
+            return TryReadHighContrastPreference(value);
+        }
+        catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // The contrast key is newer than the original Settings portal contract.
+            // Older portal backends must not disable otherwise-working accent support.
+            return null;
+        }
+    }
+
+    private async Task<VariantValue> ReadPortalSettingAsync(
+        string key,
+        CancellationToken cancellationToken)
+    {
         MessageBuffer message;
         using (var writer = _connection.GetMessageWriter())
         {
@@ -125,17 +169,15 @@ public sealed class WclSystemAccentColorProvider : IDisposable
                 signature: "ss",
                 member: "Read");
             writer.WriteString(AppearanceNamespace);
-            writer.WriteString(AccentColorKey);
+            writer.WriteString(key);
             message = writer.CreateMessage();
         }
 
-        var value = await _connection.CallMethodAsync(
+        return await _connection.CallMethodAsync(
             message,
             static (Message message, object? _) => message.GetBodyReader().ReadVariantValue())
             .WaitAsync(cancellationToken)
             .ConfigureAwait(false);
-
-        return TryReadAccentColor(value);
     }
 
     private void OnSettingChanged(Notification<PortalSettingChange> notification)
@@ -145,14 +187,21 @@ public sealed class WclSystemAccentColorProvider : IDisposable
 
         var change = notification.Value;
         if (!string.Equals(change.Namespace, AppearanceNamespace, StringComparison.Ordinal) ||
-            !string.Equals(change.Key, AccentColorKey, StringComparison.Ordinal) ||
             Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
 
-        Interlocked.Increment(ref _signalGeneration);
-        PublishAccentColor(TryReadAccentColor(change.Value));
+        if (string.Equals(change.Key, AccentColorKey, StringComparison.Ordinal))
+        {
+            Interlocked.Increment(ref _accentSignalGeneration);
+            PublishAccentColor(TryReadAccentColor(change.Value));
+        }
+        else if (string.Equals(change.Key, ContrastKey, StringComparison.Ordinal))
+        {
+            Interlocked.Increment(ref _contrastSignalGeneration);
+            PublishHighContrastPreference(TryReadHighContrastPreference(change.Value));
+        }
     }
 
     private void PublishAccentColor(Color? color)
@@ -176,6 +225,43 @@ public sealed class WclSystemAccentColorProvider : IDisposable
                 // A consumer callback must not disconnect the D-Bus signal observer.
             }
         }
+    }
+
+    private void PublishHighContrastPreference(bool? preference)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || CurrentHighContrastPreference == preference)
+            return;
+
+        CurrentHighContrastPreference = preference;
+        var handlers = HighContrastPreferenceChanged;
+        if (handlers is null)
+            return;
+
+        foreach (Action<bool?> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(preference);
+            }
+            catch
+            {
+                // A consumer callback must not disconnect the D-Bus signal observer.
+            }
+        }
+    }
+
+    /// <summary>Maps the XDG contrast enum to its supported high-contrast preference.</summary>
+    /// <remarks>Per the portal specification, unknown values are treated as no preference.</remarks>
+    public static bool IsHighContrastPreference(uint value) => value == 1u;
+
+    private static bool? TryReadHighContrastPreference(VariantValue value)
+    {
+        if (value.Type == VariantValueType.Variant)
+            value = value.GetVariantValue();
+
+        return value.Type == VariantValueType.UInt32
+            ? IsHighContrastPreference(value.GetUInt32())
+            : null;
     }
 
     private static Color? TryReadAccentColor(VariantValue value)

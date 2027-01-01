@@ -7,5 +7,5 @@ public sealed class WclListViewItem : ListBoxItem
 {
     public WclListViewItem() => Classes.Add("wcl-list-view-item");
 
-    protected override Type StyleKeyOverride => typeof(ListBoxItem);
+    protected override Type StyleKeyOverride => typeof(WclListViewItem);
 }

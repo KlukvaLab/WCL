@@ -89,6 +89,46 @@ public sealed class WclThemeTests
         Assert.True(ContrastRatio(selectionForeground, selectionComposite) >= 4.5d);
     }
 
+    [Theory]
+    [InlineData(WclThemeVariant.Light, null, "#FF0000AA")]
+    [InlineData(WclThemeVariant.Dark, null, "#FF00FFFF")]
+    [InlineData(WclThemeVariant.Light, "#FF0C75DE", "#FF0C75DE")]
+    [InlineData(WclThemeVariant.Dark, "#FF0C75DE", "#FF0C75DE")]
+    [InlineData(WclThemeVariant.Light, "#FFFFFF00", "#FF0000AA")]
+    [InlineData(WclThemeVariant.Dark, "#FF000000", "#FF00FFFF")]
+    public void HighContrastPaletteKeepsTextBordersAccentAndSelectionReadable(
+        WclThemeVariant variant,
+        string? systemAccent,
+        string expectedAccent)
+    {
+        var suppliedAccent = systemAccent is null ? (Color?)null : Color.Parse(systemAccent);
+        var palette = WclPalette.ForHighContrast(variant, suppliedAccent);
+        var surface = Color.Parse(palette.Surface);
+        var foreground = Color.Parse(palette.Foreground);
+        var accent = Color.Parse(palette.Accent);
+        var accentHover = Color.Parse(palette.AccentHover);
+        var accentPressed = Color.Parse(palette.AccentPressed);
+        var border = Color.Parse(palette.Border);
+        var hoverSurface = Color.Parse(palette.HoverSurface);
+        var pressedSurface = Color.Parse(palette.PressedSurface);
+        var selection = Color.Parse(palette.Selection);
+        var selectionForeground = WclPalette.GetContrastingForeground(selection);
+
+        Assert.Equal(expectedAccent, palette.Accent);
+        Assert.Equal(surface, Color.Parse(palette.WindowBackground));
+        Assert.True(ContrastRatio(foreground, surface) >= 7d);
+        Assert.True(ContrastRatio(border, surface) >= 7d);
+        Assert.True(ContrastRatio(border, hoverSurface) >= 3d);
+        Assert.True(ContrastRatio(border, pressedSurface) >= 3d);
+        Assert.True(ContrastRatio(accent, surface) >= 3d);
+        Assert.True(ContrastRatio(Color.Parse(palette.AccentForeground), accent) >= 4.5d);
+        Assert.True(ContrastRatio(WclPalette.GetContrastingForeground(accentHover), accentHover) >= 4.5d);
+        Assert.True(ContrastRatio(WclPalette.GetContrastingForeground(accentPressed), accentPressed) >= 4.5d);
+        Assert.True(ContrastRatio(Color.Parse(palette.AccentFocusRing), accent) >= 3d);
+        Assert.Equal(accent, selection);
+        Assert.True(ContrastRatio(selectionForeground, selection) >= 4.5d);
+    }
+
     [Fact]
     public void DynamicAccentAndSelectionForegroundsKeepContrastForCustomSystemAccent()
     {
@@ -472,6 +512,119 @@ public sealed class WclThemeTests
     public void SystemAccentColorProviderRejectsInvalidSrgbTriples(double red, double green, double blue)
     {
         Assert.False(WclSystemAccentColorProvider.TryCreateColor(red, green, blue, out _));
+    }
+
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(1u, true)]
+    [InlineData(2u, false)]
+    [InlineData(uint.MaxValue, false)]
+    public void SystemContrastPortalMapsOnlyValueOneToHighContrast(uint value, bool expected)
+    {
+        Assert.Equal(expected, WclSystemAccentColorProvider.IsHighContrastPreference(value));
+    }
+
+    [Theory]
+    [InlineData(WclThemeVariant.Light)]
+    [InlineData(WclThemeVariant.Dark)]
+    public void HighContrastModeUpdatesExistingBrushesAndRestoresTheSelectedTheme(WclThemeVariant initialVariant)
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, initialVariant);
+        var button = new WclButton { Content = "Accessible action" };
+        var checkBox = new WclCheckBox { Content = "Accessible option", IsChecked = true };
+        var listView = new WclListView
+        {
+            Items = { new WclListViewItem { Content = "Selected item" } },
+            SelectedIndex = 0
+        };
+        var textBox = new WclTextBox { Text = "Selected text", SelectionStart = 0, SelectionEnd = 8 };
+        var window = new Window
+        {
+            Width = 340,
+            Height = 260,
+            Content = new StackPanel { Children = { button, checkBox, listView, textBox } }
+        };
+        window.Show();
+        button.ApplyTemplate();
+        checkBox.ApplyTemplate();
+        listView.ApplyTemplate();
+        textBox.ApplyTemplate();
+        window.UpdateLayout();
+
+        try
+        {
+            var buttonBackground = Assert.IsType<SolidColorBrush>(button.Background);
+            var buttonForeground = Assert.IsType<SolidColorBrush>(button.Foreground);
+            var selectedListItem = Assert.IsType<WclListViewItem>(listView.Items[0]);
+            Assert.True(((ISelectable)selectedListItem).IsSelected);
+            var indicator = Assert.Single(
+                checkBox.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_Indicator");
+            var originalStylesCount = application.Styles.Count;
+
+            WclTheme.SetHighContrast(application, true);
+            Assert.True(Assert.IsType<bool>(application.Resources["Wcl.HighContrast"]));
+            Assert.Same(buttonBackground, button.Background);
+            Assert.Same(buttonForeground, button.Foreground);
+            Assert.Equal(
+                initialVariant == WclThemeVariant.Light ? Colors.White : Colors.Black,
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color);
+            Assert.Equal(
+                initialVariant == WclThemeVariant.Light ? Colors.Black : Colors.White,
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Foreground"]).Color);
+            Assert.Equal(
+                initialVariant == WclThemeVariant.Light ? Color.Parse("#FF0000AA") : Color.Parse("#FF00FFFF"),
+                buttonBackground.Color);
+            Assert.Equal(WclPalette.GetContrastingForeground(buttonBackground.Color), buttonForeground.Color);
+            Assert.Same(buttonBackground, indicator.Background);
+            var selectionBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]);
+            var selectionForegroundBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]);
+            Assert.Equal(selectionBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Background).Color);
+            Assert.Equal(selectionForegroundBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Foreground).Color);
+            var selectedSurface = Assert.Single(
+                selectedListItem.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_Surface");
+            Assert.Same(selectionBrush, selectedSurface.Background);
+            Assert.Equal(1d, selectedSurface.Opacity);
+            Assert.Same(selectionBrush, textBox.SelectionBrush);
+            Assert.Same(selectionForegroundBrush, textBox.SelectionForegroundBrush);
+            Assert.True(ContrastRatio(selectionForegroundBrush.Color, selectionBrush.Color) >= 4.5d);
+            Assert.Equal(originalStylesCount, application.Styles.Count);
+
+            WclTheme.SetAccentColor(application, Color.Parse("#FF0C75DE"));
+            Assert.Equal(Color.Parse("#FF0C75DE"), buttonBackground.Color);
+            Assert.True(Assert.IsType<bool>(application.Resources["Wcl.HighContrast"]));
+
+            var nextVariant = initialVariant == WclThemeVariant.Light
+                ? WclThemeVariant.Dark
+                : WclThemeVariant.Light;
+            WclTheme.Apply(application, nextVariant);
+            Assert.True(Assert.IsType<bool>(application.Resources["Wcl.HighContrast"]));
+            Assert.Equal(
+                nextVariant == WclThemeVariant.Light ? Colors.White : Colors.Black,
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color);
+
+            WclTheme.SetHighContrast(application, false);
+            Assert.False(Assert.IsType<bool>(application.Resources["Wcl.HighContrast"]));
+            Assert.Equal(
+                Color.Parse(WclPalette.For(nextVariant, Color.Parse("#FF0C75DE")).Accent),
+                buttonBackground.Color);
+            Assert.Equal(originalStylesCount, application.Styles.Count);
+
+            WclTheme.SetAccentColor(application, null);
+            WclTheme.Apply(application, WclThemeVariant.Light);
+        }
+        finally
+        {
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.SetAccentColor(application, null);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Theory]

@@ -16,6 +16,7 @@ internal static class Program
             App.XamlPath = options.XamlPath;
             App.Theme = options.Theme;
             App.AllowDocumentEvents = options.AllowDocumentEvents;
+            App.ForceHighContrast = options.ForceHighContrast;
             AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
                 log.Write("FATAL", $"Unhandled process exception (terminating: {eventArgs.IsTerminating}).", eventArgs.ExceptionObject as Exception);
             TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
