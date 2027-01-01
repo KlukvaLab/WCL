@@ -3,9 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Avalonia.Media;
 using Wcl.Controls;
 using Wcl.Theme;
+using Wcl.Parser;
+using Wcl.Render;
 using Xunit;
 
 namespace Wcl.Tests;
@@ -31,6 +34,7 @@ public sealed class WclThemeTests
         Assert.Equal(accent, palette.Accent);
         Assert.Equal(accentHover, palette.AccentHover);
         Assert.Equal(accentPressed, palette.AccentPressed);
+        Assert.NotEmpty(palette.AccentFocusRing);
         Assert.NotEmpty(palette.Surface);
         Assert.NotEmpty(palette.Foreground);
         Assert.NotEmpty(palette.Border);
@@ -81,6 +85,7 @@ public sealed class WclThemeTests
         Assert.Equal(new CornerRadius(4), Assert.IsType<CornerRadius>(application.Resources["Wcl.ControlCornerRadius"]));
         Assert.Equal(new Thickness(1), Assert.IsType<Thickness>(application.Resources["Wcl.BorderThickness"]));
         Assert.Equal(new Thickness(2), Assert.IsType<Thickness>(application.Resources["Wcl.FocusBorderThickness"]));
+        Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
     }
 
     [Fact]
@@ -176,6 +181,120 @@ public sealed class WclThemeTests
         Assert.Contains("wcl-grid-view-column-header", gridHeaderLabel.Classes);
         Assert.Equal(12d, gridHeaderLabel.FontSize);
         Assert.Equal(FontWeight.SemiBold, gridHeaderLabel.FontWeight);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Foreground"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(gridHeaderLabel.Foreground).Color);
+
+        window.Close();
+    }
+
+    [Fact]
+    public void ApplyingThemeAgainReusesWclStylesAndUpdatesExistingControlStates()
+    {
+        var application = Application.Current!;
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var button = new WclButton { Content = "Run" };
+        var checkBox = new WclCheckBox { Content = "Enabled", IsChecked = true };
+        var textBox = new WclTextBox { Text = "Selected text" };
+        var item = new WclListViewItem { Content = "List item", Focusable = true };
+        var window = new Window
+        {
+            Width = 360,
+            Height = 240,
+            Content = new StackPanel { Children = { button, checkBox, textBox, item } }
+        };
+        window.Show();
+        button.ApplyTemplate();
+        checkBox.ApplyTemplate();
+        textBox.ApplyTemplate();
+        item.ApplyTemplate();
+        var checkBoxIndicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
+
+        Assert.True(button.Focus());
+        var buttonSurface = Assert.Single(button.GetVisualDescendants().OfType<Border>());
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(buttonSurface.BorderBrush).Color);
+
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(checkBoxIndicator.Background).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsType<SolidColorBrush>(textBox.SelectionBrush).Color);
+
+        var styleCount = application.Styles.Count;
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.Equal(styleCount, application.Styles.Count);
+        Assert.Equal(Color.Parse("#FF202020"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.WindowBackground"]).Color);
+        Assert.Equal(Color.Parse("#FF202020"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
+        Assert.Equal(Color.Parse("#FF3A8FBF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHover"]).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(checkBoxIndicator.Background).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsType<SolidColorBrush>(textBox.SelectionBrush).Color);
+        SelectingItemsControl.SetIsSelected(item, true);
+        Assert.True(item.Focus());
+        Assert.Equal(new Thickness(2), item.BorderThickness);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(item.BorderBrush).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color);
+        Assert.True(button.Focus());
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(buttonSurface.BorderBrush).Color);
+
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.Equal(styleCount, application.Styles.Count);
+        Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
+        Assert.Equal(Color.Parse("#FF005A9E"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHover"]).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(checkBoxIndicator.Background).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsType<SolidColorBrush>(textBox.SelectionBrush).Color);
+        Assert.True(item.Focus());
+        Assert.True(button.Focus());
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
+            Assert.IsType<SolidColorBrush>(buttonSurface.BorderBrush).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color);
+
+        window.Close();
+    }
+
+    [Fact]
+    public void ThemeGallerySampleParsesAndBuildsEveryStyledControlFamily()
+    {
+        var samplePath = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "../../../../Wcl.PreviewHost/Samples/ThemeGallery.xaml"));
+        Assert.True(File.Exists(samplePath), $"Theme gallery sample was not found at {samplePath}.");
+
+        WclTheme.Apply(Application.Current!, WclThemeVariant.Light);
+        var document = WclXamlParser.ParseFile(samplePath);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(document);
+        window.Show();
+
+        var nativeControls = window.GetVisualDescendants().OfType<Control>().ToArray();
+        Assert.Contains(nativeControls, control => control is WclButton);
+        Assert.Contains(nativeControls, control => control is WclCheckBox);
+        Assert.Contains(nativeControls, control => control is WclComboBox);
+        Assert.Contains(nativeControls, control => control is WclListView);
+        Assert.Contains(nativeControls, control => control is WclTextBox);
 
         window.Close();
     }
@@ -184,6 +303,22 @@ public sealed class WclThemeTests
     public void PaletteRejectsUnknownThemeVariant()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => WclPalette.For((WclThemeVariant)99));
+    }
+
+    [Fact]
+    public void ApplyingUnknownThemeVariantDoesNotPartiallyMutateTheApplication()
+    {
+        var application = Application.Current!;
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        var accent = application.Resources["Wcl.Accent"];
+        var styleCount = application.Styles.Count;
+        var requestedVariant = application.RequestedThemeVariant;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => WclTheme.Apply(application, (WclThemeVariant)99));
+
+        Assert.Same(accent, application.Resources["Wcl.Accent"]);
+        Assert.Equal(styleCount, application.Styles.Count);
+        Assert.Equal(requestedVariant, application.RequestedThemeVariant);
     }
 
     [Fact]
@@ -263,7 +398,13 @@ public sealed class WclThemeTests
             },
             SelectedIndex = 1
         };
-        var window = new Window { Width = 360, Height = 140, Content = comboBox };
+        var standaloneItem = new WclComboBoxItem { Content = "Popup item", Focusable = true };
+        var window = new Window
+        {
+            Width = 360,
+            Height = 180,
+            Content = new StackPanel { Children = { comboBox, standaloneItem } }
+        };
         window.Show();
         comboBox.ApplyTemplate();
 
@@ -279,9 +420,22 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(comboBox.Background).Color);
 
         var selectedItem = Assert.IsType<WclComboBoxItem>(comboBox.Items[1]);
+        SelectingItemsControl.SetIsSelected(selectedItem, true);
         Assert.Contains("wcl-combo-box-item", selectedItem.Classes);
+        Assert.True(((ISelectable)selectedItem).IsSelected);
         Assert.Equal(new Thickness(10, 6), selectedItem.Padding);
         Assert.Equal(new CornerRadius(3), selectedItem.CornerRadius);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(selectedItem.Background).Color);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Foreground"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(selectedItem.Foreground).Color);
+        Assert.True(standaloneItem.Focus());
+        Assert.Equal(new Thickness(2), standaloneItem.BorderThickness);
+        Assert.Equal(
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
+            Assert.IsAssignableFrom<ISolidColorBrush>(standaloneItem.BorderBrush).Color);
         comboBox.SelectedIndex = 0;
         Assert.Equal(0, comboBox.SelectedIndex);
         window.Close();

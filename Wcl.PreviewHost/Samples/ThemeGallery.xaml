@@ -1,0 +1,62 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        Title="WCL Theme Gallery" Width="760" Height="760" MinWidth="560" MinHeight="520">
+    <ScrollViewer Margin="20">
+        <StackPanel Spacing="18">
+            <StackPanel Spacing="4">
+                <TextBlock Text="WCL theme gallery" />
+                <TextBlock Text="A single surface for reviewing the WCL light and dark palettes. Launch with --theme light or --theme dark." />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Buttons" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="Primary action" />
+                    <Button Content="Disabled" IsEnabled="False" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Selection controls" />
+                <CheckBox Content="Notifications enabled" IsChecked="True" />
+                <CheckBox Content="Three-state option" IsThreeState="True" IsChecked="True" />
+                <CheckBox Content="Unavailable option" IsEnabled="False" />
+                <ComboBox Width="300" SelectedIndex="1">
+                    <ComboBoxItem Content="Compact density" />
+                    <ComboBoxItem Content="Comfortable density" />
+                    <ComboBoxItem Content="Unavailable density" IsEnabled="False" />
+                </ComboBox>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Text input" />
+                <TextBox Width="420" Text="Editable WCL text" PlaceholderText="Enter a value" />
+                <TextBox Width="420" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
+                         Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="List selection" />
+                <ListView Height="160" SelectedIndex="1">
+                    <ListViewItem Content="First item" />
+                    <ListViewItem Content="Selected item" />
+                    <ListViewItem Content="Third item" />
+                    <ListViewItem Content="Disabled item" IsEnabled="False" />
+                </ListView>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Flyout menu" />
+                <Button Content="Open menu">
+                    <Button.Flyout>
+                        <MenuFlyoutItem Text="Create" />
+                        <ToggleMenuFlyoutItem Text="Show guides" IsChecked="True" />
+                        <RadioMenuFlyoutItem Text="Grid view" GroupName="gallery-view" IsChecked="True" />
+                        <RadioMenuFlyoutItem Text="List view" GroupName="gallery-view" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Unavailable action" IsEnabled="False" />
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
