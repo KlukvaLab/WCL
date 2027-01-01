@@ -293,6 +293,79 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void SetFontFamilyUpdatesExistingAndFutureControlsAndCanRestoreAutomaticFallback()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        WclTheme.SetFontFamily(application, null);
+        var styleGroups = application.Styles.OfType<Styles>().ToArray();
+        var baselineStyleCounts = styleGroups.Select(group => group.Count).ToArray();
+
+        var sampleText = new TextBlock { Text = "Font sample" };
+        var button = new WclButton { Content = "Button" };
+        var window = new Window
+        {
+            Width = 360,
+            Height = 180,
+            Content = new StackPanel { Children = { sampleText, button } }
+        };
+        window.Show();
+        button.ApplyTemplate();
+
+        try
+        {
+            var pixelify = FontFamily.Parse("Pixelify Sans");
+            WclTheme.SetFontFamily(application, pixelify);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Pixelify Sans", sampleText.FontFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal("Pixelify Sans", button.FontFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal("Pixelify Sans", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+            var overriddenStyleCounts = styleGroups.Select(group => group.Count).ToArray();
+            var changedGroups = overriddenStyleCounts
+                .Select((count, index) => (count, index))
+                .Where(entry => entry.count == baselineStyleCounts[entry.index] + 12)
+                .ToArray();
+            Assert.Single(changedGroups);
+            Assert.Equal(baselineStyleCounts.Where((_, index) => index != changedGroups[0].index),
+                overriddenStyleCounts.Where((_, index) => index != changedGroups[0].index));
+
+            WclTheme.SetFontFamily(application, FontFamily.Parse("Inter"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(overriddenStyleCounts, styleGroups.Select(group => group.Count).ToArray());
+            Assert.Equal("Inter", sampleText.FontFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal("Inter", button.FontFamily.FamilyNames.PrimaryFamilyName);
+
+            WclTheme.SetFontFamily(application, pixelify);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(overriddenStyleCounts, styleGroups.Select(group => group.Count).ToArray());
+
+            var createdLater = new TextBlock { Text = "Created after switching" };
+            var createdWindow = new Window { Width = 240, Height = 100, Content = createdLater };
+            createdWindow.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Pixelify Sans", createdLater.FontFamily.FamilyNames.PrimaryFamilyName);
+            createdWindow.Close();
+
+            WclTheme.SetFontFamily(application, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Segoe UI Variable", sampleText.FontFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal("Segoe UI Variable", button.FontFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal("Segoe UI Variable", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+            Assert.Equal(baselineStyleCounts, styleGroups.Select(group => group.Count).ToArray());
+        }
+        finally
+        {
+            WclTheme.SetFontFamily(application, null);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
     public void WclFlyoutPresenterUsesAccentBorderOverlayRadiusAndBodyTypography()
     {
         var application = Application.Current!;

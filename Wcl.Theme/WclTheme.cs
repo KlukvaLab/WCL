@@ -55,7 +55,7 @@ public static class WclTheme
         application.Resources["Wcl.DisabledForeground"] = themeState.DisabledForeground;
         application.Resources["Wcl.Selection"] = themeState.Selection;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
-        application.Resources["Wcl.FontFamily"] = DefaultFontFamily;
+        application.Resources["Wcl.FontFamily"] = themeState.FontFamilyOverride ?? DefaultFontFamily;
         application.Resources["Wcl.BodyFontSize"] = 14d;
         application.Resources["Wcl.ButtonMinHeight"] = metrics.ButtonMinHeight;
         application.Resources["Wcl.ButtonMinWidth"] = metrics.ButtonMinWidth;
@@ -578,6 +578,20 @@ public static class WclTheme
         }
     }
 
+    /// <summary>Overrides the WCL font family for all themed text controls in an Application.</summary>
+    /// <remarks>Pass null to restore the normal WCL system-font fallback chain. Call on Avalonia's UI thread.</remarks>
+    public static void SetFontFamily(Application application, FontFamily? fontFamily)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (!Dispatcher.UIThread.CheckAccess())
+            throw new InvalidOperationException("Font family updates must run on the Avalonia UI thread.");
+        if (!ApplicationThemeStates.TryGetValue(application, out var themeState) || !themeState.StylesInitialized)
+            throw new InvalidOperationException("Apply a WCL theme before setting its font family.");
+
+        themeState.SetFontFamily(fontFamily);
+        application.Resources["Wcl.FontFamily"] = fontFamily ?? DefaultFontFamily;
+    }
+
     /// <summary>Applies an optional system accent to the existing theme brushes.</summary>
     /// <remarks>Call on Avalonia's UI thread. Passing null restores the built-in theme accent.</remarks>
     public static void SetAccentColor(Application application, Color? systemAccentColor)
@@ -601,6 +615,8 @@ public static class WclTheme
 
         public Styles Styles { get; }
         public bool StylesInitialized { get; set; }
+        public FontFamily? FontFamilyOverride { get; private set; }
+        private readonly List<Style> _fontFamilyOverrideStyles = new();
         public SolidColorBrush WindowBackground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Surface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Foreground { get; } = new(Color.Parse("#00000000"));
@@ -620,6 +636,45 @@ public static class WclTheme
         private Color? _systemAccentColor;
 
         public Color? SystemAccentColor => _systemAccentColor;
+
+        public void SetFontFamily(FontFamily? fontFamily)
+        {
+            if (Equals(FontFamilyOverride, fontFamily))
+                return;
+
+            foreach (var style in _fontFamilyOverrideStyles)
+                Styles.Remove(style);
+            _fontFamilyOverrideStyles.Clear();
+            FontFamilyOverride = fontFamily;
+
+            if (fontFamily is null)
+                return;
+
+            void AddFontStyle(Style style)
+            {
+                Styles.Add(style);
+                _fontFamilyOverrideStyles.Add(style);
+            }
+
+            static Style FontStyle(Func<Selector?, Selector> selectorFactory, FontFamily family, AvaloniaProperty property) =>
+                new(selectorFactory) { Setters = { new Setter(property, family) } };
+
+            // Match the WCL control selectors as well as the generic text selectors.
+            // A plain TemplatedControl style is less specific than the WCL control
+            // styles and therefore cannot override their font family setter.
+            AddFontStyle(FontStyle(selector => selector!.OfType<TemplatedControl>(), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<TextBlock>(), fontFamily, TextBlock.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<WclButton>(), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<WclCheckBox>(), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<ComboBox>().Class("wcl-combo-box"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<FlyoutPresenter>().Class("wcl-flyout-presenter"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<ComboBoxItem>().Class("wcl-combo-box-item"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<ListBoxItem>().Class("wcl-list-view-item"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<ScrollViewer>().Class("wcl-scroll-viewer"), fontFamily, TemplatedControl.FontFamilyProperty));
+            AddFontStyle(FontStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"), fontFamily, TemplatedControl.FontFamilyProperty));
+        }
 
         public void UpdatePalette(WclThemeVariant variant, WclPalette palette, Color? systemAccentColor)
         {

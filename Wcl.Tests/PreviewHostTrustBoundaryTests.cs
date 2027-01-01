@@ -1,5 +1,8 @@
 using Wcl.Render;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Wcl.Parser;
 using Wcl.PreviewHost;
@@ -62,6 +65,74 @@ public sealed class PreviewHostTrustBoundaryTests
         finally
         {
             window.Close();
+        }
+    }
+
+    [Fact]
+    public void ThemeGalleryFontSelectorChangesTheThemeFontOnlyWhenDemoEventsAreEnabled()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <TextBlock Text="Sample" />
+                    <ComboBox Name="FontFamilySelector" SelectedIndex="0">
+                        <ComboBoxItem Content="WCL automatic fallback" />
+                        <ComboBoxItem Content="Segoe UI Variable" />
+                        <ComboBoxItem Content="Segoe UI" />
+                        <ComboBoxItem Content="Source Sans 3" />
+                        <ComboBoxItem Content="Open Sans" />
+                        <ComboBoxItem Content="Noto Sans" />
+                        <ComboBoxItem Content="Inter" />
+                        <ComboBoxItem Content="IBM Plex Sans" />
+                        <ComboBoxItem Content="Pixelify Sans" />
+                    </ComboBox>
+                </StackPanel>
+            </Window>
+            """;
+        var application = Application.Current!;
+        global::Wcl.Theme.WclTheme.Apply(application, WclThemeVariant.Dark);
+        global::Wcl.Theme.WclTheme.SetFontFamily(application, null);
+
+        var disabledWindow = App.BuildPreviewWindow(
+            WclXamlParser.Parse(xaml), WclThemeVariant.Dark, allowDocumentEvents: false);
+        disabledWindow.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var disabledCombo = Assert.Single(disabledWindow.GetVisualDescendants().OfType<ComboBox>());
+            Assert.Equal(9, disabledCombo.Items.Count);
+            disabledCombo.SelectedIndex = 8;
+            Assert.Equal("Segoe UI Variable", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+        }
+        finally
+        {
+            disabledWindow.Close();
+        }
+
+        var enabledWindow = App.BuildPreviewWindow(
+            WclXamlParser.Parse(xaml), WclThemeVariant.Dark, allowDocumentEvents: true);
+        var openedCount = 0;
+        enabledWindow.Opened += (_, _) => openedCount++;
+        enabledWindow.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        try
+        {
+            Assert.Equal(1, openedCount);
+            var enabledCombo = Assert.Single(enabledWindow.GetVisualDescendants().OfType<ComboBox>());
+            Assert.Equal("FontFamilySelector", enabledCombo.Name);
+            Assert.Equal(9, enabledCombo.Items.Count);
+            enabledCombo.SelectedIndex = 8;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Pixelify Sans", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+
+            enabledCombo.SelectedIndex = 0;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Segoe UI Variable", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+        }
+        finally
+        {
+            global::Wcl.Theme.WclTheme.SetFontFamily(application, null);
+            enabledWindow.Close();
         }
     }
 

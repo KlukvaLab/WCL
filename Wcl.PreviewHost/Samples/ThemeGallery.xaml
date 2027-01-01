@@ -10,6 +10,26 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="Typography" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Choose a font family for the whole gallery. Install it in the operating system before selecting it; Pixelify Sans is a display typeface."
+                           TextWrapping="Wrap" />
+                <ComboBox Name="FontFamilySelector" HorizontalAlignment="Stretch"
+                          SelectedIndex="0">
+                    <ComboBoxItem Content="WCL automatic fallback" />
+                    <ComboBoxItem Content="Segoe UI Variable" />
+                    <ComboBoxItem Content="Segoe UI" />
+                    <ComboBoxItem Content="Source Sans 3" />
+                    <ComboBoxItem Content="Open Sans" />
+                    <ComboBoxItem Content="Noto Sans" />
+                    <ComboBoxItem Content="Inter" />
+                    <ComboBoxItem Content="IBM Plex Sans" />
+                    <ComboBoxItem Content="Pixelify Sans" />
+                </ComboBox>
+                <TextBlock Text="Aa Bb 0123456789 · Съешь ещё этих мягких французских булок, да выпей чаю."
+                           FontSize="16" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="Buttons" FontSize="18" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <Button Name="PrimaryAction" Content="Primary action" Width="136" Height="36" />

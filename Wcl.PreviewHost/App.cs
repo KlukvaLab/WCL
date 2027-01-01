@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Wcl.Render;
 using Wcl.Parser;
 using Wcl.Theme;
@@ -156,12 +157,59 @@ internal sealed class App : Application
         // The opt-in only enables PreviewHost's fixed, allowlisted demo resolver.
         // Binding access remains restricted; no application DataContext or WCL
         // application resource dictionary is supplied in either mode.
-        return new WclRenderBuilder(
+        var window = new WclRenderBuilder(
                 eventHandlerResolver: new PreviewEventHandlerResolver(),
                 allowDocumentEvents: true,
                 restrictBindingProperties: true,
                 diagnosticSink: diagnosticSink)
             .BuildRuntimeWindow(document, dataContext: null, applicationTheme: runtimeTheme);
+        window.Opened += (_, _) => Dispatcher.UIThread.Post(() => AttachThemeGalleryFontSelector(window));
+        return window;
+    }
+
+    private static void AttachThemeGalleryFontSelector(Window window)
+    {
+        var selector = window.GetVisualDescendants()
+            .OfType<ComboBox>()
+            .FirstOrDefault(comboBox => comboBox.Name == "FontFamilySelector");
+        if (selector is null)
+            return;
+
+        EventHandler<SelectionChangedEventArgs> handler = (_, _) =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (Application.Current is not { } application)
+                    return;
+
+                // Avalonia can raise SelectionChanged before SelectedItem has finished
+                // propagating through the selector. Read the settled item on the next UI
+                // turn and resolve by its label so reordering the gallery choices is safe.
+                var selectedLabel = (selector.SelectedItem as ComboBoxItem)?.Content?.ToString();
+                var useAutomaticFallback = selectedLabel == "WCL automatic fallback";
+                string? familyName = selectedLabel switch
+                {
+                    "Segoe UI Variable" => "Segoe UI Variable",
+                    "Segoe UI" => "Segoe UI",
+                    "Source Sans 3" => "Source Sans 3",
+                    "Open Sans" => "Open Sans",
+                    "Noto Sans" => "Noto Sans",
+                    "Inter" => "Inter",
+                    "IBM Plex Sans" => "IBM Plex Sans",
+                    "Pixelify Sans" => "Pixelify Sans",
+                    _ => null
+                };
+
+                // Do not change the process theme if a different XAML document happens
+                // to reuse this control name with an unrelated list of choices.
+                if (!useAutomaticFallback && familyName is null)
+                    return;
+
+                WclTheme.SetFontFamily(
+                    application,
+                    useAutomaticFallback ? null : FontFamily.Parse(familyName!));
+            });
+        selector.SelectionChanged += handler;
+        window.Closed += (_, _) => selector.SelectionChanged -= handler;
     }
 
     private static void ReportStartupFailure(Exception exception)
