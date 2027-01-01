@@ -5,12 +5,14 @@ using Avalonia.Automation;
 using Avalonia.Animation;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Wcl.Render;
 using Wcl.Controls;
 using Wcl.IR;
@@ -142,6 +144,241 @@ public sealed class RenderBuilderTests
         var metadataItem = Assert.IsType<Wcl.Controls.WclToggleMenuFlyoutItem>(exportItem.Items[3]);
         Assert.True(metadataItem.IsChecked);
         Assert.IsType<Wcl.Controls.WclMenuFlyoutSeparator>(items[6]);
+    }
+
+    [Fact]
+    public void RuntimeFlyoutPopupSupportsTogglePointerInputKeyboardFocusAndEscapeDismissal()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Content="Actions">
+                        <Button.Flyout>
+                            <MenuFlyoutItem Text="Create" />
+                            <ToggleMenuFlyoutItem Text="Show guides" IsChecked="True" />
+                            <RadioMenuFlyoutItem Text="Grid view" GroupName="view" IsChecked="True" />
+                            <RadioMenuFlyoutItem Text="List view" GroupName="view" />
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        global::Wcl.Theme.WclTheme.Apply(application, global::Wcl.Theme.WclThemeVariant.Light);
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var runtimeButton = Assert.IsAssignableFrom<global::Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var nativeButton = Assert.IsType<global::Wcl.Controls.WclButton>(
+            runtimeButton.GetType().GetProperty("NativeControl")!.GetValue(runtimeButton));
+        var flyout = Assert.IsType<Flyout>(nativeButton.Flyout);
+        var menu = Assert.IsType<StackPanel>(flyout.Content);
+        var createItem = Assert.IsType<global::Wcl.Controls.WclMenuFlyoutItem>(menu.Children[0]);
+        var toggleItem = Assert.IsType<global::Wcl.Controls.WclToggleMenuFlyoutItem>(menu.Children[1]);
+        var gridItem = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(menu.Children[2]);
+        var listItem = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(menu.Children[3]);
+        var createClickCount = 0;
+        var toggleClickCount = 0;
+        createItem.Click += (_, _) => createClickCount++;
+        toggleItem.Click += (_, _) => toggleClickCount++;
+
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+
+            var popupRoot = TopLevel.GetTopLevel(toggleItem);
+            Assert.NotNull(popupRoot);
+            // Avalonia Headless hosts Popup content in the owner TopLevel rather than
+            // creating a separate native popup surface as the desktop backends do.
+            Assert.Same(window, popupRoot);
+            var flyoutPresenter = Assert.Single(
+                popupRoot!.GetVisualDescendants().OfType<FlyoutPresenter>());
+            Assert.Contains("wcl-flyout-presenter", flyoutPresenter.Classes);
+            Assert.Equal(new Thickness(4), flyoutPresenter.Padding);
+            Assert.Equal(new Thickness(1), flyoutPresenter.BorderThickness);
+
+            Assert.True(toggleItem.IsChecked);
+            Assert.Equal(new Thickness(1), toggleItem.BorderThickness);
+            Assert.Equal(0, createClickCount);
+            Assert.Equal(0, toggleClickCount);
+
+            var createCenter = createItem.TranslatePoint(
+                new Point(createItem.Bounds.Width / 2, createItem.Bounds.Height / 2),
+                popupRoot);
+            Assert.NotNull(createCenter);
+            createItem.StaysOpenOnClick = true;
+            popupRoot.MouseMove(createCenter!.Value);
+            popupRoot.MouseDown(createCenter.Value, MouseButton.Left, RawInputModifiers.None);
+            popupRoot.MouseUp(createCenter.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, createClickCount);
+            Assert.True(flyout.IsOpen);
+
+            createItem.StaysOpenOnClick = false;
+            popupRoot.MouseDown(createCenter.Value, MouseButton.Left, RawInputModifiers.None);
+            popupRoot.MouseUp(createCenter.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, createClickCount);
+            Assert.False(flyout.IsOpen);
+
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+
+            var center = toggleItem.TranslatePoint(
+                new Point(toggleItem.Bounds.Width / 2, toggleItem.Bounds.Height / 2),
+                popupRoot);
+            Assert.NotNull(center);
+            popupRoot.MouseMove(center!.Value);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(toggleItem.IsPointerOver, $"Pointer did not reach toggle item at {center.Value}; item bounds are {toggleItem.Bounds}.");
+            popupRoot.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
+            popupRoot.MouseUp(center.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(1, toggleClickCount);
+            Assert.False(toggleItem.IsChecked);
+            Assert.False(flyout.IsOpen);
+
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            Assert.True(toggleItem.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":focus-visible", toggleItem.Classes);
+            Assert.Equal(new Thickness(2), toggleItem.BorderThickness);
+
+            var radioCenter = listItem.TranslatePoint(
+                new Point(listItem.Bounds.Width / 2, listItem.Bounds.Height / 2),
+                popupRoot);
+            Assert.NotNull(radioCenter);
+            popupRoot.MouseMove(radioCenter!.Value);
+            popupRoot.MouseDown(radioCenter.Value, MouseButton.Left, RawInputModifiers.None);
+            popupRoot.MouseUp(radioCenter.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(listItem.IsChecked);
+            Assert.False(gridItem.IsChecked);
+            Assert.False(flyout.IsOpen);
+
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            popupRoot.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+        }
+        finally
+        {
+            flyout.Hide();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void RuntimeFlyoutNestedSubmenusOpenAndNestedActionsDismissTheRootFlyout()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Grid>
+                    <Button Content="Actions">
+                        <Button.Flyout>
+                            <MenuFlyoutSubItem Text="More">
+                                <MenuFlyoutItem Text="Nested action" />
+                                <ToggleMenuFlyoutItem Text="Nested toggle" IsChecked="True" />
+                                <MenuFlyoutSubItem Text="Nested group">
+                                    <RadioMenuFlyoutItem Text="Alpha" GroupName="nested" IsChecked="True" />
+                                    <RadioMenuFlyoutItem Text="Beta" GroupName="nested" />
+                                </MenuFlyoutSubItem>
+                            </MenuFlyoutSubItem>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        global::Wcl.Theme.WclTheme.Apply(application, global::Wcl.Theme.WclThemeVariant.Light);
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var runtimeButton = Assert.IsAssignableFrom<global::Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var nativeButton = Assert.IsType<global::Wcl.Controls.WclButton>(
+            runtimeButton.GetType().GetProperty("NativeControl")!.GetValue(runtimeButton));
+        var flyout = Assert.IsType<Flyout>(nativeButton.Flyout);
+        var rootMenu = Assert.IsType<StackPanel>(flyout.Content);
+        var more = Assert.IsType<global::Wcl.Controls.WclMenuFlyoutSubItem>(Assert.Single(rootMenu.Children));
+        var nestedAction = Assert.IsType<global::Wcl.Controls.WclMenuFlyoutItem>(more.Items[0]);
+        var nestedToggle = Assert.IsType<global::Wcl.Controls.WclToggleMenuFlyoutItem>(more.Items[1]);
+        var nestedGroup = Assert.IsType<global::Wcl.Controls.WclMenuFlyoutSubItem>(more.Items[2]);
+        var alpha = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(nestedGroup.Items[0]);
+        var beta = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(nestedGroup.Items[1]);
+        var nestedActionClicks = 0;
+        nestedAction.Click += (_, _) => nestedActionClicks++;
+
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+
+            more.Open();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(more.IsSubMenuOpen);
+            Assert.True(flyout.IsOpen);
+
+            nestedGroup.Open();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(nestedGroup.IsSubMenuOpen);
+            Assert.True(more.IsSubMenuOpen);
+            Assert.True(flyout.IsOpen);
+
+            beta.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(beta.IsChecked);
+            Assert.False(alpha.IsChecked);
+            Assert.False(flyout.IsOpen);
+
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            more.Open();
+            Dispatcher.UIThread.RunJobs();
+            nestedAction.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, nestedActionClicks);
+            Assert.False(flyout.IsOpen);
+
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            more.Open();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(nestedToggle.IsChecked);
+            nestedToggle.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(nestedToggle.IsChecked);
+            Assert.False(flyout.IsOpen);
+        }
+        finally
+        {
+            flyout.Hide();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Fact]

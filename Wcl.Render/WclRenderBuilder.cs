@@ -781,11 +781,12 @@ public sealed class WclRenderBuilder
             throw new WclException("Button.Flyout must contain at least one menu entry.", declaration.Source);
 
         var menu = new StackPanel { Spacing = 2 };
+        var flyout = new Flyout { Content = menu };
         foreach (var item in declaration.Items)
             menu.Children.Add(BuildRuntimeFlyoutItem(item, 0, button));
         ConfigureRadioMenuGroups(menu.Children.OfType<MenuItem>(), button);
+        ConfigureFlyoutItemDismissal(menu.Children.OfType<MenuItem>(), flyout, button);
 
-        var flyout = new Flyout { Content = menu };
         flyout.FlyoutPresenterClasses.Add("wcl-flyout-presenter");
         button.NativeControl.Flyout = flyout;
         WclAvaloniaRuntimeLifetime.Track(button, () =>
@@ -930,6 +931,14 @@ public sealed class WclRenderBuilder
                 throw new WclException($"{item.TypeName} IsChecked must be a Boolean.", checkedProperty.Source);
             nativeItem.IsChecked = isChecked;
         }
+        if (isToggleItem)
+        {
+            // These MenuItems live in a Flyout/StackPanel, not in Avalonia's Menu
+            // interaction host, so WCL owns the check-state transition on Click.
+            EventHandler<RoutedEventArgs> toggleHandler = (_, _) => nativeItem.IsChecked = !nativeItem.IsChecked;
+            nativeItem.Click += toggleHandler;
+            WclAvaloniaRuntimeLifetime.Track(lifetimeOwner, () => nativeItem.Click -= toggleHandler);
+        }
         if (isRadioItem && item.FindProperty("GroupName") is { } groupName)
         {
             if (groupName.BindingReference is not null || groupName.StaticResourceReference is not null || groupName.DynamicResourceReference is not null)
@@ -1017,6 +1026,31 @@ public sealed class WclRenderBuilder
         };
         window.KeyDown += keyDown;
         window.Closed += closed;
+    }
+
+    private static void ConfigureFlyoutItemDismissal(
+        IEnumerable<MenuItem> items,
+        Flyout flyout,
+        FrameworkElement lifetimeOwner)
+    {
+        foreach (var item in items)
+        {
+            // A submenu can also contain separators; don't mistake a submenu
+            // with no immediate MenuItem children for a clickable leaf.
+            if (item.Items.Count > 0)
+            {
+                ConfigureFlyoutItemDismissal(item.Items.OfType<MenuItem>(), flyout, lifetimeOwner);
+                continue;
+            }
+
+            EventHandler<RoutedEventArgs> clickHandler = (_, _) =>
+            {
+                if (!item.StaysOpenOnClick)
+                    flyout.Hide();
+            };
+            item.Click += clickHandler;
+            WclAvaloniaRuntimeLifetime.Track(lifetimeOwner, () => item.Click -= clickHandler);
+        }
     }
 
     private static void ConfigureRadioMenuGroups(IEnumerable<MenuItem> items, FrameworkElement lifetimeOwner)
