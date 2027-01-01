@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 
 namespace Wcl.Theme;
 
@@ -25,6 +26,8 @@ public sealed record WclMetrics(
     CornerRadius ControlCornerRadius,
     CornerRadius ItemCornerRadius,
     CornerRadius OverlayCornerRadius,
+    double OverlayElevation,
+    BoxShadows OverlayShadow,
     Thickness BorderThickness,
     Thickness FocusBorderThickness)
 {
@@ -53,6 +56,10 @@ public sealed record WclMetrics(
         ControlCornerRadius: new CornerRadius(4),
         ItemCornerRadius: new CornerRadius(3),
         OverlayCornerRadius: new CornerRadius(8),
+        // Microsoft documents Flyout elevation as 32 epx. Avalonia has no Z-depth
+        // surface primitive, so this restrained drop shadow approximates that layer.
+        OverlayElevation: 32,
+        OverlayShadow: new BoxShadows(BoxShadow.Parse("0 8 24 0 #55000000")),
         BorderThickness: new Thickness(1),
         FocusBorderThickness: new Thickness(2));
 }

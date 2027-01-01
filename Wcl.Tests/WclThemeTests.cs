@@ -140,6 +140,21 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void TypographyTypeRampExposesSemanticWindowsTextStyles()
+    {
+        Assert.Equal(9, WclTypography.TypeRamp.Count);
+        Assert.Equal(new WclTypographyStyle(12, 16, global::Wcl.Runtime.WclFontWeight.Normal), WclTypography.TypeRamp["Caption"]);
+        Assert.Equal(new WclTypographyStyle(14, 20, global::Wcl.Runtime.WclFontWeight.Normal), WclTypography.TypeRamp["Text"]);
+        Assert.Equal(new WclTypographyStyle(14, 20, global::Wcl.Runtime.WclFontWeight.SemiBold), WclTypography.TypeRamp["TextStrong"]);
+        Assert.Equal(new WclTypographyStyle(18, 24, global::Wcl.Runtime.WclFontWeight.Normal), WclTypography.TypeRamp["BodyLarge"]);
+        Assert.Equal(new WclTypographyStyle(18, 24, global::Wcl.Runtime.WclFontWeight.SemiBold), WclTypography.TypeRamp["BodyLargeStrong"]);
+        Assert.Equal(new WclTypographyStyle(20, 28, global::Wcl.Runtime.WclFontWeight.SemiBold), WclTypography.TypeRamp["Subtitle"]);
+        Assert.Equal(new WclTypographyStyle(28, 36, global::Wcl.Runtime.WclFontWeight.SemiBold), WclTypography.TypeRamp["Title"]);
+        Assert.Equal(new WclTypographyStyle(40, 52, global::Wcl.Runtime.WclFontWeight.SemiBold), WclTypography.TypeRamp["TitleLarge"]);
+        Assert.Equal(new WclTypographyStyle(68, 92, global::Wcl.Runtime.WclFontWeight.SemiBold), WclTypography.TypeRamp["Display"]);
+    }
+
+    [Fact]
     public void MetricsProvideSharedGeometryForBothThemeVariants()
     {
         var metrics = WclMetrics.Default;
@@ -163,6 +178,8 @@ public sealed class WclThemeTests
         Assert.Equal(new CornerRadius(4), metrics.ControlCornerRadius);
         Assert.Equal(new CornerRadius(3), metrics.ItemCornerRadius);
         Assert.Equal(new CornerRadius(8), metrics.OverlayCornerRadius);
+        Assert.Equal(32d, metrics.OverlayElevation);
+        Assert.Equal(new BoxShadows(BoxShadow.Parse("0 8 24 0 #55000000")), metrics.OverlayShadow);
         Assert.Equal(new Thickness(1), metrics.BorderThickness);
         Assert.Equal(new Thickness(2), metrics.FocusBorderThickness);
     }
@@ -184,6 +201,16 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(12, 10, 28, 10), Assert.IsType<Thickness>(application.Resources["Wcl.ScrollViewerPadding"]));
         Assert.Equal(new CornerRadius(4), Assert.IsType<CornerRadius>(application.Resources["Wcl.ControlCornerRadius"]));
         Assert.Equal(new CornerRadius(8), Assert.IsType<CornerRadius>(application.Resources["Wcl.OverlayCornerRadius"]));
+        Assert.Equal(32d, Assert.IsType<double>(application.Resources["Wcl.OverlayElevation"]));
+        Assert.Equal(new BoxShadows(BoxShadow.Parse("0 8 24 0 #55000000")), Assert.IsType<BoxShadows>(application.Resources["Wcl.OverlayShadow"]));
+        Assert.Equal(14d, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Text.FontSize"]));
+        Assert.Equal(20d, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Text.LineHeight"]));
+        Assert.Equal("SemiBold", Assert.IsType<string>(application.Resources["Wcl.TypeRamp.Title.FontWeight"]));
+        Assert.Equal(36d, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Title.LineHeight"]));
+        Assert.True(WclTheme.RuntimeResources.TryGetValue("Wcl.TypeRamp.Text.FontSize", out var runtimeTextSize));
+        Assert.True(WclTheme.RuntimeResources.TryGetValue("Wcl.TypeRamp.Text.LineHeight", out var runtimeTextLineHeight));
+        Assert.Equal(14d, Assert.IsType<double>(runtimeTextSize));
+        Assert.Equal(20d, Assert.IsType<double>(runtimeTextLineHeight));
         Assert.Equal(new Thickness(1), Assert.IsType<Thickness>(application.Resources["Wcl.BorderThickness"]));
         Assert.Equal(new Thickness(2), Assert.IsType<Thickness>(application.Resources["Wcl.FocusBorderThickness"]));
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
@@ -393,6 +420,9 @@ public sealed class WclThemeTests
             Assert.Equal(new CornerRadius(8), presenter.CornerRadius);
             Assert.Same(application.Resources["Wcl.Surface"], presenter.Background);
             Assert.Equal(new Thickness(4), presenter.Padding);
+            var popupSurface = Assert.Single(presenter.GetVisualDescendants().OfType<Border>(), border => border.Name == "LayoutRoot");
+            Assert.Equal(new BoxShadows(BoxShadow.Parse("0 8 24 0 #55000000")), popupSurface.BoxShadow);
+            Assert.Equal(32d, Assert.IsType<double>(application.Resources["Wcl.OverlayElevation"]));
             Assert.Equal(
                 new[] { "Segoe UI Variable", "Segoe UI", "Source Sans 3", "Open Sans", "Noto Sans", "Inter", "IBM Plex Sans", "sans-serif" },
                 presenter.FontFamily.FamilyNames.ToArray());
@@ -506,7 +536,7 @@ public sealed class WclThemeTests
 
         WclTheme.Apply(Application.Current!, WclThemeVariant.Light);
         var document = WclXamlParser.ParseFile(samplePath);
-        var window = new WclRenderBuilder().BuildRuntimeWindow(document);
+        var window = new WclRenderBuilder(applicationResources: WclTheme.RuntimeResources).BuildRuntimeWindow(document);
         window.Show();
 
         var nativeControls = window.GetVisualDescendants().OfType<Control>().ToArray();
@@ -518,9 +548,11 @@ public sealed class WclThemeTests
         var galleryTitle = Assert.Single(nativeControls.OfType<TextBlock>(), text => text.Text == "WCL theme gallery");
         var buttonsHeading = Assert.Single(nativeControls.OfType<TextBlock>(), text => text.Text == "Buttons");
         Assert.Equal(28, galleryTitle.FontSize);
+        Assert.Equal(36, galleryTitle.LineHeight);
         Assert.Equal(FontWeight.SemiBold, galleryTitle.FontWeight);
         Assert.Contains("Segoe UI Variable", galleryTitle.FontFamily.ToString(), StringComparison.Ordinal);
         Assert.Equal(18, buttonsHeading.FontSize);
+        Assert.Equal(24, buttonsHeading.LineHeight);
         Assert.Equal(FontWeight.SemiBold, buttonsHeading.FontWeight);
 
         window.Close();
@@ -536,7 +568,8 @@ public sealed class WclThemeTests
         var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
         application.Styles.Add(fluentTheme);
         WclTheme.Apply(application, WclThemeVariant.Dark);
-        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.ParseFile(samplePath));
+        var window = new WclRenderBuilder(applicationResources: WclTheme.RuntimeResources)
+            .BuildRuntimeWindow(WclXamlParser.ParseFile(samplePath));
         window.Width = 360;
         window.Height = 420;
         window.Show();

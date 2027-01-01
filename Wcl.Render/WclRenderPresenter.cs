@@ -1995,6 +1995,10 @@ internal static class WclAvaloniaControlSync
         {
             textTarget.FontSize = textSource.FontSize;
             textTarget.FontWeight = ToAvaloniaFontWeight(textSource.FontWeight);
+            if (double.IsNaN(textSource.LineHeight))
+                textTarget.ClearValue(TextBlock.LineHeightProperty);
+            else
+                textTarget.LineHeight = textSource.LineHeight;
         }
         target.IsEnabled = source.IsEnabled;
         target.IsHitTestVisible = source.IsHitTestVisible;

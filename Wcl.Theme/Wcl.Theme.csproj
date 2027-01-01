@@ -7,5 +7,6 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Tmds.DBus.Protocol" />
     <ProjectReference Include="../Wcl.Controls/Wcl.Controls.csproj" />
+    <ProjectReference Include="../Wcl.Runtime/Wcl.Runtime.csproj" />
   </ItemGroup>
 </Project>

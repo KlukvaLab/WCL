@@ -2578,6 +2578,16 @@ public sealed class WclRenderBuilder
         throw InvalidBindingValue(property, "a finite font size between 1 and 512");
     }
 
+    private static double BindingTextBlockLineHeight(object? value, WclProperty property)
+    {
+        // Preserve natural font metrics until the initial DataContext is attached.
+        if (value is null) return double.NaN;
+        if (TryConvertBindingDouble(value, out var number) &&
+            double.IsFinite(number) && number is >= 1 and <= 1024)
+            return number;
+        throw InvalidBindingValue(property, "a finite line height between 1 and 1024");
+    }
+
     private static bool TryConvertBindingDouble(object value, out double result)
     {
         switch (value)
@@ -2684,6 +2694,7 @@ public sealed class WclRenderBuilder
                     "TextWrapping" when runtimeElement is WclTextBlock textBlock => x => textBlock.TextWrapping = BindingEnum<WclTextWrapping>(x, property),
                     "FontSize" when runtimeElement is WclTextBlock textBlock => x => textBlock.FontSize = BindingTextBlockFontSize(x, property),
                     "FontWeight" when runtimeElement is WclTextBlock textBlock => x => textBlock.FontWeight = BindingEnum<WclFontWeight>(x, property),
+                    "LineHeight" when runtimeElement is WclTextBlock textBlock => x => textBlock.LineHeight = BindingTextBlockLineHeight(x, property),
                     "TextWrapping" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.TextWrapping = BindingEnum<WclTextWrapping>(x, property),
                     "AcceptsReturn" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.AcceptsReturn = BindingBoolean(x, property),
                     "IsReadOnly" when runtimeElement is Wcl.Runtime.WclTextBox textBox => x => textBox.IsReadOnly = BindingBoolean(x, property),
@@ -2885,6 +2896,13 @@ public sealed class WclRenderBuilder
                             : ResolveResourceValue(property) is string fontWeight
                                 ? ParseStyleEnum<WclFontWeight>(fontWeight)
                                 : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to an x:String font weight for TextBlock.FontWeight.", property.Source);
+                        break;
+                    case "LineHeight" when runtimeElement is WclTextBlock textBlock:
+                        textBlock.LineHeight = property.StaticResourceReference is null
+                            ? ParseTextBlockLineHeight(value, property.Source)
+                            : ResolveResourceValue(property) is double lineHeight
+                                ? ValidateTextBlockLineHeight(lineHeight, property.Source)
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to an x:Double for TextBlock.LineHeight.", property.Source);
                         break;
                     case "Background":
                         SetBackground(GetNativeControl(runtimeElement), ParseBrushProperty(property), property.Source);
@@ -3493,6 +3511,9 @@ public sealed class WclRenderBuilder
                     case "FontWeight" when control is TextBlock textBlock:
                         textBlock.FontWeight = ToAvaloniaFontWeight(ParseStyleEnum<WclFontWeight>(value));
                         break;
+                    case "LineHeight" when control is TextBlock textBlock:
+                        textBlock.LineHeight = ParseTextBlockLineHeight(value, property.Source);
+                        break;
                     case "Orientation" when control is StackPanel stackPanel:
                         stackPanel.Orientation = Enum.Parse<Orientation>(value, ignoreCase: true);
                         break;
@@ -3958,7 +3979,7 @@ public sealed class WclRenderBuilder
             "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ListView" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "FontSize", "FontWeight", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "FontSize", "FontWeight", "LineHeight", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             _ => throw new WclException($"Style TargetType '{definition.TargetType}' is not supported.", definition.Source)
         };
         foreach (var setter in definition.Setters)
@@ -3983,7 +4004,7 @@ public sealed class WclRenderBuilder
         return propertyName switch
         {
             "Background" or "Foreground" => true,
-            "FontSize" or "FontWeight" => targetType == "TextBlock",
+            "FontSize" or "FontWeight" or "LineHeight" => targetType == "TextBlock",
             "AcceptsReturn" or "TextWrapping" or "PlaceholderText" or "IsReadOnly" or "MaxLength"
                 => targetType == "TextBox",
             "IsChecked" or "IsThreeState" => targetType == "CheckBox",
@@ -4022,6 +4043,7 @@ public sealed class WclRenderBuilder
                         "TextWrapping" when resource is WclTextWrapping wrapping => wrapping,
                         "FontSize" when resource is double fontSize => ValidateTextBlockFontSize(fontSize, setter.Source),
                         "FontWeight" when resource is string fontWeight => ParseStyleEnum<WclFontWeight>(fontWeight),
+                        "LineHeight" when resource is double lineHeight => ValidateTextBlockLineHeight(lineHeight, setter.Source),
                         "IsChecked" when resource is bool isChecked => isChecked,
                         "SelectedIndex" when resource is int selectedIndex => selectedIndex,
                         "IsThreeState" when resource is bool isThreeState => isThreeState,
@@ -4062,6 +4084,7 @@ public sealed class WclRenderBuilder
                         "TextWrapping" => ParseStyleEnum<WclTextWrapping>(setter.Value),
                         "FontSize" => ParseTextBlockFontSize(setter.Value, setter.Source),
                         "FontWeight" => ParseStyleEnum<WclFontWeight>(setter.Value),
+                        "LineHeight" => ParseTextBlockLineHeight(setter.Value, setter.Source),
                         "RenderTransformOrigin" => ParseRuntimePointValue(setter.Value, setter.Source),
                         "RenderTransform" => throw new WclException("Style Setter RenderTransform must use a StaticResource or DynamicResource transform value.", setter.Source),
                         _ => throw new WclException($"Style Setter property '{setter.Property}' is not supported.", setter.Source)
@@ -4119,6 +4142,20 @@ public sealed class WclRenderBuilder
         if (!double.IsFinite(size) || size is < 1 or > 512)
             throw new WclException("TextBlock.FontSize must be finite and between 1 and 512.", source);
         return size;
+    }
+
+    private static double ParseTextBlockLineHeight(string value, WclSourceLocation source)
+    {
+        if (!double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lineHeight))
+            throw new WclException($"Invalid TextBlock.LineHeight value '{value}'.", source);
+        return ValidateTextBlockLineHeight(lineHeight, source);
+    }
+
+    private static double ValidateTextBlockLineHeight(double lineHeight, WclSourceLocation source)
+    {
+        if (!double.IsFinite(lineHeight) || lineHeight is < 1 or > 1024)
+            throw new WclException("TextBlock.LineHeight must be finite and between 1 and 1024.", source);
+        return lineHeight;
     }
 
     private void ApplyElementStyle(FrameworkElement target, WclElement element)
@@ -4209,6 +4246,15 @@ public sealed class WclRenderBuilder
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "FontWeight" when setter.Value is WclFontWeight fontWeight && target is WclTextBlock fontWeightTextBlock:
                     fontWeightTextBlock.SetValueFromStyle(WclTextBlock.FontWeightProperty, setter, fontWeight); break;
+                case "LineHeight" when setter.Value is double lineHeight && target is WclTextBlock lineHeightTextBlock:
+                    lineHeightTextBlock.SetValueFromStyle(WclTextBlock.LineHeightProperty, setter,
+                        ValidateTextBlockLineHeight(lineHeight, source)); break;
+                case "LineHeight" when setter.Value is WclDynamicResourceReference lineHeightResource && target is WclTextBlock dynamicLineHeightTextBlock:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<double>(
+                        lineHeightResource.Key,
+                        value => dynamicLineHeightTextBlock.SetValueFromStyle(WclTextBlock.LineHeightProperty, setter,
+                            ValidateTextBlockLineHeight(value, source)),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "FontWeight" when setter.Value is WclDynamicResourceReference fontWeightResource && target is WclTextBlock dynamicFontWeightTextBlock:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<string>(
                         fontWeightResource.Key,
@@ -4607,6 +4653,11 @@ public sealed class WclRenderBuilder
                     key, value => fontWeightTextBlock.FontWeight = ParseStyleEnum<WclFontWeight>(value),
                     runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "LineHeight" when runtimeElement is WclTextBlock lineHeightTextBlock:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<double>(
+                    key, value => lineHeightTextBlock.LineHeight = ValidateTextBlockLineHeight(value, property.Source),
+                    runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "TextWrapping" when runtimeElement is Wcl.Runtime.WclTextBox wrappingTextBox:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclTextWrapping>(
                     key, value => wrappingTextBox.TextWrapping = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -4691,7 +4742,7 @@ public sealed class WclRenderBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Content, Padding, PlaceholderText, AcceptsReturn, TextWrapping, FontSize, FontWeight, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Content, Padding, PlaceholderText, AcceptsReturn, TextWrapping, FontSize, FontWeight, LineHeight, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -4868,10 +4919,10 @@ public sealed class WclRenderBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "FontSize" or "FontWeight" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "FontSize" or "FontWeight" or "LineHeight" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, FontSize and FontWeight, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, FontSize, FontWeight and LineHeight, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }

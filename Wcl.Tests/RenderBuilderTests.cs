@@ -897,7 +897,8 @@ public sealed class RenderBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, FontSize and FontWeight", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("StaticResource is currently supported only", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("FontSize, FontWeight and LineHeight", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

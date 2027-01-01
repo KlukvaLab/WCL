@@ -1228,6 +1228,12 @@ public class WclTextBlock : FrameworkElement
             nameof(FontSize), new PropertyMetadata<double>(14,
                 value => double.IsFinite(value) && value is >= 1 and <= 512, OnFontSizeChanged));
 
+    /// <summary>Dependency property backing <see cref="LineHeight"/>.</summary>
+    public static readonly DependencyProperty<double> LineHeightProperty =
+        DependencyProperty<double>.Register<WclTextBlock>(
+            nameof(LineHeight), new PropertyMetadata<double>(double.NaN,
+                value => double.IsNaN(value) || (double.IsFinite(value) && value is >= 1 and <= 1024), OnLineHeightChanged));
+
     /// <summary>Dependency property backing <see cref="FontWeight"/>.</summary>
     public static readonly DependencyProperty<WclFontWeight> FontWeightProperty =
         DependencyProperty<WclFontWeight>.Register<WclTextBlock>(
@@ -1242,6 +1248,9 @@ public class WclTextBlock : FrameworkElement
 
     /// <summary>Gets or sets the font size in device-independent units. Defaults to 14.</summary>
     public double FontSize { get => GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
+
+    /// <summary>Gets or sets the line height in device-independent units. NaN uses the font's natural line height.</summary>
+    public double LineHeight { get => GetValue(LineHeightProperty); set => SetValue(LineHeightProperty, value); }
 
     /// <summary>Gets or sets the font weight. Defaults to Normal.</summary>
     public WclFontWeight FontWeight { get => GetValue(FontWeightProperty); set => SetValue(FontWeightProperty, value); }
@@ -1268,6 +1277,13 @@ public class WclTextBlock : FrameworkElement
     }
 
     private static void OnFontWeightChanged(DependencyObject target, WclFontWeight oldValue, WclFontWeight newValue)
+    {
+        var textBlock = (WclTextBlock)target;
+        textBlock.InvalidateMeasure();
+        textBlock.NotifyStateChanged();
+    }
+
+    private static void OnLineHeightChanged(DependencyObject target, double oldValue, double newValue)
     {
         var textBlock = (WclTextBlock)target;
         textBlock.InvalidateMeasure();

@@ -155,9 +155,11 @@ internal sealed class App : Application
         }
 
         // The opt-in only enables PreviewHost's fixed, allowlisted demo resolver.
-        // Binding access remains restricted; no application DataContext or WCL
-        // application resource dictionary is supplied in either mode.
+        // Binding access remains restricted and no application DataContext is supplied.
+        // Only WCL's public semantic type-ramp resources are exposed to this trusted
+        // preview so ThemeGallery can use the same resources as normal WCL applications.
         var window = new WclRenderBuilder(
+                applicationResources: WclTheme.RuntimeResources,
                 eventHandlerResolver: new PreviewEventHandlerResolver(),
                 allowDocumentEvents: true,
                 restrictBindingProperties: true,

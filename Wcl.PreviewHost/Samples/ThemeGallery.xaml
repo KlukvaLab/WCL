@@ -4,13 +4,19 @@
                   HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
             <StackPanel Spacing="4">
-                <TextBlock Text="WCL theme gallery" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock Text="WCL theme gallery"
+                           FontSize="{StaticResource Wcl.TypeRamp.Title.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.Title.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.Title.FontWeight}" />
                 <TextBlock Text="A single surface for reviewing the WCL light and dark palettes. Launch with --theme light or --theme dark."
                            TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Typography" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Typography"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <TextBlock Text="Choose a font family for the whole gallery. Install it in the operating system before selecting it; Pixelify Sans is a display typeface."
                            TextWrapping="Wrap" />
                 <ComboBox Name="FontFamilySelector" HorizontalAlignment="Stretch"
@@ -26,11 +32,17 @@
                     <ComboBoxItem Content="Pixelify Sans" />
                 </ComboBox>
                 <TextBlock Text="Aa Bb 0123456789 · Съешь ещё этих мягких французских булок, да выпей чаю."
-                           FontSize="16" TextWrapping="Wrap" />
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLarge.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLarge.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLarge.FontWeight}"
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Buttons" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Buttons"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <Button Name="PrimaryAction" Content="Primary action" Width="136" Height="36" />
                     <Button Content="Disabled" Width="112" Height="36" IsEnabled="False" />
@@ -38,7 +50,10 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Selection controls" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Selection controls"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <CheckBox Content="Notifications enabled" IsChecked="True" />
                 <CheckBox Content="Three-state option" IsThreeState="True" IsChecked="True" />
                 <CheckBox Content="Unavailable option" IsEnabled="False" />
@@ -50,14 +65,20 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Text input" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Text input"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <TextBox HorizontalAlignment="Stretch" Text="Editable WCL text" PlaceholderText="Enter a value" />
                 <TextBox HorizontalAlignment="Stretch" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
                          Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="List selection" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="List selection"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <ListView HorizontalAlignment="Stretch" Height="160" SelectedIndex="1">
                     <ListViewItem Content="First item" />
                     <ListViewItem Content="Selected item" />
@@ -67,7 +88,10 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Flyout menu" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Flyout menu"
+                           FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
+                           LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
+                           FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <Button Name="FlyoutTrigger" Content="Open menu" Width="132" Height="36" HorizontalAlignment="Left">
                     <Button.Flyout>
                         <MenuFlyoutItem Text="Create" />

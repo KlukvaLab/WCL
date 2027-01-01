@@ -10,6 +10,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using System.Runtime.CompilerServices;
 using Wcl.Controls;
+using WclResourceDictionary = Wcl.Runtime.WclResourceDictionary;
 
 namespace Wcl.Theme;
 
@@ -27,6 +28,26 @@ public static class WclTheme
 {
     private static readonly ConditionalWeakTable<Application, WclThemeState> ApplicationThemeStates = new();
     private static readonly FontFamily DefaultFontFamily = FontFamily.Parse("Segoe UI Variable, Segoe UI, Source Sans 3, Open Sans, Noto Sans, Inter, IBM Plex Sans, sans-serif");
+
+    /// <summary>
+    /// Backend-neutral public WCL theme resources. Pass this dictionary through the
+    /// <c>applicationResources</c> argument of <c>WclRenderBuilder</c> when building trusted Runtime XAML.
+    /// It contains semantic type-ramp resources, not application services or private state.
+    /// </summary>
+    public static WclResourceDictionary RuntimeResources { get; } = CreateRuntimeResources();
+
+    private static WclResourceDictionary CreateRuntimeResources()
+    {
+        var resources = new WclResourceDictionary();
+        foreach (var (name, typography) in WclTypography.TypeRamp)
+        {
+            var resourcePrefix = $"Wcl.TypeRamp.{name}";
+            resources.Add($"{resourcePrefix}.FontSize", typography.FontSize);
+            resources.Add($"{resourcePrefix}.LineHeight", typography.LineHeight);
+            resources.Add($"{resourcePrefix}.FontWeight", typography.FontWeight.ToString());
+        }
+        return resources;
+    }
 
     public static void Apply(Application application, WclThemeVariant variant)
     {
@@ -57,6 +78,13 @@ public static class WclTheme
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
         application.Resources["Wcl.FontFamily"] = themeState.FontFamilyOverride ?? DefaultFontFamily;
         application.Resources["Wcl.BodyFontSize"] = 14d;
+        foreach (var (name, typography) in WclTypography.TypeRamp)
+        {
+            var resourcePrefix = $"Wcl.TypeRamp.{name}";
+            application.Resources[$"{resourcePrefix}.FontSize"] = typography.FontSize;
+            application.Resources[$"{resourcePrefix}.LineHeight"] = typography.LineHeight;
+            application.Resources[$"{resourcePrefix}.FontWeight"] = typography.FontWeight.ToString();
+        }
         application.Resources["Wcl.ButtonMinHeight"] = metrics.ButtonMinHeight;
         application.Resources["Wcl.ButtonMinWidth"] = metrics.ButtonMinWidth;
         application.Resources["Wcl.ButtonPadding"] = metrics.ButtonPadding;
@@ -78,6 +106,8 @@ public static class WclTheme
         application.Resources["Wcl.ControlCornerRadius"] = metrics.ControlCornerRadius;
         application.Resources["Wcl.ItemCornerRadius"] = metrics.ItemCornerRadius;
         application.Resources["Wcl.OverlayCornerRadius"] = metrics.OverlayCornerRadius;
+        application.Resources["Wcl.OverlayElevation"] = metrics.OverlayElevation;
+        application.Resources["Wcl.OverlayShadow"] = metrics.OverlayShadow;
         application.Resources["Wcl.BorderThickness"] = metrics.BorderThickness;
         application.Resources["Wcl.FocusBorderThickness"] = metrics.FocusBorderThickness;
 
@@ -101,6 +131,7 @@ public static class WclTheme
                 {
                     new Setter(TextBlock.FontFamilyProperty, DefaultFontFamily),
                     new Setter(TextBlock.FontSizeProperty, 14d),
+                    new Setter(TextBlock.LineHeightProperty, 20d),
                     new Setter(TextBlock.FontWeightProperty, FontWeight.Normal)
                 }
             });
@@ -118,6 +149,18 @@ public static class WclTheme
                     new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                     new Setter(TemplatedControl.FontSizeProperty, 14d),
                     new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal)
+                }
+            });
+
+            // The Fluent FlyoutPresenter template wraps its scrollable content in
+            // a Border named LayoutRoot. Put the shadow on that surface, not on each
+            // menu item, to communicate the popup's elevation as one coherent layer.
+            themeStyles.Add(new Style(selector => selector.OfType<FlyoutPresenter>().Class("wcl-flyout-presenter")
+                .Template().OfType<Border>().Name("LayoutRoot"))
+            {
+                Setters =
+                {
+                    new Setter(Border.BoxShadowProperty, metrics.OverlayShadow)
                 }
             });
 

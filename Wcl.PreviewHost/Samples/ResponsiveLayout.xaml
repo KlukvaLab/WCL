@@ -8,7 +8,7 @@
         <StackPanel Grid.Row="0" Orientation="Vertical" Spacing="8" Margin="16">
             <TextBlock Text="Responsive layout" />
             <TextBlock TextWrapping="Wrap"
-                       Text="Resize the window to a narrow width. This paragraph should reflow inside the available Grid column instead of continuing beyond the right edge. The WCL layout tree is measured again when the host size changes." />
+                       Text="Resize the window to see this paragraph reflow inside its Grid column. WCL measures it again after the host size changes." />
         </StackPanel>
         <Border Grid.Row="1" Margin="16" Padding="12">
             <TextBlock TextWrapping="Wrap"
