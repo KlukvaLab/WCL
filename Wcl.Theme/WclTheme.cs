@@ -90,6 +90,7 @@ public static class WclTheme
         application.Resources["Wcl.PressedSurface"] = themeState.PressedSurface;
         application.Resources["Wcl.DisabledSurface"] = themeState.DisabledSurface;
         application.Resources["Wcl.DisabledForeground"] = themeState.DisabledForeground;
+        application.Resources["Wcl.DisabledIndicatorForeground"] = themeState.DisabledIndicatorForeground;
         application.Resources["Wcl.Selection"] = themeState.Selection;
         application.Resources["Wcl.SelectionForeground"] = themeState.SelectionForeground;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
@@ -264,7 +265,13 @@ public static class WclTheme
                 new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
                 new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
-                new Setter(TemplatedControl.TemplateProperty, CreateCheckBoxTemplate(checkBoxAccent, themeState.AccentForeground, themeState.Border, metrics))
+                new Setter(TemplatedControl.TemplateProperty, CreateCheckBoxTemplate(
+                    checkBoxAccent,
+                    themeState.AccentForeground,
+                    themeState.Border,
+                    themeState.DisabledForeground,
+                    themeState.DisabledIndicatorForeground,
+                    metrics))
             }
             });
 
@@ -297,7 +304,12 @@ public static class WclTheme
 
             themeStyles.Add(new Style(selector => selector.OfType<WclCheckBox>().Class(":disabled"))
             {
-                Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
+                }
             });
 
             // Keep Avalonia's ComboBox template, popup and item-container behavior.
@@ -342,7 +354,12 @@ public static class WclTheme
 
             themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box").Class(":disabled"))
             {
-                Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
+                }
             });
 
             // The selected-value presenter is an inner ContentControl in Avalonia's Fluent
@@ -414,7 +431,12 @@ public static class WclTheme
 
             themeStyles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":disabled"))
             {
-                Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
+                }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":focus-visible"))
@@ -522,7 +544,12 @@ public static class WclTheme
 
             themeStyles.Add(new Style(selector => selector.OfType<ComboBoxItem>().Class("wcl-combo-box-item").Class(":disabled"))
             {
-                Setters = { new Setter(Visual.OpacityProperty, 0.5d) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
+                }
             });
 
             // ListView keeps Avalonia's virtualization, keyboard navigation and selection model.
@@ -587,7 +614,12 @@ public static class WclTheme
 
             themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":disabled"))
             {
-                Setters = { new Setter(Visual.OpacityProperty, 0.5d) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
+                }
             });
 
             // The native ScrollViewer template remains intact; these values only set its surface.
@@ -676,10 +708,25 @@ public static class WclTheme
                 Setters = { new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding) }
             });
 
+            themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box").Class(":disabled"))
+            {
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground),
+                    new Setter(TextBox.CaretBrushProperty, themeState.DisabledForeground)
+                }
+            });
+
             themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box").Class(":disabled")
                 .Template().Descendant().OfType<Border>().Name("PART_BorderElement"))
             {
-                Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
+                Setters =
+                {
+                    new Setter(Border.BackgroundProperty, themeState.DisabledSurface),
+                    new Setter(Border.BorderBrushProperty, themeState.DisabledForeground)
+                }
             });
             themeState.StylesInitialized = true;
         }
@@ -798,6 +845,7 @@ public static class WclTheme
         public SolidColorBrush PressedSurface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush DisabledSurface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush DisabledForeground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush DisabledIndicatorForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Selection { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush SelectionForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentFocusRing { get; } = new(Color.Parse("#00000000"));
@@ -907,6 +955,7 @@ public static class WclTheme
             PressedSurface.Color = Color.Parse(palette.PressedSurface);
             DisabledSurface.Color = Color.Parse(palette.DisabledSurface);
             DisabledForeground.Color = Color.Parse(palette.DisabledForeground);
+            DisabledIndicatorForeground.Color = WclPalette.GetContrastingForeground(DisabledForeground.Color);
             UpdateAccentBrushes(palette);
         }
 
@@ -959,7 +1008,13 @@ public static class WclTheme
         }
     }
 
-    private static FuncControlTemplate<WclCheckBox> CreateCheckBoxTemplate(IBrush accent, IBrush accentForeground, IBrush borderBrush, WclMetrics metrics) =>
+    private static FuncControlTemplate<WclCheckBox> CreateCheckBoxTemplate(
+        IBrush accent,
+        IBrush accentForeground,
+        IBrush borderBrush,
+        IBrush disabledIndicatorBackground,
+        IBrush disabledIndicatorForeground,
+        WclMetrics metrics) =>
         new((checkBox, nameScope) =>
         {
             var checkmark = new Avalonia.Controls.Shapes.Path
@@ -995,18 +1050,27 @@ public static class WclTheme
             {
                 var isChecked = checkBox.IsChecked == true;
                 var isIndeterminate = checkBox.IsChecked is null;
+                var isEnabled = checkBox.IsEnabled;
+                var hasMark = isChecked || isIndeterminate;
                 checkmark.Data = isIndeterminate
                     ? Geometry.Parse("M 3,8 L 13,8")
                     : Geometry.Parse("M 2,8 L 6,12 L 14,3");
-                checkmark.Opacity = isChecked || isIndeterminate ? 1 : 0;
-                indicator.Background = isChecked || isIndeterminate ? accent : Brushes.Transparent;
-                indicator.BorderBrush = isChecked || isIndeterminate || showFocusRing ? accent : uncheckedBorder;
-                indicator.BorderThickness = showFocusRing ? metrics.FocusBorderThickness : metrics.BorderThickness;
+                checkmark.Stroke = isEnabled ? accentForeground : disabledIndicatorForeground;
+                checkmark.Opacity = hasMark ? 1 : 0;
+                indicator.Background = hasMark
+                    ? (isEnabled ? accent : disabledIndicatorBackground)
+                    : Brushes.Transparent;
+                indicator.BorderBrush = !isEnabled
+                    ? disabledIndicatorBackground
+                    : hasMark || showFocusRing ? accent : uncheckedBorder;
+                indicator.BorderThickness = isEnabled && showFocusRing
+                    ? metrics.FocusBorderThickness
+                    : metrics.BorderThickness;
             }
 
             checkBox.PropertyChanged += (_, args) =>
             {
-                if (args.Property == ToggleButton.IsCheckedProperty)
+                if (args.Property == ToggleButton.IsCheckedProperty || args.Property == InputElement.IsEnabledProperty)
                     UpdateCheckVisual(checkBox.Classes.Contains(":focus-visible"));
             };
             checkBox.GotFocus += (_, args) =>

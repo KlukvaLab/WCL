@@ -819,3 +819,12 @@ WclSystemAccentColorProvider now reads and observes the optional XDG Desktop Por
 Tests cover both built-in high-contrast palettes, appropriate and unsuitable system accents, text/border/focus/selection contrast thresholds, portal enum mapping, Light/Dark switching while the mode is enabled, existing brush identity, accent changes, TextBox and ListView selection foregrounds, the opaque ListView selection surface and the PreviewHost switch option. Live Xephyr PreviewHost screenshots verify Light and Dark rendering, full-strength selected ListView rows and ComboBox popup selection/disabled states.
 
 Verification: Wcl.Tests 906/906; Wcl.SkiaTests 21/21; Release Wcl.sln build 0 warnings / 0 errors; git diff --check passed. This is the first WCL high-contrast palette slice, not Windows forced-colors parity. Exhaustive control/state testing, actual portal contrast=1 change notification on a live host, physical DPI, screen-reader/automation behavior and broader desktop acceptance remain open.
+
+
+### Disabled-state palette audit (2027-01-01)
+
+Replaced whole-control opacity dimming in WCL disabled styles for CheckBox, ComboBox, Flyout MenuItem, ComboBoxItem, ListViewItem and TextBox. Disabled states now use the shared mutable `Wcl.DisabledSurface` and `Wcl.DisabledForeground` brushes, with a matching disabled border where the control exposes one. This avoids applying an extra alpha blend to text and surfaces, especially in High Contrast, and keeps existing controls updated when Light/Dark/High Contrast changes. Button already used explicit disabled palette brushes.
+
+The WCL CheckBox template now observes `IsEnabled` as well as `IsChecked`. A disabled checked/indeterminate mark uses `DisabledForeground` for its fill and a derived black/white `DisabledIndicatorForeground` for the glyph; an unchecked disabled indicator uses the disabled border token. This preserves a distinct mark without reducing the opacity of the whole checkbox.
+
+Shown-window theme tests cover disabled CheckBox transitions across High Contrast palette changes, including mark contrast, disabled selected ListViewItem, TextBox surface/foreground, ComboBox and ComboBoxItem, plus a disabled Flyout MenuItem. Verification: `Wcl.Tests` 907/907; `Wcl.SkiaTests` 21/21; Release `Wcl.sln` build 0 warnings / 0 errors; `git diff --check` passed. These checks verify resolved Avalonia control/template values in headless windows; no new pixel screenshot, physical-DPI or assistive-technology acceptance is claimed.

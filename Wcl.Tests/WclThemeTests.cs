@@ -569,6 +569,16 @@ public sealed class WclThemeTests
             Assert.True(Assert.IsType<bool>(application.Resources["Wcl.HighContrast"]));
             Assert.Same(buttonBackground, button.Background);
             Assert.Same(buttonForeground, button.Foreground);
+            checkBox.IsEnabled = false;
+            var disabledSurface = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledSurface"]);
+            var disabledForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledForeground"]);
+            var disabledIndicatorForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledIndicatorForeground"]);
+            Assert.Equal(1d, checkBox.Opacity);
+            Assert.Same(disabledSurface, checkBox.Background);
+            Assert.Same(disabledForeground, checkBox.Foreground);
+            Assert.Same(disabledForeground, indicator.Background);
+            Assert.Same(disabledIndicatorForeground, checkBox.GetVisualDescendants().OfType<global::Avalonia.Controls.Shapes.Path>().Single().Stroke);
+            Assert.True(ContrastRatio(disabledIndicatorForeground.Color, disabledForeground.Color) >= 4.5d);
             Assert.Equal(
                 initialVariant == WclThemeVariant.Light ? Colors.White : Colors.Black,
                 Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Surface"]).Color);
@@ -579,7 +589,7 @@ public sealed class WclThemeTests
                 initialVariant == WclThemeVariant.Light ? Color.Parse("#FF0000AA") : Color.Parse("#FF00FFFF"),
                 buttonBackground.Color);
             Assert.Equal(WclPalette.GetContrastingForeground(buttonBackground.Color), buttonForeground.Color);
-            Assert.Same(buttonBackground, indicator.Background);
+            Assert.Same(disabledForeground, indicator.Background);
             var selectionBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]);
             var selectionForegroundBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]);
             Assert.Equal(selectionBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Background).Color);
@@ -592,6 +602,21 @@ public sealed class WclThemeTests
             Assert.Same(selectionBrush, textBox.SelectionBrush);
             Assert.Same(selectionForegroundBrush, textBox.SelectionForegroundBrush);
             Assert.True(ContrastRatio(selectionForegroundBrush.Color, selectionBrush.Color) >= 4.5d);
+
+            selectedListItem.IsEnabled = false;
+            Assert.Equal(1d, selectedListItem.Opacity);
+            Assert.Same(disabledSurface, selectedListItem.Background);
+            Assert.Same(disabledForeground, selectedListItem.Foreground);
+            Assert.Same(disabledSurface, selectedSurface.Background);
+
+            textBox.IsEnabled = false;
+            var textBoxSurface = Assert.Single(
+                textBox.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_BorderElement");
+            Assert.Equal(1d, textBoxSurface.Opacity);
+            Assert.Same(disabledSurface, textBoxSurface.Background);
+            Assert.Same(disabledForeground, textBoxSurface.BorderBrush);
+            Assert.Same(disabledForeground, textBox.Foreground);
             Assert.Equal(originalStylesCount, application.Styles.Count);
 
             WclTheme.SetAccentColor(application, Color.Parse("#FF0C75DE"));
@@ -1530,7 +1555,24 @@ public sealed class WclThemeTests
         checkBox.IsChecked = false;
         Assert.Equal(0d, checkmark.Opacity);
         checkBox.IsEnabled = false;
-        Assert.Equal(0.55d, checkBox.Opacity);
+        var disabledSurface = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledSurface"]);
+        var disabledForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledForeground"]);
+        var disabledIndicatorForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledIndicatorForeground"]);
+        Assert.Equal(1d, checkBox.Opacity);
+        Assert.Same(disabledSurface, checkBox.Background);
+        Assert.Same(disabledForeground, checkBox.Foreground);
+        Assert.Same(disabledForeground, checkBox.BorderBrush);
+        Assert.Same(disabledForeground, indicator.BorderBrush);
+
+        checkBox.IsChecked = true;
+        Assert.Same(disabledForeground, indicator.Background);
+        Assert.Same(disabledIndicatorForeground, checkmark.Stroke);
+        Assert.True(ContrastRatio(disabledIndicatorForeground.Color, disabledForeground.Color) >= 4.5d);
+
+        checkBox.IsEnabled = true;
+        var accentBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]);
+        Assert.Same(accentBrush, indicator.Background);
+        Assert.Same(Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentForeground"]), checkmark.Stroke);
 
         checkBoxWindow.Close();
     }
@@ -1603,8 +1645,52 @@ public sealed class WclThemeTests
             Assert.IsAssignableFrom<ISolidColorBrush>(standaloneItem.BorderBrush).Color);
         comboBox.SelectedIndex = 0;
         Assert.Equal(0, comboBox.SelectedIndex);
+
+        var disabledSurface = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledSurface"]);
+        var disabledForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledForeground"]);
+        comboBox.IsEnabled = false;
+        Assert.Equal(1d, comboBox.Opacity);
+        Assert.Same(disabledSurface, comboBox.Background);
+        Assert.Same(disabledForeground, comboBox.Foreground);
+        selectedItem.IsEnabled = false;
+        Assert.Equal(1d, selectedItem.Opacity);
+        Assert.Same(disabledSurface, selectedItem.Background);
+        Assert.Same(disabledForeground, selectedItem.Foreground);
         window.Close();
         application.Styles.Remove(fluentTheme);
+    }
+
+    [Fact]
+    public void DisabledFlyoutMenuItemsUseExplicitPaletteWithoutOpacity()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        WclTheme.SetHighContrast(application, true);
+
+        var menuItem = new MenuItem { Header = "Unavailable action", IsEnabled = false };
+        menuItem.Classes.Add("wcl-menu-flyout-entry");
+        var window = new Window { Width = 260, Height = 100, Content = menuItem };
+        window.Show();
+        menuItem.ApplyTemplate();
+
+        try
+        {
+            var disabledSurface = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledSurface"]);
+            var disabledForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledForeground"]);
+            Assert.Equal(1d, menuItem.Opacity);
+            Assert.Same(disabledSurface, menuItem.Background);
+            Assert.Same(disabledForeground, menuItem.Foreground);
+            Assert.True(ContrastRatio(disabledForeground.Color, disabledSurface.Color) >= 4.5d);
+        }
+        finally
+        {
+            window.Close();
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.Apply(application, WclThemeVariant.Light);
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Fact]
