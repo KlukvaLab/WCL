@@ -75,9 +75,7 @@ internal sealed class App : Application
             desktop.Exit += (_, _) =>
             {
                 _failureState.TryStop();
-                _accentLifetime.Cancel();
-                _systemAccentProvider?.Dispose();
-                _systemAccentProvider = null;
+                StopSystemAccentMonitoring();
             };
             try
             {
@@ -149,7 +147,7 @@ internal sealed class App : Application
             $"WCL palette {stage}: HighContrast={highContrast}; Selection={selection.Color}; SelectionForeground={selectionForeground.Color}.");
     }
 
-    private void ApplySystemHighContrastPreference(bool? preference)
+    internal void ApplySystemHighContrastPreference(bool? preference)
     {
         if (ForceHighContrast || _accentLifetime.IsCancellationRequested)
             return;
@@ -162,6 +160,13 @@ internal sealed class App : Application
             WclTheme.SetHighContrast(this, preference == true);
             LogThemePaletteState("after portal contrast update");
         });
+    }
+
+    internal void StopSystemAccentMonitoring()
+    {
+        _accentLifetime.Cancel();
+        _systemAccentProvider?.Dispose();
+        _systemAccentProvider = null;
     }
 
     private void ApplySystemAccent(Avalonia.Media.Color? color)

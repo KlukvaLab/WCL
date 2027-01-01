@@ -128,7 +128,7 @@ and selectors, BasedOn, triggers, and dynamic style replacement are not implemen
 
 ## ScrollViewer sample
 
-`Samples/ScrollViewer.xaml` demonstrates a bounded vertical viewport around a taller StackPanel. The initial WCL wrapper supports one content element, `HorizontalScrollBarVisibility`, `VerticalScrollBarVisibility`, and `BringIntoViewOnFocusChange`. It delegates actual viewport measurement, offsets, wheel/touch input and scrollbar interaction to Avalonia's native ScrollViewer and its Fluent template.
+`Samples/ScrollViewer.xaml` demonstrates a bounded vertical viewport around a taller Grid/StackPanel. Right-aligned beginning/end markers make the reserved content inset visible beside the vertical scrollbar. The WCL theme supplies asymmetric `ScrollViewer.Padding` (`12,10,28,10`) to keep content away from overlay-style scrollbar tracks; the native ScrollViewer still owns actual viewport measurement, offsets, wheel/touch input and scrollbar interaction. The sample is a visual aid, not a claim that every desktop theme uses the same overlay/non-overlay scrollbar geometry.
 
 
 ## ComboBox sample
@@ -204,3 +204,7 @@ not safe there.
 ## Platform target
 
 The Preview Host is a Linux desktop application. It uses Avalonia as a third-party windowing and rendering toolkit through WCL's `Wcl.Render` integration project. Windows and macOS are not supported targets. Headless tests cover Runtime integration; manual validation in a real Linux graphical session remains necessary for windowing, input, scaling and accessibility behavior.
+
+## Linux system appearance integration
+
+On Linux, PreviewHost optionally reads the system accent and increased-contrast preference from the read-only XDG Desktop Portal Settings interface. It listens for `SettingChanged` and applies palette updates on Avalonia's UI dispatcher. The `contrast=1` preference selects WCL's initial High Contrast palette; missing or unsupported values leave the normal palette active. Pass `--high-contrast` to force the mode for preview independent of the portal preference. A forced mode takes precedence over queued portal changes. Portal availability depends on the active desktop/session and is not required for PreviewHost startup.

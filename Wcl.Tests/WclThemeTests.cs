@@ -846,6 +846,137 @@ public sealed class WclThemeTests
         window.Close();
     }
 
+    [Theory]
+    [InlineData(360, ScrollBarVisibility.Visible, false)]
+    [InlineData(760, ScrollBarVisibility.Visible, false)]
+    [InlineData(1100, ScrollBarVisibility.Visible, false)]
+    [InlineData(360, ScrollBarVisibility.Visible, true)]
+    [InlineData(760, ScrollBarVisibility.Visible, true)]
+    [InlineData(1100, ScrollBarVisibility.Visible, true)]
+    [InlineData(360, ScrollBarVisibility.Auto, false)]
+    [InlineData(760, ScrollBarVisibility.Auto, false)]
+    [InlineData(1100, ScrollBarVisibility.Auto, false)]
+    [InlineData(360, ScrollBarVisibility.Auto, true)]
+    [InlineData(760, ScrollBarVisibility.Auto, true)]
+    [InlineData(1100, ScrollBarVisibility.Auto, true)]
+    public void ScrollViewerContentKeepsARightGutterBesideVerticalScrollbar(
+        double width,
+        ScrollBarVisibility visibility,
+        bool allowAutoHide)
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var rightEdgeMarker = new TextBlock
+        {
+            Text = "RIGHT EDGE",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        var content = new Grid
+        {
+            Height = 720,
+            Children = { rightEdgeMarker }
+        };
+        var scrollViewer = new WclScrollViewer
+        {
+            Width = width,
+            Height = 180,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = visibility,
+            AllowAutoHide = allowAutoHide,
+            Content = content
+        };
+        var window = new Window
+        {
+            Width = width + 24,
+            Height = 240,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(12),
+                Children = { scrollViewer }
+            }
+        };
+
+        try
+        {
+            window.Show();
+            scrollViewer.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var verticalBar = Assert.Single(
+                scrollViewer.GetVisualDescendants().OfType<ScrollBar>(),
+                bar => bar.Orientation == Orientation.Vertical);
+            Assert.True(verticalBar.IsVisible,
+                $"Expected a vertical scrollbar for {visibility} at viewport width {width}.");
+            Assert.Equal(allowAutoHide, verticalBar.AllowAutoHide);
+            Assert.True(content.Bounds.Height > scrollViewer.Viewport.Height,
+                "The content must extend beyond the viewport for this gutter check.");
+
+            var markerPoint = rightEdgeMarker.TranslatePoint(
+                new Point(rightEdgeMarker.Bounds.Width, 0), scrollViewer);
+            var scrollbarPoint = verticalBar.TranslatePoint(new Point(0, 0), scrollViewer);
+            Assert.NotNull(markerPoint);
+            Assert.NotNull(scrollbarPoint);
+            var markerRight = markerPoint.Value.X;
+            var scrollbarLeft = scrollbarPoint.Value.X;
+            var gap = scrollbarLeft - markerRight;
+            Assert.True(gap >= 8,
+                $"The right-aligned content overlapped or nearly touched the scrollbar: width={width}, visibility={visibility}, markerRight={markerRight}, scrollbarLeft={scrollbarLeft}, gap={gap}, viewport={scrollViewer.Viewport}, bar={verticalBar.Bounds}.");
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Theory]
+    [InlineData(ScrollBarVisibility.Hidden)]
+    [InlineData(ScrollBarVisibility.Disabled)]
+    public void ScrollViewerKeepsItsContentInsetWhenVerticalScrollbarIsSuppressed(
+        ScrollBarVisibility visibility)
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+
+        var scrollViewer = new WclScrollViewer
+        {
+            Width = 360,
+            Height = 180,
+            VerticalScrollBarVisibility = visibility,
+            Content = new Grid { Height = 720 }
+        };
+        var window = new Window { Width = 384, Height = 240, Content = scrollViewer };
+
+        try
+        {
+            window.Show();
+            scrollViewer.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var verticalBar = Assert.Single(
+                scrollViewer.GetVisualDescendants().OfType<ScrollBar>(),
+                bar => bar.Orientation == Orientation.Vertical);
+            Assert.False(verticalBar.IsVisible);
+            Assert.Equal(new Thickness(12, 10, 28, 10), scrollViewer.Padding);
+            Assert.True(scrollViewer.Viewport.Width > 0);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
     [Fact]
     public void WclGroupedListAndFlyoutEntriesReceiveSharedThemeMetrics()
     {

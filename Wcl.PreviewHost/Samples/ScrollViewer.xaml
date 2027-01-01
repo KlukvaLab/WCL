@@ -1,25 +1,29 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         Title="WCL ScrollViewer" Width="560" Height="360">
     <StackPanel Margin="24" Spacing="12">
-        <TextBlock Text="ScrollViewer delegates scrolling mechanics to Avalonia." />
+        <TextBlock Text="ScrollViewer delegates scrolling mechanics to Avalonia. The content keeps a right-side inset beside the scrollbar." />
         <ScrollViewer Height="210"
                       Padding="12,10,28,10"
                       HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Visible">
-            <StackPanel Spacing="8">
-                <TextBlock Text="Scrollable content — row 1" />
-                <TextBlock Text="Scrollable content — row 2" />
-                <TextBlock Text="Scrollable content — row 3" />
-                <TextBlock Text="Scrollable content — row 4" />
-                <TextBlock Text="Scrollable content — row 5" />
-                <TextBlock Text="Scrollable content — row 6" />
-                <TextBlock Text="Scrollable content — row 7" />
-                <TextBlock Text="Scrollable content — row 8" />
-                <TextBlock Text="Scrollable content — row 9" />
-                <TextBlock Text="Scrollable content — row 10" />
-                <TextBlock Text="Scrollable content — row 11" />
-                <TextBlock Text="Scrollable content — row 12" />
-            </StackPanel>
+            <Grid Height="620">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="RIGHT EDGE — content should stop before the scrollbar" HorizontalAlignment="Right" />
+                    <TextBlock Text="Scrollable content — row 1" />
+                    <TextBlock Text="Scrollable content — row 2" />
+                    <TextBlock Text="Scrollable content — row 3" />
+                    <TextBlock Text="Scrollable content — row 4" />
+                    <TextBlock Text="Scrollable content — row 5" />
+                    <TextBlock Text="Scrollable content — row 6" />
+                    <TextBlock Text="Scrollable content — row 7" />
+                    <TextBlock Text="Scrollable content — row 8" />
+                    <TextBlock Text="Scrollable content — row 9" />
+                    <TextBlock Text="Scrollable content — row 10" />
+                    <TextBlock Text="Scrollable content — row 11" />
+                    <TextBlock Text="Scrollable content — row 12" />
+                    <TextBlock Text="END EDGE — right-aligned content remains inset" HorizontalAlignment="Right" />
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
         <TextBlock Text="The viewport is constrained to 210 px; the content extends beyond it." />
     </StackPanel>
