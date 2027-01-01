@@ -348,6 +348,73 @@ public sealed class WclListViewTests
     }
 
     [Fact]
+    public void RuntimeListViewGroupsByDottedPathAndRefreshesWhenIntermediateObjectIsReplaced()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <StackPanel>
+                    <ListView Height="180" ItemsSource="{Binding Entries}" DisplayMemberPath="Name"
+                              GroupMemberPath="Department.Name" SelectionMode="Multiple">
+                        <ListView.Template>
+                            <ControlTemplate>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <ScrollViewer>
+                                        <ItemsPresenter x:Name="PART_ItemsPresenter" />
+                                    </ScrollViewer>
+                                </Border>
+                            </ControlTemplate>
+                        </ListView.Template>
+                    </ListView>
+                </StackPanel>
+            </Window>
+            """;
+        var model = new NestedGroupedListViewModel();
+        var ada = new NestedGroupedListViewPerson("Ada", new GroupedListViewDepartment("Operations"));
+        var grace = new NestedGroupedListViewPerson("Grace", new GroupedListViewDepartment("Research"));
+        var linus = new NestedGroupedListViewPerson("Linus", new GroupedListViewDepartment("Operations"));
+        var alan = new NestedGroupedListViewPerson("Alan", new GroupedListViewDepartment("Research"));
+        model.Entries.Add(ada);
+        model.Entries.Add(grace);
+        model.Entries.Add(linus);
+        model.Entries.Add(alan);
+
+        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
+        var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        native.ApplyTemplate();
+        var itemsPresenter = Assert.Single(native.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Presenters.ItemsPresenter>());
+        Assert.Same(native.ItemsPanel, itemsPresenter.ItemsPanel);
+
+        Assert.Equal(new[] { -1, 0, 2, -1, 1, 3 }, native.NativeIndexToSourceIndex);
+        Assert.Collection(native.Items.OfType<Wcl.Controls.WclListViewGroupHeader>(),
+            header => { Assert.Equal("Operations", header.Header); Assert.Equal(2, header.ItemCount); },
+            header => { Assert.Equal("Research", header.Header); Assert.Equal(2, header.ItemCount); });
+
+        runtime.UpdateSelectedIndicesFromPlatform(new[] { 1, 2 });
+        Assert.Equal(new[] { grace, linus }, runtime.SelectedSourceItems);
+        Assert.Equal(new[] { 1, 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { 1, 2 }, native.SelectedSourceIndices);
+
+        // Replacing an intermediate object raises PropertyChanged on the source item and refreshes the dotted path.
+        grace.Department = new GroupedListViewDepartment("Operations");
+        Assert.Equal(new[] { -1, 0, 1, 2, -1, 3 }, native.NativeIndexToSourceIndex);
+        Assert.Collection(native.Items.OfType<Wcl.Controls.WclListViewGroupHeader>(),
+            header => { Assert.Equal("Operations", header.Header); Assert.Equal(3, header.ItemCount); },
+            header => { Assert.Equal("Research", header.Header); Assert.Equal(1, header.ItemCount); });
+        Assert.Equal(new[] { 1, 2 }, runtime.SelectedIndices);
+        Assert.Equal(new[] { grace, linus }, runtime.SelectedSourceItems);
+        Assert.Equal(new[] { 1, 2 }, native.SelectedSourceIndices);
+        Assert.Equal(new[] { 2, 3 }, native.Selection.SelectedIndexes);
+        window.Close();
+    }
+
+    [Fact]
     public void RuntimeGroupedListViewVirtualizesWithinFiniteViewportAndKeepsFlatSelectionIndices()
     {
         const string xaml = """
@@ -1289,6 +1356,37 @@ public sealed class WclListViewTests
         }
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class GroupedListViewDepartment(string name)
+    {
+        public string Name { get; } = name;
+    }
+
+    private sealed class NestedGroupedListViewPerson(string name, GroupedListViewDepartment department)
+        : System.ComponentModel.INotifyPropertyChanged
+    {
+        private GroupedListViewDepartment _department = department;
+
+        public string Name { get; } = name;
+
+        public GroupedListViewDepartment Department
+        {
+            get => _department;
+            set
+            {
+                if (ReferenceEquals(_department, value)) return;
+                _department = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Department)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class NestedGroupedListViewModel
+    {
+        public System.Collections.ObjectModel.ObservableCollection<NestedGroupedListViewPerson> Entries { get; } = new();
     }
 
     private sealed class GroupedListViewModel
