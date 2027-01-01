@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Wcl.Compat;
 using Wcl.Controls;
 using Wcl.IR;
@@ -786,6 +787,7 @@ public sealed class WclRenderBuilder
             menu.Children.Add(BuildRuntimeFlyoutItem(item, 0, button));
         ConfigureRadioMenuGroups(menu.Children.OfType<MenuItem>(), button);
         ConfigureFlyoutItemDismissal(menu.Children.OfType<MenuItem>(), flyout, button);
+        ConfigureFlyoutKeyboardNavigation(menu.Children.OfType<MenuItem>(), flyout, button, parent: null);
 
         flyout.FlyoutPresenterClasses.Add("wcl-flyout-presenter");
         button.NativeControl.Flyout = flyout;
@@ -1050,6 +1052,172 @@ public sealed class WclRenderBuilder
             };
             item.Click += clickHandler;
             WclAvaloniaRuntimeLifetime.Track(lifetimeOwner, () => item.Click -= clickHandler);
+        }
+    }
+
+    private static void ConfigureFlyoutKeyboardNavigation(
+        IEnumerable<MenuItem> items,
+        Flyout flyout,
+        FrameworkElement lifetimeOwner,
+        MenuItem? parent)
+    {
+        var siblings = items.ToArray();
+        foreach (var item in siblings)
+        {
+            var childItems = item.Items.OfType<MenuItem>().ToArray();
+            if (childItems.Length > 0)
+                ConfigureFlyoutKeyboardNavigation(childItems, flyout, lifetimeOwner, item);
+
+            EventHandler<KeyEventArgs> keyDownHandler = (_, args) =>
+            {
+                if (!item.IsFocused)
+                    return;
+
+                var selectableItems = siblings
+                    .Where(candidate => candidate.Focusable && candidate.IsEffectivelyEnabled)
+                    .ToArray();
+
+                switch (args.Key)
+                {
+                    case Key.Down:
+                        if (FocusFlyoutSibling(selectableItems, item, 1))
+                            args.Handled = true;
+                        break;
+
+                    case Key.Up:
+                        if (FocusFlyoutSibling(selectableItems, item, -1))
+                            args.Handled = true;
+                        break;
+
+                    case Key.Home:
+                        if (selectableItems.Length > 0 &&
+                            FocusFlyoutItemDirectionally(selectableItems[0]))
+                            args.Handled = true;
+                        break;
+
+                    case Key.End:
+                        if (selectableItems.Length > 0 &&
+                            FocusFlyoutItemDirectionally(selectableItems[^1]))
+                            args.Handled = true;
+                        break;
+
+                    case Key.Right:
+                    {
+                        var firstChild = childItems.FirstOrDefault(
+                            candidate => candidate.Focusable && candidate.IsEffectivelyEnabled);
+                        if (firstChild is not null)
+                        {
+                            item.Open();
+                            FocusFlyoutItemDirectionally(firstChild);
+                            args.Handled = true;
+                        }
+                        break;
+                    }
+
+                    case Key.Left:
+                        if (parent is not null)
+                        {
+                            parent.Close();
+                            FocusFlyoutItemDirectionally(parent);
+                            args.Handled = true;
+                        }
+                        break;
+
+                    case Key.Escape:
+                        if (item.IsSubMenuOpen)
+                        {
+                            item.Close();
+                            FocusFlyoutItemDirectionally(item);
+                            args.Handled = true;
+                        }
+                        else if (parent is not null)
+                        {
+                            parent.Close();
+                            FocusFlyoutItemDirectionally(parent);
+                            args.Handled = true;
+                        }
+                        else
+                        {
+                            flyout.Hide();
+                            args.Handled = true;
+                        }
+                        break;
+                }
+            };
+
+            EventHandler<AvaloniaPropertyChangedEventArgs> submenuStateChangedHandler = (_, args) =>
+            {
+                if (args.Property != MenuItem.IsSubMenuOpenProperty || !item.IsSubMenuOpen)
+                    return;
+
+                ApplyFlyoutSubmenuPresenterClass(item);
+                // MenuItem sets IsSubMenuOpen before its Popup has necessarily
+                // attached/opened. Apply once more on the dispatcher after the
+                // popup transition so the actual child Border is always tagged.
+                Dispatcher.UIThread.Post(() => ApplyFlyoutSubmenuPresenterClass(item));
+            };
+            item.PropertyChanged += submenuStateChangedHandler;
+            WclAvaloniaRuntimeLifetime.Track(
+                lifetimeOwner,
+                () => item.PropertyChanged -= submenuStateChangedHandler);
+
+            EventHandler<FocusChangedEventArgs> lostFocusHandler = (_, args) =>
+            {
+                if (ReferenceEquals(args.OldFocusedElement, item))
+                    item.Classes.Remove("wcl-keyboard-focus");
+            };
+            item.LostFocus += lostFocusHandler;
+            WclAvaloniaRuntimeLifetime.Track(lifetimeOwner, () =>
+            {
+                item.LostFocus -= lostFocusHandler;
+                item.Classes.Remove("wcl-keyboard-focus");
+            });
+
+            // Avalonia's MenuItem handles selection keys through its IMenuElement
+            // parent contract. WCL Flyout uses a StackPanel, so provide the same
+            // sibling and submenu navigation without changing the popup host.
+            item.AddHandler(
+                InputElement.KeyDownEvent,
+                keyDownHandler,
+                RoutingStrategies.Tunnel,
+                handledEventsToo: true);
+            WclAvaloniaRuntimeLifetime.Track(
+                lifetimeOwner,
+                () => item.RemoveHandler(InputElement.KeyDownEvent, keyDownHandler));
+        }
+    }
+
+    private static bool FocusFlyoutSibling(MenuItem[] selectableItems, MenuItem current, int direction)
+    {
+        if (selectableItems.Length == 0)
+            return false;
+
+        var currentIndex = Array.IndexOf(selectableItems, current);
+        if (currentIndex < 0)
+            return false;
+
+        var nextIndex = (currentIndex + direction + selectableItems.Length) % selectableItems.Length;
+        return FocusFlyoutItemDirectionally(selectableItems[nextIndex]);
+    }
+
+    private static bool FocusFlyoutItemDirectionally(MenuItem item)
+    {
+        if (!item.Focus(NavigationMethod.Directional))
+            return false;
+
+        // Avalonia's :focus-visible tracks Tab navigation here, but a direct
+        // Directional focus request does not set that pseudo-class. Keep the
+        // same WCL keyboard ring for arrow-key navigation with an owned class.
+        item.Classes.Add("wcl-keyboard-focus");
+        return true;
+    }
+
+    private static void ApplyFlyoutSubmenuPresenterClass(MenuItem item)
+    {
+        foreach (var popup in item.GetVisualDescendants().OfType<Popup>())
+        {
+            if (popup.IsOpen && popup.Child is Border submenuSurface)
+                submenuSurface.Classes.Add("wcl-menu-submenu-presenter");
         }
     }
 

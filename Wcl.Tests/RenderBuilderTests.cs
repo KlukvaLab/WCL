@@ -157,6 +157,7 @@ public sealed class RenderBuilderTests
                             <MenuFlyoutItem Text="Create" />
                             <ToggleMenuFlyoutItem Text="Show guides" IsChecked="True" />
                             <RadioMenuFlyoutItem Text="Grid view" GroupName="view" IsChecked="True" />
+                            <MenuFlyoutItem Text="Unavailable" IsEnabled="False" />
                             <RadioMenuFlyoutItem Text="List view" GroupName="view" />
                         </Button.Flyout>
                     </Button>
@@ -179,7 +180,8 @@ public sealed class RenderBuilderTests
         var createItem = Assert.IsType<global::Wcl.Controls.WclMenuFlyoutItem>(menu.Children[0]);
         var toggleItem = Assert.IsType<global::Wcl.Controls.WclToggleMenuFlyoutItem>(menu.Children[1]);
         var gridItem = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(menu.Children[2]);
-        var listItem = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(menu.Children[3]);
+        var disabledItem = Assert.IsType<global::Wcl.Controls.WclMenuFlyoutItem>(menu.Children[3]);
+        var listItem = Assert.IsType<global::Wcl.Controls.WclRadioMenuFlyoutItem>(menu.Children[4]);
         var createClickCount = 0;
         var toggleClickCount = 0;
         createItem.Click += (_, _) => createClickCount++;
@@ -252,18 +254,43 @@ public sealed class RenderBuilderTests
             Assert.True(flyout.IsOpen);
             Assert.True(createItem.Focus(NavigationMethod.Tab));
             Dispatcher.UIThread.RunJobs();
-            popupRoot.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            popupRoot.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(toggleItem.IsFocused, "Tab did not advance from the first Flyout item to the next item.");
-            Assert.Contains(":focus-visible", toggleItem.Classes);
+            Assert.True(toggleItem.IsFocused, "ArrowDown did not advance from the first Flyout item to the next item.");
+            popupRoot.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(gridItem.IsFocused, "The second ArrowDown did not advance to the next Flyout item.");
+            popupRoot.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(listItem.IsFocused, "ArrowDown did not skip the disabled entry.");
+            Assert.False(disabledItem.IsFocused);
+            popupRoot.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(gridItem.IsFocused, "ArrowUp did not return across the disabled entry.");
+            popupRoot.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(toggleItem.IsFocused, "ArrowUp did not return to the previous Flyout item.");
+            Assert.Contains("wcl-keyboard-focus", toggleItem.Classes);
             Assert.Equal(new Thickness(2), toggleItem.BorderThickness);
+
+            popupRoot.KeyPress(Key.Home, RawInputModifiers.None, PhysicalKey.Home, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(createItem.IsFocused, "Home did not focus the first Flyout item.");
+            popupRoot.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(listItem.IsFocused, "End did not focus the last Flyout item.");
+            popupRoot.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(gridItem.IsFocused, "ArrowUp after End did not move to the previous item.");
 
             popupRoot.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(gridItem.IsFocused, "The second Tab did not advance to the next Flyout item.");
+            Assert.True(listItem.IsFocused, "Tab did not advance from the focused Flyout item.");
+            Assert.Contains(":focus-visible", listItem.Classes);
+
             popupRoot.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(toggleItem.IsFocused, "Shift+Tab did not return to the previous Flyout item.");
+            Assert.True(gridItem.IsFocused, "Shift+Tab did not return to the previous Flyout item.");
 
             var radioCenter = listItem.TranslatePoint(
                 new Point(listItem.Bounds.Width / 2, listItem.Bounds.Height / 2),
@@ -275,6 +302,7 @@ public sealed class RenderBuilderTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(listItem.IsChecked);
             Assert.False(gridItem.IsChecked);
+            Assert.DoesNotContain("wcl-keyboard-focus", toggleItem.Classes);
             Assert.False(flyout.IsOpen);
 
             flyout.ShowAt(nativeButton);
@@ -343,17 +371,78 @@ public sealed class RenderBuilderTests
             flyout.ShowAt(nativeButton);
             Dispatcher.UIThread.RunJobs();
             Assert.True(flyout.IsOpen);
+            var popupRoot = TopLevel.GetTopLevel(more);
+            Assert.NotNull(popupRoot);
 
+            Assert.True(more.Focus(NavigationMethod.Tab));
+            popupRoot.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(more.IsSubMenuOpen);
+            Assert.True(nestedAction.IsFocused, "ArrowRight did not open the submenu and focus its first item.");
+
+            popupRoot.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(nestedToggle.IsFocused);
+            Assert.Contains("wcl-keyboard-focus", nestedToggle.Classes);
+            Assert.Equal(new Thickness(2), nestedToggle.BorderThickness);
+
+            popupRoot.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(nestedGroup.IsFocused);
+            popupRoot.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(nestedGroup.IsSubMenuOpen);
+            Assert.True(alpha.IsFocused, "The second ArrowRight did not open the nested submenu.");
+
+            popupRoot.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(beta.IsFocused);
+            popupRoot.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(nestedGroup.IsSubMenuOpen);
+            Assert.True(nestedGroup.IsFocused, $"Escape did not return focus to the submenu owner; focused element is {window.FocusManager.GetFocusedElement()?.GetType().Name}, nestedGroup={nestedGroup.IsFocused}, more={more.IsFocused}, beta={beta.IsFocused}.");
+            Assert.True(more.IsSubMenuOpen);
+            Assert.True(flyout.IsOpen);
+
+            popupRoot.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(more.IsSubMenuOpen);
+            Assert.True(more.IsFocused, "ArrowLeft did not return focus to the parent submenu item.");
+            Assert.True(flyout.IsOpen);
+
+            popupRoot.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen, "Escape on the root submenu item did not dismiss the Flyout.");
+
+            flyout.ShowAt(nativeButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
             more.Open();
             Dispatcher.UIThread.RunJobs();
             Assert.True(more.IsSubMenuOpen);
             Assert.True(flyout.IsOpen);
+            var morePopup = Assert.Single(more.GetVisualDescendants().OfType<Popup>());
+            var moreSurface = Assert.IsType<Border>(morePopup.Child);
+            Assert.Contains("wcl-menu-submenu-presenter", moreSurface.Classes);
+            Assert.Same(application.Resources["Wcl.Surface"], moreSurface.Background);
+            Assert.Same(application.Resources["Wcl.Accent"], moreSurface.BorderBrush);
+            Assert.Equal(new Thickness(1), moreSurface.BorderThickness);
+            Assert.Equal(new CornerRadius(8), moreSurface.CornerRadius);
+            Assert.Equal(application.Resources["Wcl.OverlayShadow"], moreSurface.BoxShadow);
 
             nestedGroup.Open();
             Dispatcher.UIThread.RunJobs();
             Assert.True(nestedGroup.IsSubMenuOpen);
             Assert.True(more.IsSubMenuOpen);
             Assert.True(flyout.IsOpen);
+            var nestedPopup = Assert.Single(nestedGroup.GetVisualDescendants().OfType<Popup>());
+            var nestedSurface = Assert.IsType<Border>(nestedPopup.Child);
+            Assert.Contains("wcl-menu-submenu-presenter", nestedSurface.Classes);
+            Assert.Same(application.Resources["Wcl.Surface"], nestedSurface.Background);
+            Assert.Same(application.Resources["Wcl.Accent"], nestedSurface.BorderBrush);
+            Assert.Equal(new Thickness(1), nestedSurface.BorderThickness);
+            Assert.Equal(new CornerRadius(8), nestedSurface.CornerRadius);
+            Assert.Equal(application.Resources["Wcl.OverlayShadow"], nestedSurface.BoxShadow);
 
             beta.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Dispatcher.UIThread.RunJobs();

@@ -161,6 +161,18 @@ public static class WclTheme
                 }
             });
 
+            themeStyles.Add(new Style(selector => selector.OfType<Border>().Class("wcl-menu-submenu-presenter"))
+            {
+                Setters =
+                {
+                    new Setter(Border.BackgroundProperty, themeState.Surface),
+                    new Setter(Border.BorderBrushProperty, themeState.Accent),
+                    new Setter(Border.BorderThicknessProperty, metrics.BorderThickness),
+                    new Setter(Border.CornerRadiusProperty, metrics.OverlayCornerRadius),
+                    new Setter(Border.BoxShadowProperty, metrics.OverlayShadow)
+                }
+            });
+
             // The Fluent FlyoutPresenter template wraps its scrollable content in
             // a Border named LayoutRoot. Put the shadow on that surface, not on each
             // menu item, to communicate the popup's elevation as one coherent layer.
@@ -402,6 +414,15 @@ public static class WclTheme
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":focus-visible"))
+            {
+                Setters =
+            {
+                new Setter(TemplatedControl.BorderBrushProperty, themeState.Accent),
+                new Setter(TemplatedControl.BorderThicknessProperty, metrics.FocusBorderThickness)
+            }
+            });
+
+            themeStyles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class("wcl-keyboard-focus"))
             {
                 Setters =
             {
