@@ -251,6 +251,18 @@ public class DependencyObject
     }
 
     /// <summary>
+    /// Returns whether any explicit value source contributes to the property, including
+    /// local, style, or visual-state values. Returns false when only the metadata default is active.
+    /// </summary>
+    public bool HasValueSource<T>(DependencyProperty<T> property)
+    {
+        ValidateTarget(property);
+        return _localValues.ContainsKey(property)
+            || (_styleValues.TryGetValue(property, out var styles) && styles.Count > 0)
+            || (_visualStateValues.TryGetValue(property, out var states) && states.Count > 0);
+    }
+
+    /// <summary>
     /// Sets a temporary visual-state value. The source token should be a stable object
     /// identifying the group that owns the value. Visual-state values override local values;
     /// the local value is retained and becomes effective again when the overlay is cleared.

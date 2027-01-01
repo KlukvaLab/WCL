@@ -23,6 +23,33 @@ public sealed class DependencyPropertyTests
     }
 
     [Fact]
+    public void HasValueSourceDistinguishesMetadataDefaultsFromStoredValues()
+    {
+        var owner = new SampleOwner();
+        var style = new object();
+        var state = new object();
+
+        Assert.False(owner.HasValueSource(SampleOwner.CountProperty));
+
+        owner.SetValueFromStyle(SampleOwner.CountProperty, style, 18);
+        Assert.True(owner.HasValueSource(SampleOwner.CountProperty));
+        Assert.False(owner.HasLocalValue(SampleOwner.CountProperty));
+
+        owner.ClearValueFromStyle(SampleOwner.CountProperty, style);
+        Assert.False(owner.HasValueSource(SampleOwner.CountProperty));
+
+        owner.SetValue(SampleOwner.CountProperty, 24);
+        Assert.True(owner.HasValueSource(SampleOwner.CountProperty));
+        owner.SetValueFromVisualState(SampleOwner.CountProperty, state, 30);
+        Assert.True(owner.HasValueSource(SampleOwner.CountProperty));
+        owner.ClearValueFromVisualState(SampleOwner.CountProperty, state);
+        Assert.True(owner.HasValueSource(SampleOwner.CountProperty));
+
+        owner.ClearValue(SampleOwner.CountProperty);
+        Assert.False(owner.HasValueSource(SampleOwner.CountProperty));
+    }
+
+    [Fact]
     public void ValidatesValuesAndInvokesChangeCallback()
     {
         var owner = new SampleOwner();

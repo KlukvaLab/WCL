@@ -37,10 +37,14 @@ public static class WclTheme
     /// </summary>
     public static WclResourceDictionary RuntimeResources { get; } = CreateRuntimeResources();
 
-    private static WclResourceDictionary CreateRuntimeResources()
+    /// <summary>
+    /// Creates backend-neutral semantic type-ramp resources for trusted Runtime XAML at the requested text scale.
+    /// Explicit local XAML font values remain explicit and are not rewritten.
+    /// </summary>
+    public static WclResourceDictionary CreateRuntimeResources(double textScale = 1.0)
     {
         var resources = new WclResourceDictionary();
-        foreach (var (name, typography) in WclTypography.TypeRamp)
+        foreach (var (name, typography) in WclTypography.GetScaledTypeRamp(textScale))
         {
             var resourcePrefix = $"Wcl.TypeRamp.{name}";
             resources.Add($"{resourcePrefix}.FontSize", typography.FontSize);
@@ -56,13 +60,14 @@ public static class WclTheme
         _ = WclPalette.For(variant);
 
         var metrics = WclMetrics.Default;
-        var bodyTypography = WclTypography.TypeRamp["Text"];
-        var strongTypography = WclTypography.TypeRamp["TextStrong"];
-        var bodyFontWeight = ToAvaloniaFontWeight(bodyTypography.FontWeight);
-        var strongFontWeight = ToAvaloniaFontWeight(strongTypography.FontWeight);
         application.RequestedThemeVariant =
             variant == WclThemeVariant.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
         var themeState = ApplicationThemeStates.GetValue(application, static owner => new WclThemeState(owner));
+        var typeRamp = WclTypography.GetScaledTypeRamp(themeState.TextScale);
+        var bodyTypography = typeRamp["Text"];
+        var strongTypography = typeRamp["TextStrong"];
+        var bodyFontWeight = ToAvaloniaFontWeight(bodyTypography.FontWeight);
+        var strongFontWeight = ToAvaloniaFontWeight(strongTypography.FontWeight);
         var systemAccentColor = themeState.SystemAccentColor;
         themeState.UpdatePalette(variant, WclPalette.For(variant, systemAccentColor), systemAccentColor);
         var themeStyles = themeState.Styles;
@@ -82,14 +87,7 @@ public static class WclTheme
         application.Resources["Wcl.Selection"] = themeState.Selection;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
         application.Resources["Wcl.FontFamily"] = themeState.FontFamilyOverride ?? DefaultFontFamily;
-        application.Resources["Wcl.BodyFontSize"] = bodyTypography.FontSize;
-        foreach (var (name, typography) in WclTypography.TypeRamp)
-        {
-            var resourcePrefix = $"Wcl.TypeRamp.{name}";
-            application.Resources[$"{resourcePrefix}.FontSize"] = typography.FontSize;
-            application.Resources[$"{resourcePrefix}.LineHeight"] = typography.LineHeight;
-            application.Resources[$"{resourcePrefix}.FontWeight"] = typography.FontWeight.ToString();
-        }
+        UpdateTypographyResources(application, typeRamp, themeState.TextScale);
         application.Resources["Wcl.ButtonMinHeight"] = metrics.ButtonMinHeight;
         application.Resources["Wcl.ButtonMinWidth"] = metrics.ButtonMinWidth;
         application.Resources["Wcl.ButtonPadding"] = metrics.ButtonPadding;
@@ -644,6 +642,41 @@ public static class WclTheme
         application.Resources["Wcl.FontFamily"] = fontFamily ?? DefaultFontFamily;
     }
 
+    /// <summary>
+    /// Scales WCL theme typography, including both font sizes and line heights, for existing and future controls.
+    /// Explicit local XAML font values remain unchanged. Trusted Runtime XAML should use
+    /// <see cref="CreateRuntimeResources(double)"/> with the same scale.
+    /// </summary>
+    /// <remarks>Call on Avalonia's UI thread after applying a WCL theme. Valid values are 1.0–2.0.</remarks>
+    public static void SetTextScale(Application application, double textScale)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (!Dispatcher.UIThread.CheckAccess())
+            throw new InvalidOperationException("Text scale updates must run on the Avalonia UI thread.");
+        if (!ApplicationThemeStates.TryGetValue(application, out var themeState) || !themeState.StylesInitialized)
+            throw new InvalidOperationException("Apply a WCL theme before setting its text scale.");
+
+        var typeRamp = WclTypography.GetScaledTypeRamp(textScale);
+        themeState.SetTextScale(textScale, typeRamp);
+        UpdateTypographyResources(application, typeRamp, textScale);
+    }
+
+    private static void UpdateTypographyResources(
+        Application application,
+        IReadOnlyDictionary<string, WclTypographyStyle> typeRamp,
+        double textScale)
+    {
+        application.Resources["Wcl.TextScale"] = textScale;
+        application.Resources["Wcl.BodyFontSize"] = typeRamp["Text"].FontSize;
+        foreach (var (name, typography) in typeRamp)
+        {
+            var resourcePrefix = $"Wcl.TypeRamp.{name}";
+            application.Resources[$"{resourcePrefix}.FontSize"] = typography.FontSize;
+            application.Resources[$"{resourcePrefix}.LineHeight"] = typography.LineHeight;
+            application.Resources[$"{resourcePrefix}.FontWeight"] = typography.FontWeight.ToString();
+        }
+    }
+
     /// <summary>Applies an optional system accent to the existing theme brushes.</summary>
     /// <remarks>Call on Avalonia's UI thread. Passing null restores the built-in theme accent.</remarks>
     public static void SetAccentColor(Application application, Color? systemAccentColor)
@@ -678,6 +711,8 @@ public static class WclTheme
         public bool StylesInitialized { get; set; }
         public FontFamily? FontFamilyOverride { get; private set; }
         private readonly List<Style> _fontFamilyOverrideStyles = new();
+        private readonly List<Style> _textScaleOverrideStyles = new();
+        public double TextScale { get; private set; } = 1.0;
         public SolidColorBrush WindowBackground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Surface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Foreground { get; } = new(Color.Parse("#00000000"));
@@ -735,6 +770,53 @@ public static class WclTheme
             AddFontStyle(FontStyle(selector => selector!.OfType<ListBoxItem>().Class("wcl-list-view-item"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ScrollViewer>().Class("wcl-scroll-viewer"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"), fontFamily, TemplatedControl.FontFamilyProperty));
+        }
+
+        public void SetTextScale(double textScale, IReadOnlyDictionary<string, WclTypographyStyle> typeRamp)
+        {
+            if (TextScale == textScale)
+                return;
+
+            foreach (var style in _textScaleOverrideStyles)
+                Styles.Remove(style);
+            _textScaleOverrideStyles.Clear();
+            TextScale = textScale;
+            if (textScale == 1.0)
+                return;
+
+            void AddScaledStyle(Func<Selector?, Selector> selectorFactory, AvaloniaProperty fontSizeProperty,
+                AvaloniaProperty fontWeightProperty, WclTypographyStyle typography,
+                AvaloniaProperty? lineHeightProperty = null)
+            {
+                var style = new Style(selectorFactory);
+                style.Setters.Add(new Setter(fontSizeProperty, typography.FontSize));
+                style.Setters.Add(new Setter(fontWeightProperty, ToAvaloniaFontWeight(typography.FontWeight)));
+                if (lineHeightProperty is not null)
+                    style.Setters.Add(new Setter(lineHeightProperty, typography.LineHeight));
+                Styles.Add(style);
+                _textScaleOverrideStyles.Add(style);
+            }
+
+            var body = typeRamp["Text"];
+            var strong = typeRamp["TextStrong"];
+            AddScaledStyle(selector => selector!.OfType<TemplatedControl>(),
+                TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<TextBlock>(),
+                TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, body, TextBlock.LineHeightProperty);
+            AddScaledStyle(selector => selector!.OfType<WclButton>(), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<WclCheckBox>(), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<ComboBox>().Class("wcl-combo-box"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<FlyoutPresenter>().Class("wcl-flyout-presenter"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<ComboBoxItem>().Class("wcl-combo-box-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<ListBoxItem>().Class("wcl-list-view-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<ScrollViewer>().Class("wcl-scroll-viewer"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<TextBlock>().Class("wcl-list-view-group-label"),
+                TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, strong, TextBlock.LineHeightProperty);
+            AddScaledStyle(selector => selector!.OfType<TextBlock>().Class("wcl-grid-view-column-header"),
+                TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, strong, TextBlock.LineHeightProperty);
         }
 
         public void UpdatePalette(WclThemeVariant variant, WclPalette palette, Color? systemAccentColor)

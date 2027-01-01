@@ -399,6 +399,111 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void SetTextScaleUpdatesExistingAndFutureControlsAndTracksSemanticResources()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.SetFontFamily(application, null);
+        WclTheme.SetTextScale(application, 1.0);
+
+        var body = new TextBlock { Text = "Body" };
+        var strong = new TextBlock { Text = "Strong", Classes = { "wcl-list-view-group-label" } };
+        var explicitText = new TextBlock { Text = "Explicit", FontSize = 28, LineHeight = 36 };
+        var button = new WclButton { Content = "Button" };
+        var checkBox = new WclCheckBox { Content = "Check" };
+        var comboBox = new WclComboBox();
+        comboBox.Classes.Add("wcl-combo-box");
+        var listView = new WclListView();
+        listView.Classes.Add("wcl-list-view");
+        var textBox = new WclTextBox { Text = "Input" };
+        textBox.Classes.Add("wcl-text-box");
+        var panel = new StackPanel
+        {
+            Children = { body, strong, explicitText, button, checkBox, comboBox, listView, textBox }
+        };
+        var window = new Window { Width = 480, Height = 360, Content = panel };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var initialTextBoxHeight = textBox.Bounds.Height;
+        var styleGroups = application.Styles.OfType<Styles>().ToArray();
+        var baselineStyleCount = styleGroups.Sum(styles => styles.Count);
+
+        try
+        {
+            WclTheme.SetTextScale(application, 1.5);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(21, body.FontSize);
+            Assert.Equal(30, body.LineHeight);
+            Assert.Equal(FontWeight.Normal, body.FontWeight);
+            Assert.Equal(21, strong.FontSize);
+            Assert.Equal(30, strong.LineHeight);
+            Assert.Equal(FontWeight.SemiBold, strong.FontWeight);
+            Assert.Equal(21, button.FontSize);
+            Assert.Equal(21, checkBox.FontSize);
+            Assert.Equal(21, comboBox.FontSize);
+            Assert.Equal(21, listView.FontSize);
+            Assert.Equal(21, textBox.FontSize);
+            Assert.True(textBox.Bounds.Height > initialTextBoxHeight,
+                "The native TextBox editor should request more height when its inherited font size grows.");
+            Assert.Equal(28, explicitText.FontSize);
+            Assert.Equal(36, explicitText.LineHeight);
+            Assert.Equal(21, Assert.IsType<double>(application.Resources["Wcl.BodyFontSize"]));
+            Assert.Equal(42, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Title.FontSize"]));
+            Assert.Equal(54, Assert.IsType<double>(application.Resources["Wcl.TypeRamp.Title.LineHeight"]));
+            Assert.Equal(baselineStyleCount + 14, styleGroups.Sum(styles => styles.Count));
+
+            var scaledRuntimeResources = WclTheme.CreateRuntimeResources(1.5);
+            Assert.True(scaledRuntimeResources.TryGetValue("Wcl.TypeRamp.Title.FontSize", out var scaledTitleSize));
+            Assert.Equal(42, Assert.IsType<double>(scaledTitleSize));
+            Assert.True(WclTheme.RuntimeResources.TryGetValue("Wcl.TypeRamp.Title.FontSize", out var defaultTitleSize));
+            Assert.Equal(28, Assert.IsType<double>(defaultTitleSize));
+
+            WclTheme.SetTextScale(application, 1.25);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(17.5, body.FontSize);
+            Assert.Equal(25, body.LineHeight);
+            Assert.Equal(baselineStyleCount + 14, styleGroups.Sum(styles => styles.Count));
+
+            var createdLater = new TextBlock { Text = "Created later" };
+            panel.Children.Add(createdLater);
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(17.5, createdLater.FontSize);
+            Assert.Equal(25, createdLater.LineHeight);
+
+            WclTheme.SetTextScale(application, 1.0);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(14, body.FontSize);
+            Assert.Equal(20, body.LineHeight);
+            Assert.Equal(14, button.FontSize);
+            Assert.Equal(baselineStyleCount, styleGroups.Sum(styles => styles.Count));
+        }
+        finally
+        {
+            WclTheme.SetTextScale(application, 1.0);
+            WclTheme.SetFontFamily(application, null);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.99)]
+    [InlineData(2.01)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void TypographyRejectsUnsupportedTextScale(double textScale)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => WclTypography.GetScaledTypeRamp(textScale));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WclTheme.CreateRuntimeResources(textScale));
+    }
+
+    [Fact]
     public void WclFlyoutPresenterUsesAccentBorderOverlayRadiusAndBodyTypography()
     {
         var application = Application.Current!;
@@ -586,6 +691,19 @@ public sealed class WclThemeTests
             Assert.Equal(bodyTypography.FontSize, control.FontSize);
             Assert.Equal(FontWeight.Normal, control.FontWeight);
         });
+
+        // Runtime TextBlocks without explicit FontSize/LineHeight must keep the
+        // application theme style as their value source so live scaling reaches them.
+        WclTheme.SetTextScale(Application.Current!, 1.5);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(21, bodyCopy.FontSize);
+        Assert.Equal(30, bodyCopy.LineHeight);
+        Assert.Equal(28, galleryTitle.FontSize);
+        Assert.Equal(36, galleryTitle.LineHeight);
+        WclTheme.SetTextScale(Application.Current!, 1.0);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(14, bodyCopy.FontSize);
+        Assert.Equal(20, bodyCopy.LineHeight);
 
         window.Close();
     }

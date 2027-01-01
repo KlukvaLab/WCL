@@ -1993,12 +1993,25 @@ internal static class WclAvaloniaControlSync
         target.ZIndex = WclPanel.GetZIndex(source);
         if (source is WclTextBlock textSource && target is TextBlock textTarget)
         {
-            textTarget.FontSize = textSource.FontSize;
-            textTarget.FontWeight = ToAvaloniaFontWeight(textSource.FontWeight);
-            if (double.IsNaN(textSource.LineHeight))
-                textTarget.ClearValue(TextBlock.LineHeightProperty);
+            // A WCL theme owns the implicit TextBlock typography through application
+            // styles. Do not project metadata defaults as local Avalonia values, or they
+            // would mask live theme text scaling. Explicit Runtime/XAML/style values keep
+            // their normal local precedence.
+            var hasWclThemeTypography = Application.Current?.Resources.ContainsKey("Wcl.TextScale") == true;
+            if (textSource.HasValueSource(WclTextBlock.FontSizeProperty) || !hasWclThemeTypography)
+                textTarget.FontSize = textSource.FontSize;
             else
+                textTarget.ClearValue(TextBlock.FontSizeProperty);
+
+            if (textSource.HasValueSource(WclTextBlock.FontWeightProperty) || !hasWclThemeTypography)
+                textTarget.FontWeight = ToAvaloniaFontWeight(textSource.FontWeight);
+            else
+                textTarget.ClearValue(TextBlock.FontWeightProperty);
+
+            if (textSource.HasValueSource(WclTextBlock.LineHeightProperty) && !double.IsNaN(textSource.LineHeight))
                 textTarget.LineHeight = textSource.LineHeight;
+            else
+                textTarget.ClearValue(TextBlock.LineHeightProperty);
         }
         target.IsEnabled = source.IsEnabled;
         target.IsHitTestVisible = source.IsHitTestVisible;

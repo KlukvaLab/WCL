@@ -13,6 +13,12 @@ public sealed record WclTypographyStyle(double FontSize, double LineHeight, WclF
 /// </summary>
 public static class WclTypography
 {
+    /// <summary>The minimum supported application text scale. The baseline is always 1.0.</summary>
+    public const double MinimumTextScale = 1.0;
+
+    /// <summary>The maximum supported application text scale.</summary>
+    public const double MaximumTextScale = 2.0;
+
     public static IReadOnlyDictionary<string, WclTypographyStyle> TypeRamp { get; } =
         new ReadOnlyDictionary<string, WclTypographyStyle>(new Dictionary<string, WclTypographyStyle>(StringComparer.Ordinal)
         {
@@ -26,4 +32,22 @@ public static class WclTypography
             ["TitleLarge"] = new(40, 52, WclFontWeight.SemiBold),
             ["Display"] = new(68, 92, WclFontWeight.SemiBold)
         });
+
+    /// <summary>Returns a read-only type ramp with font sizes and line heights scaled together.</summary>
+    public static IReadOnlyDictionary<string, WclTypographyStyle> GetScaledTypeRamp(double textScale)
+    {
+        if (!double.IsFinite(textScale) || textScale < MinimumTextScale || textScale > MaximumTextScale)
+            throw new ArgumentOutOfRangeException(nameof(textScale), textScale,
+                $"Text scale must be between {MinimumTextScale} and {MaximumTextScale}.");
+
+        var scaled = new Dictionary<string, WclTypographyStyle>(StringComparer.Ordinal);
+        foreach (var (name, style) in TypeRamp)
+            scaled.Add(name, style with
+            {
+                FontSize = style.FontSize * textScale,
+                LineHeight = style.LineHeight * textScale
+            });
+
+        return new ReadOnlyDictionary<string, WclTypographyStyle>(scaled);
+    }
 }
