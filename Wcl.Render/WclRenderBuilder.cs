@@ -486,9 +486,13 @@ public sealed class WclRenderBuilder
         }
         if (descriptor.Kind == WclControlKind.CheckBox)
         {
-            // The visual outline is inset inside the native CheckBox template surface;
-            // Runtime Margin remains reserved for an explicit caller-supplied outer gap.
-            var runtimeCheckBox = new WclAvaloniaCheckBoxProxy(new Wcl.Controls.WclCheckBox());
+            // Reserve the same default outer gutter as the native WCL CheckBox style.
+            // Explicit XAML Margin, applied below, remains the caller's override.
+            var inset = Wcl.Controls.WclCheckBox.DefaultHorizontalInset;
+            var runtimeCheckBox = new WclAvaloniaCheckBoxProxy(new Wcl.Controls.WclCheckBox())
+            {
+                Margin = new WclThickness(inset, 0, inset, 0)
+            };
             ApplyElementStyle(runtimeCheckBox, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeCheckBox.NativeControl.Name = element.Name;
             if (element.Children.Count > 1)

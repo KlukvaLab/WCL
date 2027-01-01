@@ -287,9 +287,10 @@ public sealed class WclThemeTests
             var surface = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
             var surfaceOrigin = surface.TranslatePoint(new Point(0, 0), checkBox);
             Assert.NotNull(surfaceOrigin);
-            Assert.Equal(new Thickness(8, 0), surface.Margin);
-            Assert.Equal(8d, surfaceOrigin!.Value.X, 2);
-            Assert.Equal(8d, checkBox.Bounds.Width - surfaceOrigin.Value.X - surface.Bounds.Width, 2);
+            Assert.Equal(default, surface.Margin);
+            Assert.Equal(0d, surfaceOrigin!.Value.X, 2);
+            Assert.Equal(0d, checkBox.Bounds.Width - surfaceOrigin.Value.X - surface.Bounds.Width, 2);
+            Assert.Equal(new Thickness(8, 0), checkBox.Margin);
 
             var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
             Assert.Equal(new Thickness(1), indicator.BorderThickness);
@@ -355,7 +356,8 @@ public sealed class WclThemeTests
 
             Assert.Same(Brushes.Transparent, enabledSurface.BorderBrush);
             Assert.Same(Brushes.Transparent, disabledSurface.BorderBrush);
-            Assert.Equal(new Thickness(8, 0), disabledSurface.Margin);
+            Assert.Equal(default, disabledSurface.Margin);
+            Assert.Equal(new Thickness(8, 0), disabled.Margin);
             Assert.Equal(
                 Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledForeground"]).Color,
                 Assert.IsType<SolidColorBrush>(disabledIndicator.BorderBrush).Color);
@@ -369,8 +371,8 @@ public sealed class WclThemeTests
             Assert.Same(application.Resources["Wcl.Border"], enabledSurface.BorderBrush);
             var surfaceOrigin = enabledSurface.TranslatePoint(new Point(0, 0), enabled);
             Assert.NotNull(surfaceOrigin);
-            Assert.Equal(8d, surfaceOrigin!.Value.X, 2);
-            Assert.Equal(8d, enabled.Bounds.Width - surfaceOrigin.Value.X - enabledSurface.Bounds.Width, 2);
+            Assert.Equal(0d, surfaceOrigin!.Value.X, 2);
+            Assert.Equal(0d, enabled.Bounds.Width - surfaceOrigin.Value.X - enabledSurface.Bounds.Width, 2);
             Assert.DoesNotContain(":pointerover", disabled.Classes);
             Assert.Same(Brushes.Transparent, disabledSurface.BorderBrush);
         }
@@ -811,8 +813,8 @@ public sealed class WclThemeTests
         Assert.Equal(80, metrics.ButtonMinWidth);
         Assert.Equal(new Thickness(16, 8), metrics.ButtonPadding);
         Assert.Equal(32, metrics.CheckBoxMinHeight);
-        Assert.Equal(default, metrics.CheckBoxMargin);
-        Assert.Equal(new Thickness(8, 0), metrics.CheckBoxOutlineInset);
+        Assert.Equal(new Thickness(8, 0), metrics.CheckBoxMargin);
+        Assert.Equal(default, metrics.CheckBoxOutlineInset);
         Assert.Equal(new Thickness(8, 4), metrics.CheckBoxPadding);
         Assert.Equal(18, metrics.CheckBoxIndicatorSize);
         Assert.Equal(32, metrics.InputMinHeight);
@@ -843,8 +845,8 @@ public sealed class WclThemeTests
         Assert.Equal(36d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
         Assert.Equal(80d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinWidth"]));
         Assert.Equal(new Thickness(16, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
-        Assert.Equal(default, Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
-        Assert.Equal(new Thickness(8, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxOutlineInset"]));
+        Assert.Equal(new Thickness(8, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
+        Assert.Equal(default, Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxOutlineInset"]));
         Assert.Equal(new Thickness(8, 4), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
@@ -2083,8 +2085,8 @@ public sealed class WclThemeTests
         Assert.Equal(12d, checkmark.Height);
         Assert.Equal(Stretch.Uniform, checkmark.Stretch);
         Assert.Equal(new Thickness(0), checkmark.Margin);
-        Assert.Equal(default, checkBox.Margin);
-        Assert.Equal(new Thickness(8, 0), checkBoxSurface.Margin);
+        Assert.Equal(new Thickness(8, 0), checkBox.Margin);
+        Assert.Equal(default, checkBoxSurface.Margin);
         Assert.Equal(new Thickness(8, 4), checkBox.Padding);
         Assert.Equal(new Thickness(1), checkBoxSurface.BorderThickness);
         Assert.Equal(new CornerRadius(4), checkBoxSurface.CornerRadius);

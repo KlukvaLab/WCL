@@ -69,7 +69,7 @@ public sealed class WclCheckBoxTests
 
         Assert.Equal(2, runtime.Length);
         Assert.Equal(2, native.Length);
-        Assert.Equal(default, runtime[0].Margin);
+        Assert.Equal(new WclThickness(8, 0, 8, 0), runtime[0].Margin);
         Assert.Equal(new WclThickness(10, 2, 6, 2), runtime[1].Margin);
         Assert.Equal(default, native[0].Margin);
         Assert.Equal(default, native[1].Margin);
@@ -79,8 +79,8 @@ public sealed class WclCheckBoxTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        Assert.Equal(0, runtime[0].ArrangedRect.X);
-        Assert.Equal(presenter.Bounds.Width, runtime[0].ArrangedRect.Width);
+        Assert.Equal(8, runtime[0].ArrangedRect.X);
+        Assert.Equal(presenter.Bounds.Width - 16, runtime[0].ArrangedRect.Width);
         Assert.Equal(runtime[0].ArrangedRect.X, native[0].Bounds.X);
         Assert.Equal(runtime[0].ArrangedRect.Width, native[0].Bounds.Width);
         Assert.Equal(10, runtime[1].ArrangedRect.X);
@@ -90,12 +90,12 @@ public sealed class WclCheckBoxTests
 
         var defaultSurface = Assert.Single(native[0].GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
         var customSurface = Assert.Single(native[1].GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
-        Assert.Equal(new Thickness(8, 0), defaultSurface.Margin);
-        Assert.Equal(new Thickness(8, 0), customSurface.Margin);
-        Assert.Equal(8, defaultSurface.Bounds.X);
-        Assert.Equal(native[0].Bounds.Width - 16, defaultSurface.Bounds.Width);
-        Assert.Equal(8, customSurface.Bounds.X);
-        Assert.Equal(native[1].Bounds.Width - 16, customSurface.Bounds.Width);
+        Assert.Equal(default, defaultSurface.Margin);
+        Assert.Equal(default, customSurface.Margin);
+        Assert.Equal(0, defaultSurface.Bounds.X);
+        Assert.Equal(native[0].Bounds.Width, defaultSurface.Bounds.Width);
+        Assert.Equal(0, customSurface.Bounds.X);
+        Assert.Equal(native[1].Bounds.Width, customSurface.Bounds.Width);
         Assert.Same(Brushes.Transparent, customSurface.BorderBrush);
         var customIndicator = Assert.Single(native[1].GetVisualDescendants().OfType<Border>(),
             border => border.Name == "PART_Indicator");

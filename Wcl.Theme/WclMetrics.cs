@@ -32,12 +32,12 @@ public sealed record WclMetrics(
     Thickness BorderThickness,
     Thickness FocusBorderThickness)
 {
-    /// <summary>Gets the optional outer margin of a CheckBox control.</summary>
-    public Thickness CheckBoxMargin { get; init; } = default;
-
-    /// <summary>Gets the horizontal inset applied directly to the CheckBox interaction surface.</summary>
-    public Thickness CheckBoxOutlineInset { get; init; } =
+    /// <summary>Gets the horizontal outer layout margin reserved around a CheckBox row.</summary>
+    public Thickness CheckBoxMargin { get; init; } =
         new(WclCheckBox.DefaultHorizontalInset, 0);
+
+    /// <summary>Gets any additional inset applied inside the CheckBox's own visual surface.</summary>
+    public Thickness CheckBoxOutlineInset { get; init; } = default;
 
     /// <summary>Gets the inner spacing for short transient tooltip content.</summary>
     public Thickness ToolTipPadding { get; init; } = new(8, 4);
