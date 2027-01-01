@@ -419,15 +419,19 @@ public sealed class WclThemeTests
         listView.Classes.Add("wcl-list-view");
         var textBox = new WclTextBox { Text = "Input" };
         textBox.Classes.Add("wcl-text-box");
+        var explicitLineHeightTextBox = new WclTextBox { Text = "Fixed line height", LineHeight = 44 };
+        explicitLineHeightTextBox.Classes.Add("wcl-text-box");
         var panel = new StackPanel
         {
-            Children = { body, strong, explicitText, button, checkBox, comboBox, listView, textBox }
+            Children = { body, strong, explicitText, button, checkBox, comboBox, listView, textBox, explicitLineHeightTextBox }
         };
         var window = new Window { Width = 480, Height = 360, Content = panel };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var initialTextBoxHeight = textBox.Bounds.Height;
+        Assert.Equal(20, textBox.LineHeight);
+        Assert.Equal(44, explicitLineHeightTextBox.LineHeight);
         var styleGroups = application.Styles.OfType<Styles>().ToArray();
         var baselineStyleCount = styleGroups.Sum(styles => styles.Count);
 
@@ -447,6 +451,8 @@ public sealed class WclThemeTests
             Assert.Equal(21, comboBox.FontSize);
             Assert.Equal(21, listView.FontSize);
             Assert.Equal(21, textBox.FontSize);
+            Assert.Equal(30, textBox.LineHeight);
+            Assert.Equal(44, explicitLineHeightTextBox.LineHeight);
             Assert.True(textBox.Bounds.Height > initialTextBoxHeight,
                 "The native TextBox editor should request more height when its inherited font size grows.");
             Assert.Equal(28, explicitText.FontSize);
@@ -466,6 +472,8 @@ public sealed class WclThemeTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(17.5, body.FontSize);
             Assert.Equal(25, body.LineHeight);
+            Assert.Equal(25, textBox.LineHeight);
+            Assert.Equal(44, explicitLineHeightTextBox.LineHeight);
             Assert.Equal(baselineStyleCount + 14, styleGroups.Sum(styles => styles.Count));
 
             var createdLater = new TextBlock { Text = "Created later" };
@@ -475,11 +483,21 @@ public sealed class WclThemeTests
             Assert.Equal(17.5, createdLater.FontSize);
             Assert.Equal(25, createdLater.LineHeight);
 
+            WclTheme.SetTextScale(application, 2.0);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(28, body.FontSize);
+            Assert.Equal(40, body.LineHeight);
+            Assert.Equal(28, textBox.FontSize);
+            Assert.Equal(40, textBox.LineHeight);
+            Assert.Equal(44, explicitLineHeightTextBox.LineHeight);
+
             WclTheme.SetTextScale(application, 1.0);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(14, body.FontSize);
             Assert.Equal(20, body.LineHeight);
             Assert.Equal(14, button.FontSize);
+            Assert.Equal(20, textBox.LineHeight);
+            Assert.Equal(44, explicitLineHeightTextBox.LineHeight);
             Assert.Equal(baselineStyleCount, styleGroups.Sum(styles => styles.Count));
         }
         finally

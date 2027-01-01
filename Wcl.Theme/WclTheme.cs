@@ -566,6 +566,7 @@ public static class WclTheme
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
+                new Setter(TextBox.LineHeightProperty, bodyTypography.LineHeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.InputMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
@@ -812,7 +813,8 @@ public static class WclTheme
             AddScaledStyle(selector => selector!.OfType<ListBox>().Class("wcl-list-view"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ListBoxItem>().Class("wcl-list-view-item"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
             AddScaledStyle(selector => selector!.OfType<ScrollViewer>().Class("wcl-scroll-viewer"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
-            AddScaledStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"), TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body);
+            AddScaledStyle(selector => selector!.OfType<TextBox>().Class("wcl-text-box"),
+                TemplatedControl.FontSizeProperty, TemplatedControl.FontWeightProperty, body, TextBox.LineHeightProperty);
             AddScaledStyle(selector => selector!.OfType<TextBlock>().Class("wcl-list-view-group-label"),
                 TextBlock.FontSizeProperty, TextBlock.FontWeightProperty, strong, TextBlock.LineHeightProperty);
             AddScaledStyle(selector => selector!.OfType<TextBlock>().Class("wcl-grid-view-column-header"),
