@@ -322,6 +322,67 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void WclCheckBoxKeepsDisabledRowOutlineHiddenButShowsInsetOutlineOnHover()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var enabled = new WclCheckBox { Content = "Enabled", Width = 260 };
+        var disabled = new WclCheckBox { Content = "Disabled", Width = 260, IsEnabled = false };
+        var window = new Window
+        {
+            Width = 300,
+            Height = 120,
+            Content = new StackPanel { Children = { enabled, disabled } }
+        };
+
+        try
+        {
+            window.Show();
+            enabled.ApplyTemplate();
+            disabled.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var enabledSurface = Assert.Single(enabled.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_Surface");
+            var disabledSurface = Assert.Single(disabled.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_Surface");
+            var disabledIndicator = Assert.Single(disabled.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "PART_Indicator");
+
+            Assert.Same(Brushes.Transparent, enabledSurface.BorderBrush);
+            Assert.Same(Brushes.Transparent, disabledSurface.BorderBrush);
+            Assert.Equal(new Thickness(8, 0), disabledSurface.Margin);
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(application.Resources["Wcl.DisabledForeground"]).Color,
+                Assert.IsType<SolidColorBrush>(disabledIndicator.BorderBrush).Color);
+
+            var hoverPoint = enabled.TranslatePoint(new Point(enabled.Bounds.Width / 2, enabled.Bounds.Height / 2), window);
+            Assert.NotNull(hoverPoint);
+            window.MouseMove(hoverPoint!.Value);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains(":pointerover", enabled.Classes);
+            Assert.Same(application.Resources["Wcl.Border"], enabledSurface.BorderBrush);
+            var surfaceOrigin = enabledSurface.TranslatePoint(new Point(0, 0), enabled);
+            Assert.NotNull(surfaceOrigin);
+            Assert.Equal(8d, surfaceOrigin!.Value.X, 2);
+            Assert.Equal(8d, enabled.Bounds.Width - surfaceOrigin.Value.X - enabledSurface.Bounds.Width, 2);
+            Assert.DoesNotContain(":pointerover", disabled.Classes);
+            Assert.Same(Brushes.Transparent, disabledSurface.BorderBrush);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
     public void WclComboBoxUsesFocusVisibleOnlyForKeyboardNavigation()
     {
         var application = Application.Current!;
@@ -1075,7 +1136,7 @@ public sealed class WclThemeTests
             var overriddenStyleCounts = styleGroups.Select(group => group.Count).ToArray();
             var changedGroups = overriddenStyleCounts
                 .Select((count, index) => (count, index))
-                .Where(entry => entry.count == baselineStyleCounts[entry.index] + 13)
+                .Where(entry => entry.count == baselineStyleCounts[entry.index] + 14)
                 .ToArray();
             Assert.Single(changedGroups);
             Assert.Equal(baselineStyleCounts.Where((_, index) => index != changedGroups[0].index),
@@ -1366,6 +1427,67 @@ public sealed class WclThemeTests
             WclTheme.SetTextScale(application, 1.0);
             WclTheme.SetFontFamily(application, null);
             WclTheme.Apply(application, WclThemeVariant.Light);
+        }
+    }
+
+    [Fact]
+    public void ChangingFontFamilyUpdatesExistingSelectedComboBoxAndListViewText()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ComboBox Name="Density" SelectedIndex="1">
+                        <ComboBoxItem Content="Compact density" />
+                        <ComboBoxItem Content="Comfortable density" />
+                    </ComboBox>
+                    <ListView Name="Entries" SelectedIndex="1">
+                        <ListViewItem Content="First item" />
+                        <ListViewItem Content="Selected item" />
+                    </ListView>
+                </StackPanel>
+            </Window>
+            """;
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+        WclTheme.SetFontFamily(application, null);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var comboBox = Assert.Single(window.GetVisualDescendants().OfType<ComboBox>());
+            var listItem = Assert.Single(window.GetVisualDescendants().OfType<WclListViewItem>(),
+                item => item.Content?.ToString() == "Selected item");
+            var comboText = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
+                item => item.Text == "Comfortable density");
+            var comboValuePresenter = Assert.Single(comboBox.GetVisualDescendants().OfType<ContentControl>(),
+                item => item.Name == "ContentPresenter");
+            var listText = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
+                item => item.Text == "Selected item");
+            var listContentPresenter = Assert.Single(listItem.GetVisualDescendants().OfType<ContentPresenter>(),
+                item => item.Name == "PART_ContentPresenter");
+
+            var selectedFont = FontFamily.Parse("Inter");
+            WclTheme.SetFontFamily(application, selectedFont);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(selectedFont, comboBox.FontFamily);
+            Assert.Equal(selectedFont, listItem.FontFamily);
+            Assert.Equal(selectedFont, comboText.FontFamily);
+            Assert.Equal(selectedFont, comboValuePresenter.FontFamily);
+            Assert.Equal(selectedFont, listText.FontFamily);
+            Assert.Equal(selectedFont, listContentPresenter.FontFamily);
+        }
+        finally
+        {
+            WclTheme.SetFontFamily(application, null);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
         }
     }
 
@@ -1988,7 +2110,7 @@ public sealed class WclThemeTests
         Assert.Equal(1d, checkBox.Opacity);
         Assert.Same(disabledSurface, checkBox.Background);
         Assert.Same(disabledForeground, checkBox.Foreground);
-        Assert.Same(disabledForeground, checkBox.BorderBrush);
+        Assert.Same(Brushes.Transparent, checkBox.BorderBrush);
         Assert.Same(disabledForeground, indicator.BorderBrush);
 
         checkBox.IsChecked = true;

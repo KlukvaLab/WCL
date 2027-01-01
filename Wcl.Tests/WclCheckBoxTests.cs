@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Wcl.Render;
@@ -56,7 +57,7 @@ public sealed class WclCheckBoxTests
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
                     <CheckBox Content="Keep spacing" />
-                    <CheckBox Content="Custom spacing" Margin="10,2,6,2" />
+                    <CheckBox Content="Custom spacing" Margin="10,2,6,2" IsEnabled="False" />
                 </StackPanel>
             </Window>
             """;
@@ -72,6 +73,7 @@ public sealed class WclCheckBoxTests
         Assert.Equal(new WclThickness(10, 2, 6, 2), runtime[1].Margin);
         Assert.Equal(default, native[0].Margin);
         Assert.Equal(default, native[1].Margin);
+        Assert.False(native[1].IsEnabled);
 
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -94,6 +96,11 @@ public sealed class WclCheckBoxTests
         Assert.Equal(native[0].Bounds.Width - 16, defaultSurface.Bounds.Width);
         Assert.Equal(8, customSurface.Bounds.X);
         Assert.Equal(native[1].Bounds.Width - 16, customSurface.Bounds.Width);
+        Assert.Same(Brushes.Transparent, customSurface.BorderBrush);
+        var customIndicator = Assert.Single(native[1].GetVisualDescendants().OfType<Border>(),
+            border => border.Name == "PART_Indicator");
+        var disabledForeground = Assert.IsType<SolidColorBrush>(Application.Current!.Resources["Wcl.DisabledForeground"]);
+        Assert.Equal(disabledForeground.Color, Assert.IsType<SolidColorBrush>(customIndicator.BorderBrush).Color);
 
         window.Close();
     }

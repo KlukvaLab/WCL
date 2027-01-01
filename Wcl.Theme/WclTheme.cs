@@ -357,7 +357,8 @@ public static class WclTheme
                 {
                     new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
                     new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
-                    new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground)
+                    // Disabled state belongs to the indicator and text, not a full-width row frame.
+                    new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent)
                 }
             });
 
@@ -958,6 +959,11 @@ public static class WclTheme
             AddFontStyle(FontStyle(selector => selector!.OfType<WclButton>(), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<WclCheckBox>(), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ComboBox>().Class("wcl-combo-box"), fontFamily, TemplatedControl.FontFamilyProperty));
+            // Fluent's selected-value field is a separate template ContentControl.
+            // Update it explicitly so an already-selected label changes immediately.
+            AddFontStyle(FontStyle(selector => selector!.OfType<ComboBox>().Class("wcl-combo-box")
+                .Template().Descendant().OfType<ContentControl>().Name("ContentPresenter"),
+                fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<FlyoutPresenter>().Class("wcl-flyout-presenter"), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<ToolTip>(), fontFamily, TemplatedControl.FontFamilyProperty));
             AddFontStyle(FontStyle(selector => selector!.OfType<MenuItem>().Class("wcl-menu-flyout-entry"), fontFamily, TemplatedControl.FontFamilyProperty));
@@ -1202,6 +1208,9 @@ public static class WclTheme
                 [!ContentPresenter.ContentProperty] = new TemplateBinding(ContentControl.ContentProperty),
                 [!ContentPresenter.ContentTemplateProperty] = new TemplateBinding(ContentControl.ContentTemplateProperty),
                 [!ContentPresenter.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty),
+                [!TemplatedControl.FontFamilyProperty] = new TemplateBinding(TemplatedControl.FontFamilyProperty),
+                [!TemplatedControl.FontSizeProperty] = new TemplateBinding(TemplatedControl.FontSizeProperty),
+                [!TemplatedControl.FontWeightProperty] = new TemplateBinding(TemplatedControl.FontWeightProperty),
                 [!ContentPresenter.HorizontalAlignmentProperty] = new TemplateBinding(ContentControl.HorizontalContentAlignmentProperty),
                 [!ContentPresenter.VerticalAlignmentProperty] = new TemplateBinding(ContentControl.VerticalContentAlignmentProperty),
                 RecognizesAccessKey = true

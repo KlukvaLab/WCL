@@ -1,6 +1,7 @@
 using Wcl.Render;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
@@ -91,6 +92,14 @@ public sealed class PreviewHostTrustBoundaryTests
                         <ComboBoxItem Content="IBM Plex Sans" />
                         <ComboBoxItem Content="Pixelify Sans" />
                     </ComboBox>
+                    <ComboBox Name="DensitySelector" SelectedIndex="1">
+                        <ComboBoxItem Content="Compact density" />
+                        <ComboBoxItem Content="Comfortable density" />
+                    </ComboBox>
+                    <ListView Name="SelectionList" SelectedIndex="1">
+                        <ListViewItem Content="First item" />
+                        <ListViewItem Content="Selected item" />
+                    </ListView>
                 </StackPanel>
             </Window>
             """;
@@ -104,7 +113,8 @@ public sealed class PreviewHostTrustBoundaryTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         try
         {
-            var disabledCombo = Assert.Single(disabledWindow.GetVisualDescendants().OfType<ComboBox>());
+            var disabledCombo = Assert.Single(disabledWindow.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "FontFamilySelector");
             var disabledButton = Assert.Single(disabledWindow.GetVisualDescendants().OfType<Button>());
             Assert.Null(ToolTip.GetTip(disabledButton));
             Assert.Equal(9, disabledCombo.Items.Count);
@@ -121,22 +131,35 @@ public sealed class PreviewHostTrustBoundaryTests
         var openedCount = 0;
         enabledWindow.Opened += (_, _) => openedCount++;
         enabledWindow.Show();
+        enabledWindow.UpdateLayout();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         try
         {
             Assert.Equal(1, openedCount);
-            var enabledCombo = Assert.Single(enabledWindow.GetVisualDescendants().OfType<ComboBox>());
+            var enabledCombo = Assert.Single(enabledWindow.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "FontFamilySelector");
+            var selectedDensity = Assert.Single(enabledWindow.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "DensitySelector");
+            var selectionList = Assert.Single(enabledWindow.GetVisualDescendants().OfType<ListBox>(),
+                list => list.Name == "SelectionList");
+            var selectedListItem = Assert.IsAssignableFrom<TemplatedControl>(selectionList.Items[1]);
             var enabledButton = Assert.Single(enabledWindow.GetVisualDescendants().OfType<Button>());
             Assert.Equal("Example tooltip styled by WCL.", ToolTip.GetTip(enabledButton));
             Assert.Equal("FontFamilySelector", enabledCombo.Name);
             Assert.Equal(9, enabledCombo.Items.Count);
             enabledCombo.SelectedIndex = 8;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Pixelify Sans", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+            var pixelifyFamily = Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]);
+            Assert.Equal("Pixelify Sans", pixelifyFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal(pixelifyFamily, selectedDensity.FontFamily);
+            Assert.Equal(pixelifyFamily, selectedListItem.FontFamily);
 
             enabledCombo.SelectedIndex = 0;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Segoe UI Variable", Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]).FamilyNames.PrimaryFamilyName);
+            var fallbackFamily = Assert.IsType<FontFamily>(application.Resources["Wcl.FontFamily"]);
+            Assert.Equal("Segoe UI Variable", fallbackFamily.FamilyNames.PrimaryFamilyName);
+            Assert.Equal(fallbackFamily, selectedDensity.FontFamily);
+            Assert.Equal(fallbackFamily, selectedListItem.FontFamily);
         }
         finally
         {
