@@ -75,11 +75,13 @@ columns from 1008 epx. The states replace `RowDefinitions` / `ColumnDefinitions`
 and adjust `Grid.Row`, `Grid.Column` and `Grid.ColumnSpan` without rebuilding controls.
 
 For local component breakpoints, use `AdaptiveTrigger MinWidth="..." MinHeight="..."`
-in a nested element's own VisualState group. Those dimensions come from the element's
-stable arranged size rather than the Window. This form is supported on ordinary nested
-page elements and on ControlTemplate / ContentTemplate / DataTemplate roots, including
-separate state selection for multiple generated item instances. `MinWindowWidth` /
-`MinWindowHeight` retain Window-only semantics and still belong on the Window content root.
+in a nested element's own VisualState group. Those dimensions come from the parent-assigned
+`LayoutSlot` rather than the root's final rendered size. The root's own Width, Height,
+Margin or alignment setters therefore do not feed back into its selected breakpoint.
+This form is supported on ordinary nested page elements and on ControlTemplate /
+ContentTemplate / DataTemplate roots, including separate state selection for multiple
+generated item instances. `MinWindowWidth` / `MinWindowHeight` retain Window-only
+semantics and still belong on the Window content root.
 
 `Samples/ContainerAdaptiveLayout.xaml` demonstrates a fixed 220 epx navigation rail and
 a workspace that switches its Activity and Storage cards between stacked and adjacent

@@ -485,7 +485,12 @@ public sealed class WclRenderBuilder
         }
         if (descriptor.Kind == WclControlKind.CheckBox)
         {
-            var runtimeCheckBox = new WclAvaloniaCheckBoxProxy(new Wcl.Controls.WclCheckBox());
+            var runtimeCheckBox = new WclAvaloniaCheckBoxProxy(new Wcl.Controls.WclCheckBox())
+            {
+                // The Runtime owns outer layout insets; the native control's Margin is
+                // intentionally cleared by WclAvaloniaControlSync to avoid double-applying it.
+                Margin = new WclThickness(Wcl.Controls.WclCheckBox.DefaultHorizontalInset, 0)
+            };
             ApplyElementStyle(runtimeCheckBox, element);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeCheckBox.NativeControl.Name = element.Name;
             if (element.Children.Count > 1)
@@ -1606,11 +1611,14 @@ public sealed class WclRenderBuilder
         EventHandler<WclArrangedSizeChangedEventArgs> sizeChanged = (_, args) =>
             WclVisualStateManager.UpdateContainerAdaptiveStates(
                 runtimeRoot, args.NewSize.Width, args.NewSize.Height);
-        runtimeRoot.ArrangedSizeChanged += sizeChanged;
-        WclAvaloniaRuntimeLifetime.Track(runtimeRoot, () => runtimeRoot.ArrangedSizeChanged -= sizeChanged);
+        runtimeRoot.LayoutSlotSizeChanged += sizeChanged;
+        WclAvaloniaRuntimeLifetime.Track(runtimeRoot, () => runtimeRoot.LayoutSlotSizeChanged -= sizeChanged);
 
+        // Measure the parent-assigned slot, not the root's final rendered size. State
+        // setters on the root (Width, Height, Margin or alignment) must not feed their
+        // own result back into the breakpoint they just selected.
         var initialSize = runtimeRoot.IsArrangeValid
-            ? new WclSize(runtimeRoot.ArrangedRect.Width, runtimeRoot.ArrangedRect.Height)
+            ? new WclSize(runtimeRoot.LayoutSlot.Width, runtimeRoot.LayoutSlot.Height)
             : WclSize.Zero;
         WclVisualStateManager.UpdateContainerAdaptiveStates(runtimeRoot, initialSize.Width, initialSize.Height);
     }

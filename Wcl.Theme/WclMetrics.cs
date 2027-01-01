@@ -1,3 +1,4 @@
+using Wcl.Controls;
 using Avalonia;
 using Avalonia.Media;
 
@@ -31,6 +32,10 @@ public sealed record WclMetrics(
     Thickness BorderThickness,
     Thickness FocusBorderThickness)
 {
+    /// <summary>Gets the outer horizontal inset for CheckBox interaction outlines.</summary>
+    public Thickness CheckBoxMargin { get; init; } =
+        new(WclCheckBox.DefaultHorizontalInset, 0);
+
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>
     public static WclMetrics Default { get; } = new(
         ButtonMinHeight: 36,

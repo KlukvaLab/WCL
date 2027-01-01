@@ -49,7 +49,9 @@ public partial class FrameworkElement
     private long _measureInvalidationVersion;
     private long _arrangeInvalidationVersion;
     private EventHandler<WclArrangedSizeChangedEventArgs>? _arrangedSizeChanged;
+    private EventHandler<WclArrangedSizeChangedEventArgs>? _layoutSlotSizeChanged;
     private WclSize _lastStableArrangedSize;
+    private WclSize _lastStableLayoutSlotSize;
 
     /// <summary>
     /// Gets whether the presentation backend applies <see cref="FrameworkElement.Padding"/>
@@ -98,6 +100,17 @@ public partial class FrameworkElement
     {
         add { VerifyAccess(); _arrangedSizeChanged += value; }
         remove { VerifyAccess(); _arrangedSizeChanged -= value; }
+    }
+
+    /// <summary>
+    /// Raised after a completed arrange pass changes the size of the slot assigned by the parent.
+    /// Unlike <see cref="ArrangedSizeChanged"/>, this ignores the element's own Margin, alignment,
+    /// Width and Height. Position-only changes do not raise this event.
+    /// </summary>
+    public event EventHandler<WclArrangedSizeChangedEventArgs>? LayoutSlotSizeChanged
+    {
+        add { VerifyAccess(); _layoutSlotSizeChanged += value; }
+        remove { VerifyAccess(); _layoutSlotSizeChanged -= value; }
     }
 
     /// <summary>Whether the most recent Measure result is current.</summary>
@@ -249,14 +262,22 @@ public partial class FrameworkElement
         }
 
         var newArrangedSize = new WclSize(_arrangedRect.Width, _arrangedRect.Height);
-        // Compare with the last stable size, not the last attempted Arrange: an
+        var newLayoutSlotSize = new WclSize(_layoutSlot.Width, _layoutSlot.Height);
+        // Compare with the last stable sizes, not the last attempted Arrange: an
         // invalidated pass may publish provisional geometry that is never observed.
         if (IsArrangeValid)
         {
-            var oldStableSize = _lastStableArrangedSize;
+            var oldStableLayoutSlotSize = _lastStableLayoutSlotSize;
+            _lastStableLayoutSlotSize = newLayoutSlotSize;
+            if (newLayoutSlotSize != oldStableLayoutSlotSize)
+                _layoutSlotSizeChanged?.Invoke(this,
+                    new WclArrangedSizeChangedEventArgs(oldStableLayoutSlotSize, newLayoutSlotSize));
+
+            var oldStableArrangedSize = _lastStableArrangedSize;
             _lastStableArrangedSize = newArrangedSize;
-            if (newArrangedSize != oldStableSize)
-                _arrangedSizeChanged?.Invoke(this, new WclArrangedSizeChangedEventArgs(oldStableSize, newArrangedSize));
+            if (newArrangedSize != oldStableArrangedSize)
+                _arrangedSizeChanged?.Invoke(this,
+                    new WclArrangedSizeChangedEventArgs(oldStableArrangedSize, newArrangedSize));
         }
     }
 

@@ -86,6 +86,40 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void LayoutSlotSizeChangedIsIndependentFromElementWidthAndMargin()
+    {
+        var element = new FrameworkElement { Width = 60, Margin = new WclThickness(10, 0) };
+        var slotChanges = new List<WclArrangedSizeChangedEventArgs>();
+        var arrangedChanges = new List<WclArrangedSizeChangedEventArgs>();
+        element.LayoutSlotSizeChanged += (_, args) => slotChanges.Add(args);
+        element.ArrangedSizeChanged += (_, args) => arrangedChanges.Add(args);
+
+        element.Measure(new WclSize(300, 100));
+        element.Arrange(new WclRect(0, 0, 300, 100));
+
+        Assert.Equal(new WclSize(300, 100), Assert.Single(slotChanges).NewSize);
+        Assert.Equal(new WclSize(60, 100), Assert.Single(arrangedChanges).NewSize);
+
+        // Moving the parent-assigned slot does not count as a size change.
+        element.Arrange(new WclRect(12, 14, 300, 100));
+        Assert.Single(slotChanges);
+        Assert.Single(arrangedChanges);
+
+        // Changing only the effective element width leaves the parent's slot unchanged.
+        element.Width = 80;
+        element.Measure(new WclSize(300, 100));
+        element.Arrange(new WclRect(0, 0, 300, 100));
+        Assert.Single(slotChanges);
+        Assert.Equal(new WclSize(80, 100), arrangedChanges[^1].NewSize);
+
+        // A parent resize is observable even when the element's explicit width masks it.
+        element.Measure(new WclSize(220, 100));
+        element.Arrange(new WclRect(0, 0, 220, 100));
+        Assert.Equal(new WclSize(220, 100), slotChanges[^1].NewSize);
+        Assert.Equal(new WclSize(80, 100), arrangedChanges[^1].NewSize);
+    }
+
+    [Fact]
     public void ArrangedSizeChangedReportsOnlyCompletedEffectiveSizeChanges()
     {
         var element = new FixedElement(20, 10);

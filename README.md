@@ -118,19 +118,22 @@ attribute forms intentionally measure different rectangles:
 <!-- Window content root only: the Window client size. -->
 <AdaptiveTrigger MinWindowWidth="641" MinWindowHeight="400" />
 
-<!-- Any nested element or template root: that element's arranged size. -->
+<!-- Any nested element or template root: the slot assigned by its parent. -->
 <AdaptiveTrigger MinWidth="320" MinHeight="180" />
 ```
 
 Window-scoped triggers remain restricted to the Window content root. Container-scoped
 triggers work on nested page elements and on ControlTemplate, ContentTemplate and
 DataTemplate roots; every generated template instance gets its own independent state
-selection based on its own arranged width/height. A group cannot mix the two scopes.
-Each adaptive group must contain exactly one always-active baseline with both dimensions
-set to zero, unique threshold pairs, and finite effective-pixel values in the range
-0–32768. On each size change, WCL selects the matching state with the greatest minimum
-width (minimum height breaks ties). Container groups are reevaluated only after a stable
-Arrange pass; subscriptions are released with their owning Runtime/template lifetime.
+selection based on the parent-assigned `LayoutSlot` width/height. The slot is measured
+before the root's own Margin, alignment, Width and Height are applied, so a state setter
+on the trigger root cannot feed its own rendered size back into the breakpoint. A group
+cannot mix the two scopes. Each adaptive group must contain exactly one always-active
+baseline with both dimensions set to zero, unique threshold pairs, and finite effective-
+pixel values in the range 0–32768. On each size change, WCL selects the matching state
+with the greatest minimum width (minimum height breaks ties). Container groups are
+reevaluated only after a stable Arrange pass; subscriptions are released with their
+owning Runtime/template lifetime.
 The legacy direct Avalonia `BuildWindow` path does not evaluate adaptive triggers.
 
 Page-root states can also reposition direct Grid children with `Element.Grid.Row`,

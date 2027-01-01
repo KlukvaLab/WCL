@@ -167,6 +167,7 @@ public sealed class WclThemeTests
         Assert.Equal(80, metrics.ButtonMinWidth);
         Assert.Equal(new Thickness(16, 8), metrics.ButtonPadding);
         Assert.Equal(32, metrics.CheckBoxMinHeight);
+        Assert.Equal(new Thickness(4, 0), metrics.CheckBoxMargin);
         Assert.Equal(new Thickness(8, 4), metrics.CheckBoxPadding);
         Assert.Equal(18, metrics.CheckBoxIndicatorSize);
         Assert.Equal(32, metrics.InputMinHeight);
@@ -197,6 +198,7 @@ public sealed class WclThemeTests
         Assert.Equal(36d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
         Assert.Equal(80d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinWidth"]));
         Assert.Equal(new Thickness(16, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
+        Assert.Equal(new Thickness(4, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
         Assert.Equal(new Thickness(8, 4), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
@@ -744,6 +746,7 @@ public sealed class WclThemeTests
         Assert.Equal(12d, checkmark.Height);
         Assert.Equal(Stretch.Uniform, checkmark.Stretch);
         Assert.Equal(new Thickness(0), checkmark.Margin);
+        Assert.Equal(new Thickness(4, 0), checkBox.Margin);
         Assert.Equal(new Thickness(8, 4), checkBox.Padding);
         Assert.Equal(new Thickness(1), checkBoxSurface.BorderThickness);
         Assert.Equal(new CornerRadius(4), checkBoxSurface.CornerRadius);

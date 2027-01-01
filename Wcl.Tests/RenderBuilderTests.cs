@@ -682,6 +682,71 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void ContainerAdaptiveTriggersUseParentSlotWhenRootSetterChangesItsOwnWidth()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    Width="500" Height="260">
+                <Grid>
+                    <Grid x:Name="Host" Width="300" Height="160">
+                        <Grid x:Name="AdaptiveRoot">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="Responsive">
+                                    <VisualState x:Name="Compact">
+                                        <VisualState.StateTriggers><AdaptiveTrigger MinWidth="0" /></VisualState.StateTriggers>
+                                    </VisualState>
+                                    <VisualState x:Name="Expanded">
+                                        <VisualState.StateTriggers><AdaptiveTrigger MinWidth="250" /></VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="AdaptiveRoot.Width" Value="200" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var page = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+            var host = Assert.IsType<WclGrid>(Assert.Single(page.VisualChildren));
+            var root = Assert.IsType<WclGrid>(Assert.Single(host.VisualChildren));
+            var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(root).Groups);
+
+            Assert.Equal(300, root.LayoutSlot.Width);
+            Assert.Equal(200, root.ArrangedRect.Width);
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+
+            // The host gives the root less space. Its explicit Width setter is removed
+            // when the slot crosses the breakpoint, without oscillating back to Expanded.
+            host.Width = 220;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(220, root.LayoutSlot.Width);
+            Assert.Equal(220, root.ArrangedRect.Width);
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.True(double.IsNaN(root.Width));
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
     public void RuntimeAdaptiveVisualStatesReflowGridTracksAndAttachedPlacement()
     {
         const string xaml = """

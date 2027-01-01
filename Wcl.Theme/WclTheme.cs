@@ -89,6 +89,7 @@ public static class WclTheme
         application.Resources["Wcl.ButtonMinWidth"] = metrics.ButtonMinWidth;
         application.Resources["Wcl.ButtonPadding"] = metrics.ButtonPadding;
         application.Resources["Wcl.CheckBoxMinHeight"] = metrics.CheckBoxMinHeight;
+        application.Resources["Wcl.CheckBoxMargin"] = metrics.CheckBoxMargin;
         application.Resources["Wcl.CheckBoxPadding"] = metrics.CheckBoxPadding;
         application.Resources["Wcl.CheckBoxIndicatorSize"] = metrics.CheckBoxIndicatorSize;
         application.Resources["Wcl.CheckBoxIndicatorCornerRadius"] = metrics.CheckBoxIndicatorCornerRadius;
@@ -222,6 +223,7 @@ public static class WclTheme
                 new Setter(TemplatedControl.FontSizeProperty, 14d),
                 new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
                 new Setter(Layoutable.MinHeightProperty, metrics.CheckBoxMinHeight),
+                new Setter(Layoutable.MarginProperty, metrics.CheckBoxMargin),
                 new Setter(TemplatedControl.PaddingProperty, metrics.CheckBoxPadding),
                 new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),

@@ -47,6 +47,30 @@ public sealed class WclCheckBoxTests
     }
 
     [Fact]
+    public void RuntimeCheckBoxKeepsHorizontalSpaceOutsideItsInteractionOutline()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <CheckBox Content="Keep spacing" />
+                    <CheckBox Content="Custom spacing" Margin="10,2,6,2" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var runtime = presenter.RuntimeRoot.VisualChildren.Cast<WclCheckBox>().ToArray();
+        var native = presenter.Children.OfType<Wcl.Controls.WclCheckBox>().ToArray();
+
+        Assert.Equal(2, runtime.Length);
+        Assert.Equal(2, native.Length);
+        Assert.Equal(new WclThickness(Wcl.Controls.WclCheckBox.DefaultHorizontalInset, 0), runtime[0].Margin);
+        Assert.Equal(new WclThickness(10, 2, 6, 2), runtime[1].Margin);
+        Assert.Equal(default, native[0].Margin);
+        Assert.Equal(default, native[1].Margin);
+    }
+
+    [Fact]
     public void RuntimeCheckBoxSupportsIndeterminateStateAndThreeStateCycling()
     {
         const string xaml = """
