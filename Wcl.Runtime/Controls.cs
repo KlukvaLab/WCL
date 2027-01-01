@@ -1190,6 +1190,15 @@ public class WclTextBox : FrameworkElement
         ((WclTextBox)target).NotifyStateChanged();
 }
 
+/// <summary>Supported text weights exposed by the backend-neutral text model.</summary>
+public enum WclFontWeight
+{
+    Normal,
+    Medium,
+    SemiBold,
+    Bold
+}
+
 /// <summary>Controls whether a text block wraps text at its available line width.</summary>
 public enum WclTextWrapping
 {
@@ -1213,11 +1222,29 @@ public class WclTextBlock : FrameworkElement
             nameof(TextWrapping), new PropertyMetadata<WclTextWrapping>(WclTextWrapping.NoWrap,
                 value => Enum.IsDefined(value), OnTextWrappingChanged));
 
+    /// <summary>Dependency property backing <see cref="FontSize"/>.</summary>
+    public static readonly DependencyProperty<double> FontSizeProperty =
+        DependencyProperty<double>.Register<WclTextBlock>(
+            nameof(FontSize), new PropertyMetadata<double>(14,
+                value => double.IsFinite(value) && value is >= 1 and <= 512, OnFontSizeChanged));
+
+    /// <summary>Dependency property backing <see cref="FontWeight"/>.</summary>
+    public static readonly DependencyProperty<WclFontWeight> FontWeightProperty =
+        DependencyProperty<WclFontWeight>.Register<WclTextBlock>(
+            nameof(FontWeight), new PropertyMetadata<WclFontWeight>(WclFontWeight.Normal,
+                value => Enum.IsDefined(value), OnFontWeightChanged));
+
     /// <summary>Gets or sets the displayed text.</summary>
     public string Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value ?? string.Empty); }
 
     /// <summary>Gets or sets whether text wraps at the available line width. Defaults to NoWrap.</summary>
     public WclTextWrapping TextWrapping { get => GetValue(TextWrappingProperty); set => SetValue(TextWrappingProperty, value); }
+
+    /// <summary>Gets or sets the font size in device-independent units. Defaults to 14.</summary>
+    public double FontSize { get => GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
+
+    /// <summary>Gets or sets the font weight. Defaults to Normal.</summary>
+    public WclFontWeight FontWeight { get => GetValue(FontWeightProperty); set => SetValue(FontWeightProperty, value); }
 
     private static void OnTextChanged(DependencyObject target, string oldValue, string newValue)
     {
@@ -1227,6 +1254,20 @@ public class WclTextBlock : FrameworkElement
     }
 
     private static void OnTextWrappingChanged(DependencyObject target, WclTextWrapping oldValue, WclTextWrapping newValue)
+    {
+        var textBlock = (WclTextBlock)target;
+        textBlock.InvalidateMeasure();
+        textBlock.NotifyStateChanged();
+    }
+
+    private static void OnFontSizeChanged(DependencyObject target, double oldValue, double newValue)
+    {
+        var textBlock = (WclTextBlock)target;
+        textBlock.InvalidateMeasure();
+        textBlock.NotifyStateChanged();
+    }
+
+    private static void OnFontWeightChanged(DependencyObject target, WclFontWeight oldValue, WclFontWeight newValue)
     {
         var textBlock = (WclTextBlock)target;
         textBlock.InvalidateMeasure();

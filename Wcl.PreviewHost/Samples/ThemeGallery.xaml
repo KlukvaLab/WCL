@@ -3,12 +3,12 @@
     <ScrollViewer Margin="20">
         <StackPanel Spacing="18">
             <StackPanel Spacing="4">
-                <TextBlock Text="WCL theme gallery" />
+                <TextBlock Text="WCL theme gallery" FontSize="26" FontWeight="SemiBold" />
                 <TextBlock Text="A single surface for reviewing the WCL light and dark palettes. Launch with --theme light or --theme dark." />
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Buttons" />
+                <TextBlock Text="Buttons" FontSize="18" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <Button Content="Primary action" />
                     <Button Content="Disabled" IsEnabled="False" />
@@ -16,7 +16,7 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Selection controls" />
+                <TextBlock Text="Selection controls" FontSize="18" FontWeight="SemiBold" />
                 <CheckBox Content="Notifications enabled" IsChecked="True" />
                 <CheckBox Content="Three-state option" IsThreeState="True" IsChecked="True" />
                 <CheckBox Content="Unavailable option" IsEnabled="False" />
@@ -28,14 +28,14 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Text input" />
+                <TextBlock Text="Text input" FontSize="18" FontWeight="SemiBold" />
                 <TextBox Width="420" Text="Editable WCL text" PlaceholderText="Enter a value" />
                 <TextBox Width="420" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
                          Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="List selection" />
+                <TextBlock Text="List selection" FontSize="18" FontWeight="SemiBold" />
                 <ListView Height="160" SelectedIndex="1">
                     <ListViewItem Content="First item" />
                     <ListViewItem Content="Selected item" />
@@ -45,7 +45,7 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="Flyout menu" />
+                <TextBlock Text="Flyout menu" FontSize="18" FontWeight="SemiBold" />
                 <Button Content="Open menu">
                     <Button.Flyout>
                         <MenuFlyoutItem Text="Create" />

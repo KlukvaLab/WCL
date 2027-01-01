@@ -61,7 +61,9 @@ Elements: Window, Grid, StackPanel, Border, ContentPresenter, TextBlock, Button,
 
 Common properties where appropriate: Width, Height, Margin, Padding, Background,
 Foreground, HorizontalAlignment, VerticalAlignment, Text, TextWrapping, Content; Window.Title,
-StackPanel.Orientation and StackPanel.Spacing are also supported. Grid supports
+StackPanel.Orientation and StackPanel.Spacing are also supported. TextBlock additionally
+supports `FontSize` (1–512, default 14) and `FontWeight` (`Normal`, `Medium`, `SemiBold`,
+`Bold`; default `Normal`). Grid supports
 RowDefinitions, ColumnDefinitions, RowDefinition.Height / MinHeight / MaxHeight,
 ColumnDefinition.Width / MinWidth / MaxWidth, RowSpacing, ColumnSpacing, and attached
 Grid.Row, Grid.Column, Grid.RowSpan, and Grid.ColumnSpan on direct children.
@@ -182,7 +184,11 @@ IR edits over a versioned IPC protocol.
 
 
 `TextBlock.TextWrapping` supports the `NoWrap` and `Wrap` values and defaults to
-`NoWrap`, matching the WinUI default. A responsive text layout should set
+`NoWrap`, matching the WinUI default. `TextBlock.FontSize` accepts finite values from
+1 to 512 device-independent units, while `FontWeight` accepts `Normal`, `Medium`,
+`SemiBold` and `Bold`. Both properties support literals, OneWay/OneTime Binding,
+typed StaticResource, and live DynamicResource including TextBlock Style setters.
+FontFamily, line-height and inline text runs remain unsupported. A responsive text layout should set
 `TextWrapping="Wrap"` and place the TextBlock in a parent that measures it with a
 finite width (for example, a Star-sized Grid column or a vertical StackPanel).
 
@@ -228,7 +234,7 @@ remain unsupported. Preview it with `wcl/Wcl.PreviewHost/Samples/Styles.xaml`.
 `ListView` supports static `ListViewItem` children and live OneWay `ItemsSource` bindings to `IEnumerable`, including observable collection updates and source replacement. `DisplayMemberPath` and inline `ItemTemplate`/`DataTemplate` bindings resolve against original source objects. WCL Runtime owns immutable display and selection snapshots, exposes `SelectedSourceItem`, and preserves reference-type selection across observable insertions and moves. `SelectionMode` supports `None`, `Single`, `Multiple` (toggle on unmodified activation) and `Extended` (single activation, Ctrl toggle and Shift range); `SelectedIndex`, `SelectedIndices` and `SelectedItems` support OneWay/TwoWay Binding as documented in `Wcl.Runtime/README.md`. `GroupMemberPath` creates non-selectable group headings in first-seen key order while Runtime selection indexes continue to refer to the flat source collection. `IsVirtualizing` defaults to Avalonia's `VirtualizingStackPanel` and can be disabled with `false`; a finite viewport is required. Avalonia supplies item visuals and physical input handling. Group sorting/collapse, custom group templates, group-key property-change observation, and WinUI-specific selection/focus/accessibility semantics remain unsupported. Preview it with `dotnet run --project wcl/Wcl.PreviewHost -- --xaml wcl/Wcl.PreviewHost/Samples/ListView.xaml`.
 
 
-`Binding Mode="OneTime"` resolves a public property path once after the runtime visual tree, namescopes and initial DataContext have been assembled. The captured value is applied with the existing `FallbackValue` / `TargetNullValue` rules; it does not subscribe to source `PropertyChanged`, `DataContextChanged`, namescope changes or visual-tree reparenting. This mode is available on the current runtime binding targets, including text/content, common FrameworkElement properties, `CheckBox.IsChecked`, and list selection indices where those targets are already supported. Default and explicit `OneWay` remain live. In addition to text/content and common FrameworkElement properties, OneWay bindings cover `TextBlock.TextWrapping`, `TextBox.TextWrapping`, `TextBox.AcceptsReturn`, `CheckBox.IsThreeState`, `Button`/`TextBox.Padding`, and `ScrollViewer` scrollbar visibility / `BringIntoViewOnFocusChange`, with changes synchronized to the native Avalonia controls. `TwoWay` is supported for `TextBox.Text`, `CheckBox.IsChecked`, `ComboBox.SelectedIndex`, and `ListView.SelectedIndex`, with platform-origin changes written back to a public source setter. The same source resolution modes (`DataContext`, `ElementName`, and `RelativeSource FindAncestor`) are supported for those targets; when an intermediate path object is replaced, subsequent writes use the new object.
+`Binding Mode="OneTime"` resolves a public property path once after the runtime visual tree, namescopes and initial DataContext have been assembled. The captured value is applied with the existing `FallbackValue` / `TargetNullValue` rules; it does not subscribe to source `PropertyChanged`, `DataContextChanged`, namescope changes or visual-tree reparenting. This mode is available on the current runtime binding targets, including text/content, common FrameworkElement properties, `CheckBox.IsChecked`, and list selection indices where those targets are already supported. Default and explicit `OneWay` remain live. In addition to text/content and common FrameworkElement properties, OneWay bindings cover `TextBlock.TextWrapping`, `TextBlock.FontSize`, `TextBlock.FontWeight`, `TextBox.TextWrapping`, `TextBox.AcceptsReturn`, `CheckBox.IsThreeState`, `Button`/`TextBox.Padding`, and `ScrollViewer` scrollbar visibility / `BringIntoViewOnFocusChange`, with changes synchronized to the native Avalonia controls. `TwoWay` is supported for `TextBox.Text`, `CheckBox.IsChecked`, `ComboBox.SelectedIndex`, and `ListView.SelectedIndex`, with platform-origin changes written back to a public source setter. The same source resolution modes (`DataContext`, `ElementName`, and `RelativeSource FindAncestor`) are supported for those targets; when an intermediate path object is replaced, subsequent writes use the new object.
 
 
 ### Keyboard focus and automation metadata

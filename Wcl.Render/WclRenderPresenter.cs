@@ -1984,6 +1984,11 @@ internal static class WclAvaloniaControlSync
     public static void Sync(FrameworkElement source, Control target)
     {
         target.ZIndex = WclPanel.GetZIndex(source);
+        if (source is WclTextBlock textSource && target is TextBlock textTarget)
+        {
+            textTarget.FontSize = textSource.FontSize;
+            textTarget.FontWeight = ToAvaloniaFontWeight(textSource.FontWeight);
+        }
         target.IsEnabled = source.IsEnabled;
         target.IsHitTestVisible = source.IsHitTestVisible;
         // The root presenter is the window content viewport and must always clip
@@ -2023,6 +2028,15 @@ internal static class WclAvaloniaControlSync
             _ => VerticalAlignment.Stretch
         };
     }
+
+    private static FontWeight ToAvaloniaFontWeight(WclFontWeight weight) => weight switch
+    {
+        WclFontWeight.Normal => FontWeight.Normal,
+        WclFontWeight.Medium => FontWeight.Medium,
+        WclFontWeight.SemiBold => FontWeight.SemiBold,
+        WclFontWeight.Bold => FontWeight.Bold,
+        _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Unsupported WCL font weight.")
+    };
 
     private sealed record NativeControlHolder(Control Control);
     private sealed record RuntimeElementHolder(UIElement Element);

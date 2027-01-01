@@ -897,7 +897,7 @@ public sealed class RenderBuilderTests
         var exception = Assert.Throws<WclException>(() =>
             new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
-        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, FontSize and FontWeight", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2412,11 +2412,11 @@ public sealed class RenderBuilderTests
     [Fact]
     public void RuntimeBuilderBindsTextBlockToInheritedDataContextAndPropertyChanges()
     {
-        const string xaml="""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel><TextBlock Text="{Binding Title}" /></StackPanel></Window>""";
-        var model=new BindingTestModel("Initial title");var window=new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml),model);
-        var presenter=Assert.IsType<WclRenderPresenter>(window.Content);var runtimeText=Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);var nativeText=Assert.IsType<TextBlock>(presenter.Children[0]);
-        Assert.Equal("Initial title",runtimeText.Text);Assert.Equal("Initial title",nativeText.Text);model.Title="Updated title";Assert.Equal("Updated title",nativeText.Text);
-        presenter.RuntimeRoot.DataContext=new BindingTestModel("Replacement context");Assert.Equal("Replacement context",nativeText.Text);
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel><TextBlock Text="{Binding Title}" /></StackPanel></Window>""";
+        var model = new BindingTestModel("Initial title"); var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content); var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]); var nativeText = Assert.IsType<TextBlock>(presenter.Children[0]);
+        Assert.Equal("Initial title", runtimeText.Text); Assert.Equal("Initial title", nativeText.Text); model.Title = "Updated title"; Assert.Equal("Updated title", nativeText.Text);
+        presenter.RuntimeRoot.DataContext = new BindingTestModel("Replacement context"); Assert.Equal("Replacement context", nativeText.Text);
     }
     [Fact]
     public void RuntimeBuilderStringFormatFormatsNumericUpdatesAndNullValues()
@@ -3078,9 +3078,9 @@ public sealed class RenderBuilderTests
     [Fact]
     public void RuntimeBuilderBindsTextBoxTextToDataContext()
     {
-        const string xaml="""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Name}" /></Window>""";
-        var model=new BindingTestModel("Ignored"){Name="Bound name"};var window=new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml),model);
-        Assert.Equal("Bound name",Assert.IsType<Wcl.Controls.WclTextBox>(window.Content).Text);
+        const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Name}" /></Window>""";
+        var model = new BindingTestModel("Ignored") { Name = "Bound name" }; var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        Assert.Equal("Bound name", Assert.IsType<Wcl.Controls.WclTextBox>(window.Content).Text);
     }
     [Fact]
     public void RuntimeBuilderSynchronizesTwoWayTextBoxBindingInBothDirections()
@@ -3875,11 +3875,11 @@ public sealed class RenderBuilderTests
         public string? NullTitle => null;
     }
 
-    private sealed class BindingTestModel(string title):System.ComponentModel.INotifyPropertyChanged
+    private sealed class BindingTestModel(string title) : System.ComponentModel.INotifyPropertyChanged
     {
-        private string _title=title;
-        public string Title{get=>_title;set{if(_title==value)return;_title=value;PropertyChanged?.Invoke(this,new System.ComponentModel.PropertyChangedEventArgs(nameof(Title)));}}
-        public string Name{get;set;}=title;
+        private string _title = title;
+        public string Title { get => _title; set { if (_title == value) return; _title = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Title))); } }
+        public string Name { get; set; } = title;
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
     [Fact]

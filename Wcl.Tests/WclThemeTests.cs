@@ -295,6 +295,12 @@ public sealed class WclThemeTests
         Assert.Contains(nativeControls, control => control is WclComboBox);
         Assert.Contains(nativeControls, control => control is WclListView);
         Assert.Contains(nativeControls, control => control is WclTextBox);
+        var galleryTitle = Assert.Single(nativeControls.OfType<TextBlock>(), text => text.Text == "WCL theme gallery");
+        var buttonsHeading = Assert.Single(nativeControls.OfType<TextBlock>(), text => text.Text == "Buttons");
+        Assert.Equal(26, galleryTitle.FontSize);
+        Assert.Equal(FontWeight.SemiBold, galleryTitle.FontWeight);
+        Assert.Equal(18, buttonsHeading.FontSize);
+        Assert.Equal(FontWeight.SemiBold, buttonsHeading.FontWeight);
 
         window.Close();
     }
