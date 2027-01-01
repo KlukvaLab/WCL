@@ -87,6 +87,48 @@ public sealed class WclComboBoxTests
     }
 
     [Fact]
+    public void RuntimeComboBoxAndListViewKeepSelectedIndexUntilItemsSourceBindingArrives()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <ComboBox SelectedIndex="1" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" />
+                    <ListView SelectedIndex="1" ItemsSource="{Binding Entries}" DisplayMemberPath="Name" />
+                </StackPanel>
+            </Window>
+            """;
+        var model = new LateItemsSourceModel();
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var runtimeChildren = presenter.RuntimeRoot.VisualChildren;
+        var combo = Assert.IsAssignableFrom<WclComboBox>(runtimeChildren[0]);
+        var list = Assert.IsAssignableFrom<WclListView>(runtimeChildren[1]);
+        var nativeCombo = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[0]);
+        var nativeList = Assert.IsType<Wcl.Controls.WclListView>(presenter.Children[1]);
+
+        Assert.True(combo.HasPendingSelectedIndex);
+        Assert.True(list.HasPendingSelectedIndex);
+        Assert.Equal(-1, nativeCombo.SelectedIndex);
+        Assert.Equal(-1, nativeList.SelectedIndex);
+
+        var entries = new ObservableCollection<ComboBoxPerson>
+        {
+            new("Ada"),
+            new("Grace")
+        };
+        model.Entries = entries;
+
+        Assert.False(combo.HasPendingSelectedIndex);
+        Assert.False(list.HasPendingSelectedIndex);
+        Assert.Equal(1, combo.SelectedIndex);
+        Assert.Equal(1, list.SelectedIndex);
+        Assert.Same(entries[1], combo.SelectedSourceItem);
+        Assert.Same(entries[1], list.SelectedSourceItem);
+        Assert.Equal(1, nativeCombo.SelectedIndex);
+        Assert.Equal(1, nativeList.SelectedIndex);
+    }
+
+    [Fact]
     public void RuntimeComboBoxAppliesLiteralSelectedIndexWhenItemsSourceArrivesLater()
     {
         const string xaml = """
@@ -455,6 +497,24 @@ public sealed class WclComboBoxTests
     }
 
     private sealed record ComboBoxPerson(string Name);
+
+    private sealed class LateItemsSourceModel : INotifyPropertyChanged
+    {
+        private ObservableCollection<ComboBoxPerson>? _entries;
+
+        public ObservableCollection<ComboBoxPerson>? Entries
+        {
+            get => _entries;
+            set
+            {
+                if (ReferenceEquals(_entries, value)) return;
+                _entries = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Entries)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
 
     private sealed class DynamicComboBoxModel
     {

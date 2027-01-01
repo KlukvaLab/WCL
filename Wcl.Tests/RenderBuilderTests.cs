@@ -4406,6 +4406,49 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void LegacyBuilderIgnoresBindingAndDynamicResourceWithWarningsInsteadOfFailing()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Title="{Binding WindowTitle}">
+                <Button Content="{Binding ButtonText}" Opacity="{DynamicResource ButtonOpacity}" />
+            </Window>
+            """;
+        var sink = new TestRuntimeDiagnosticSink();
+
+        var window = new WclRenderBuilder(diagnosticSink: sink).BuildWindow(WclXamlParser.Parse(xaml));
+
+        Assert.IsType<Wcl.Controls.WclButton>(window.Content);
+        Assert.Equal(3, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(WclRuntimeDiagnosticCodes.LegacyMarkupExtensionIgnored, diagnostic.Code);
+            Assert.Equal(WclDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Equal(nameof(WclRenderBuilder.BuildWindow), diagnostic.Operation);
+            Assert.NotNull(diagnostic.SourceLocation);
+            Assert.Contains("was ignored", diagnostic.Message, StringComparison.Ordinal);
+        });
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Subject == "Window.Title" && diagnostic.Path == "WindowTitle");
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Subject == "Button.Content" && diagnostic.Path == "ButtonText");
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Subject == "Button.Opacity" && diagnostic.Path == "ButtonOpacity");
+    }
+
+    [Fact]
+    public void LegacyBuilderDoesNotFailWhenDiagnosticSinkThrowsForIgnoredMarkupExtensions()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBlock Text="{Binding Caption}" />
+            </Window>
+            """;
+
+        var window = new WclRenderBuilder(diagnosticSink: new ThrowingBuildDiagnosticSink())
+            .BuildWindow(WclXamlParser.Parse(xaml));
+
+        Assert.IsType<TextBlock>(window.Content);
+    }
+
+    [Fact]
     public void DirectBuilderRejectsTemplateBindingWithoutRuntimeTemplateContext()
     {
         const string xaml = """
@@ -5025,7 +5068,7 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
-    public void SupportsContentPresenterInDirectAvaloniaBuilder()
+    public void SupportsContentPresenterInDirectRenderBuilder()
     {
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
@@ -5469,10 +5512,16 @@ public sealed class RenderBuilderTests
 
         foreach (var xaml in new[] { rootBinding, childBinding, childDynamicResource })
         {
-            var exception = Assert.Throws<WclException>(() =>
-                new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
-            Assert.Contains("not supported in the legacy Avalonia builder path", exception.Message, StringComparison.Ordinal);
-            Assert.True(exception.Location.Line > 0);
+            var sink = new TestRuntimeDiagnosticSink();
+            var window = new WclRenderBuilder(diagnosticSink: sink).BuildWindow(WclXamlParser.Parse(xaml));
+
+            Assert.NotNull(window);
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal(WclRuntimeDiagnosticCodes.LegacyMarkupExtensionIgnored, diagnostic.Code);
+            Assert.Equal(WclDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Equal(nameof(WclRenderBuilder.BuildWindow), diagnostic.Operation);
+            Assert.NotNull(diagnostic.SourceLocation);
+            Assert.Contains("was ignored", diagnostic.Message, StringComparison.Ordinal);
         }
     }
 

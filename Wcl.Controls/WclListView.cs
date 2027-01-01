@@ -27,11 +27,13 @@ public sealed class WclListViewGroupHeader : ListBoxItem
         Content = new Border
         {
             Padding = new Thickness(12, 8),
+            Classes = { "wcl-list-view-group-header-surface" },
             Child = new TextBlock
             {
                 Text = header,
                 FontWeight = FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                Classes = { "wcl-list-view-group-label" }
             }
         };
     }
@@ -371,9 +373,9 @@ public sealed class WclListView : ListBox
             var header = new TextBlock
             {
                 Text = column.Header,
-                FontWeight = FontWeight.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-                [!TextBlock.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty)
+                [!TextBlock.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty),
+                Classes = { "wcl-grid-view-column-header" }
             };
             Grid.SetColumn(header, index);
             headerGrid.Children.Add(header);

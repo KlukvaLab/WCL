@@ -47,6 +47,7 @@ public static class WclTheme
         application.Resources["Wcl.ButtonMinWidth"] = metrics.ButtonMinWidth;
         application.Resources["Wcl.ButtonPadding"] = metrics.ButtonPadding;
         application.Resources["Wcl.CheckBoxMinHeight"] = metrics.CheckBoxMinHeight;
+        application.Resources["Wcl.CheckBoxPadding"] = metrics.CheckBoxPadding;
         application.Resources["Wcl.CheckBoxIndicatorSize"] = metrics.CheckBoxIndicatorSize;
         application.Resources["Wcl.CheckBoxIndicatorCornerRadius"] = metrics.CheckBoxIndicatorCornerRadius;
         application.Resources["Wcl.InputMinHeight"] = metrics.InputMinHeight;
@@ -54,6 +55,10 @@ public static class WclTheme
         application.Resources["Wcl.InputPadding"] = metrics.InputPadding;
         application.Resources["Wcl.ComboBoxItemMinHeight"] = metrics.ComboBoxItemMinHeight;
         application.Resources["Wcl.ComboBoxItemPadding"] = metrics.ComboBoxItemPadding;
+        application.Resources["Wcl.MenuItemMinHeight"] = metrics.MenuItemMinHeight;
+        application.Resources["Wcl.MenuItemPadding"] = metrics.MenuItemPadding;
+        application.Resources["Wcl.ListGroupHeaderPadding"] = metrics.ListGroupHeaderPadding;
+        application.Resources["Wcl.GridViewHeaderPadding"] = metrics.GridViewHeaderPadding;
         application.Resources["Wcl.ControlCornerRadius"] = metrics.ControlCornerRadius;
         application.Resources["Wcl.ItemCornerRadius"] = metrics.ItemCornerRadius;
         application.Resources["Wcl.BorderThickness"] = metrics.BorderThickness;
@@ -109,8 +114,40 @@ public static class WclTheme
             Setters =
             {
                 new Setter(Layoutable.MinHeightProperty, metrics.CheckBoxMinHeight),
+                new Setter(TemplatedControl.PaddingProperty, metrics.CheckBoxPadding),
+                new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.ForegroundProperty, new SolidColorBrush(Color.Parse(palette.Foreground))),
+                new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
+                new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
+                new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
                 new Setter(TemplatedControl.TemplateProperty, CreateCheckBoxTemplate(checkBoxAccent, new SolidColorBrush(Color.Parse(palette.Border)), metrics))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<WclCheckBox>().Class(":pointerover"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse(palette.HoverSurface))),
+                new Setter(TemplatedControl.BorderBrushProperty, new SolidColorBrush(Color.Parse(palette.Border)))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<WclCheckBox>().Class(":pressed"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse(palette.PressedSurface))),
+                new Setter(TemplatedControl.BorderBrushProperty, new SolidColorBrush(Color.Parse(palette.Accent)))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<WclCheckBox>().Class(":focus"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BorderBrushProperty, new SolidColorBrush(Color.Parse(palette.Accent))),
+                new Setter(TemplatedControl.BorderThicknessProperty, metrics.FocusBorderThickness)
             }
         });
 
@@ -178,6 +215,74 @@ public static class WclTheme
                 new Setter(Visual.OpacityProperty, 0.8d),
                 new Setter(Layoutable.HeightProperty, 1d),
                 new Setter(Layoutable.MarginProperty, new Thickness(8, 4))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry"))
+        {
+            Setters =
+            {
+                new Setter(Layoutable.MinHeightProperty, metrics.MenuItemMinHeight),
+                new Setter(TemplatedControl.PaddingProperty, metrics.MenuItemPadding),
+                new Setter(TemplatedControl.ForegroundProperty, new SolidColorBrush(Color.Parse(palette.Foreground))),
+                new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
+                new Setter(TemplatedControl.CornerRadiusProperty, metrics.ItemCornerRadius)
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":pointerover"))
+        {
+            Setters = { new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse(palette.HoverSurface))) }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":pressed"))
+        {
+            Setters = { new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse(palette.PressedSurface))) }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<MenuItem>().Class("wcl-menu-flyout-entry").Class(":disabled"))
+        {
+            Setters = { new Setter(Visual.OpacityProperty, 0.55d) }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<Border>().Class("wcl-list-view-group-header-surface"))
+        {
+            Setters =
+            {
+                new Setter(Border.PaddingProperty, metrics.ListGroupHeaderPadding),
+                new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.Parse(palette.WindowBackground))),
+                new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.Parse(palette.Border))),
+                new Setter(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 1))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<TextBlock>().Class("wcl-list-view-group-label"))
+        {
+            Setters =
+            {
+                new Setter(TextBlock.FontSizeProperty, 12d),
+                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
+                new Setter(TextBlock.ForegroundProperty, new SolidColorBrush(Color.Parse(palette.Accent)))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<Border>().Class("wcl-grid-view-header"))
+        {
+            Setters =
+            {
+                new Setter(Border.PaddingProperty, metrics.GridViewHeaderPadding),
+                new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.Parse(palette.WindowBackground))),
+                new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.Parse(palette.Border))),
+                new Setter(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 1))
+            }
+        });
+
+        application.Styles.Add(new Style(selector => selector.OfType<TextBlock>().Class("wcl-grid-view-column-header"))
+        {
+            Setters =
+            {
+                new Setter(TextBlock.FontSizeProperty, 12d),
+                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold)
             }
         });
 
@@ -394,12 +499,21 @@ public static class WclTheme
             nameScope.Register("PART_Checkmark", checkmark);
             nameScope.Register("PART_ContentPresenter", contentPresenter);
 
-            return new StackPanel
+            return new Border
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { indicator, contentPresenter }
+                Name = "PART_Surface",
+                [!Border.BackgroundProperty] = new TemplateBinding(TemplatedControl.BackgroundProperty),
+                [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
+                [!Border.BorderThicknessProperty] = new TemplateBinding(TemplatedControl.BorderThicknessProperty),
+                [!Border.CornerRadiusProperty] = new TemplateBinding(TemplatedControl.CornerRadiusProperty),
+                [!Border.PaddingProperty] = new TemplateBinding(TemplatedControl.PaddingProperty),
+                Child = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { indicator, contentPresenter }
+                }
             };
         });
 

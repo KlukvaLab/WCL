@@ -1702,7 +1702,7 @@ public sealed class WclInputAccessibilityTests
 
         Assert.True(checkBox.Focus());
         Assert.True(checkBox.IsFocused);
-        var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>());
+        var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
         Assert.Equal(new Thickness(2), indicator.BorderThickness);
 
         window.Close();

@@ -94,7 +94,7 @@ public sealed class WclRenderBuilder
             if (!string.IsNullOrWhiteSpace(root.Name))
                 window.Name = root.Name;
 
-            ApplyProperties(window, root);
+            ApplyProperties(window, root, isLegacyBuild: true);
 
             var contentProperty = root.FindProperty("Content");
             if (root.Children.Count > 1)
@@ -108,7 +108,7 @@ public sealed class WclRenderBuilder
             }
 
             if (root.Children.Count == 1)
-                window.Content = BuildControl(root.Children[0], child => BuildControl(child, lifetime), lifetime);
+                window.Content = BuildControl(root.Children[0], child => BuildControl(child, lifetime), lifetime, isLegacyBuild: true);
 
             EventHandler closed = null!;
             closed = (_, _) =>
@@ -3104,18 +3104,20 @@ public sealed class WclRenderBuilder
             throw new WclException($"Property '{unsupported.Name}' is not supported on '{definition.TypeName}'.", unsupported.Source);
     }
 
-    private Control BuildControl(WclElement element) => BuildControl(element, BuildControl, lifetime: null);
+    private Control BuildControl(WclElement element) =>
+        BuildControl(element, BuildControl, lifetime: null, isLegacyBuild: false);
 
     private Control BuildControl(WclElement element, Func<WclElement, Control> buildChild) =>
-        BuildControl(element, buildChild, lifetime: null);
+        BuildControl(element, buildChild, lifetime: null, isLegacyBuild: false);
 
     private Control BuildControl(WclElement element, LegacyBuildLifetime lifetime) =>
-        BuildControl(element, child => BuildControl(child, lifetime), lifetime);
+        BuildControl(element, child => BuildControl(child, lifetime), lifetime, isLegacyBuild: true);
 
     private Control BuildControl(
         WclElement element,
         Func<WclElement, Control> buildChild,
-        LegacyBuildLifetime? lifetime)
+        LegacyBuildLifetime? lifetime,
+        bool isLegacyBuild = false)
     {
         var descriptor = WclCompatibilityRegistry.Resolve(element);
         if (descriptor.Kind == WclControlKind.ItemsPresenter)
@@ -3158,11 +3160,11 @@ public sealed class WclRenderBuilder
         if (descriptor.Kind is WclControlKind.ComboBox or WclControlKind.ListView)
         {
             ApplyChildren(control, element, descriptor.Kind, buildChild);
-            ApplyProperties(control, element);
+            ApplyProperties(control, element, isLegacyBuild: isLegacyBuild);
         }
         else
         {
-            ApplyProperties(control, element);
+            ApplyProperties(control, element, isLegacyBuild: isLegacyBuild);
             ApplyChildren(control, element, descriptor.Kind, buildChild);
         }
         WireEvents(control, element, descriptor.Kind, lifetime);
@@ -3285,7 +3287,7 @@ public sealed class WclRenderBuilder
         }
     }
 
-    private void ApplyProperties(Control control, WclElement element, bool allowWindowTitleBinding = false)
+    private void ApplyProperties(Control control, WclElement element, bool allowWindowTitleBinding = false, bool isLegacyBuild = false)
     {
         foreach (var property in element.Properties)
         {
@@ -3319,6 +3321,18 @@ public sealed class WclRenderBuilder
                     continue;
 
                 var valueKind = property.DynamicResourceReference is not null ? "DynamicResource" : "Binding";
+                if (isLegacyBuild)
+                {
+                    WclRuntimeDiagnostics.ReportSafely(diagnosticSink, new WclRuntimeDiagnostic(
+                        WclRuntimeDiagnosticCodes.LegacyMarkupExtensionIgnored,
+                        WclDiagnosticSeverity.Warning,
+                        $"{valueKind} for property '{property.Name}' is not supported by the legacy BuildWindow path and was ignored; use BuildRuntimeWindow for runtime bindings and resources.",
+                        Subject: $"{element.TypeName}.{property.Name}",
+                        Operation: nameof(BuildWindow),
+                        Path: property.BindingReference?.Path ?? property.DynamicResourceReference?.Key,
+                        SourceLocation: property.Source.Line > 0 ? property.Source.ToString() : null));
+                    continue;
+                }
                 if (control is Window && allowWindowTitleBinding)
                 {
                     throw new WclException(
@@ -3326,7 +3340,7 @@ public sealed class WclRenderBuilder
                         property.Source);
                 }
                 throw new WclException(
-                    $"{valueKind} for property '{property.Name}' is not supported in the legacy Avalonia builder path; use BuildRuntimeWindow for runtime bindings and resources.",
+                    $"{valueKind} for property '{property.Name}' is not supported in the runtime Avalonia builder path; use a supported Runtime property target.",
                     property.Source);
             }
 

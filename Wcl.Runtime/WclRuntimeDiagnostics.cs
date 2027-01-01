@@ -55,6 +55,8 @@ public static class WclRuntimeDiagnosticCodes
 {
     /// <summary>Runtime tree construction failed and the host must not show the partial tree.</summary>
     public const string RuntimeBuildFailed = "WCLBLD001";
+    /// <summary>A Binding or DynamicResource was ignored by the legacy native BuildWindow path.</summary>
+    public const string LegacyMarkupExtensionIgnored = "WCLBLD002";
     /// <summary>A required template part was not found.</summary>
     public const string MissingRequiredTemplatePart = "WCLTPL001";
     /// <summary>A template part did not match its declared runtime type.</summary>
