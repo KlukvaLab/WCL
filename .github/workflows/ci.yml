@@ -1,4 +1,4 @@
-name: WCL
+name: WCL Linux
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -22,8 +22,8 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Restore
         run: dotnet restore Wcl.sln
-      - name: Build Preview Host
-        run: dotnet build Wcl.PreviewHost/Wcl.PreviewHost.csproj --configuration Release --no-restore
+      - name: Build complete solution
+        run: dotnet build Wcl.sln --configuration Release --no-restore
       - name: Run Runtime and integration tests
         run: dotnet test Wcl.Tests/Wcl.Tests.csproj --configuration Release --no-restore
       - name: Run Skia rendering tests

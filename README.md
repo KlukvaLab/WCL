@@ -1,9 +1,11 @@
 # WCL — WinUI XAML Compatibility Layer
 
-WCL is a separate .NET runtime prototype that interprets a deliberately limited,
-WinUI-shaped XAML subset and creates Avalonia controls. It is **not** WinUI 3,
-does not load Microsoft.UI.Xaml, and does not provide binary or API compatibility
-with the full WinUI runtime.
+WCL is a Linux desktop runtime prototype that interprets a deliberately limited,
+WinUI-shaped XAML subset. Its rendering integration is provided by `Wcl.Render`,
+which currently uses Avalonia as a third-party UI and rendering toolkit. WCL is
+**not** WinUI 3, does not load Microsoft.UI.Xaml, and does not provide binary or
+API compatibility with the full WinUI runtime. Windows and macOS are outside the
+product scope.
 
 ## Licensing and attribution
 
@@ -11,34 +13,39 @@ WCL is a compatibility implementation, not a Microsoft WinUI distribution. It cu
 
 ## Architecture
 
-    WinUI-shaped XAML
-          |
-          v
-      Wcl.Parser  ----> Wcl.IR
-          |                |
-          +----------------+
-                           v
-                     Wcl.Compat
+```text
+WinUI-shaped XAML
+       |
+       v
+  Wcl.Parser -> Wcl.IR -> Wcl.Compat
                            |
                            v
-                    Wcl.Avalonia
-                     /       \
-                    v         v
-              Wcl.Runtime   Avalonia Controls
-                    |         ^
-                    +---> WclAvaloniaPresenter
+                      Wcl.Runtime
+                           |
+                           v
+                      Wcl.Render ---- Wcl.Controls
+                           |                 |
+                           +------ Avalonia (third-party)
+                                      |
+                                      v
+                                Linux desktop
+
+Wcl.PreviewHost -> Wcl.Parser + Wcl.Render + Wcl.Theme
+```
 
 - **Wcl.IR** — Avalonia-independent document, element, property, event and source-location records.
 - **Wcl.Parser** — secure XML parsing into the IR. DTDs and external entity resolution are prohibited.
 - **Wcl.Compat** — explicit element/property/event allow-list and WinUI-shaped type mapping.
-- **Wcl.Avalonia** — adapts IR to WCL Runtime layout trees and renders them through Avalonia; it also retains a direct Avalonia builder path.
-- **Wcl.Controls** — WCL-owned Avalonia control specializations for Button, CheckBox, TextBox, ComboBox, ItemsControl, ListView and the bounded flyout item set.
-- **Wcl.Theme** — light/dark theme selection, WCL resource tokens and baseline control sizing.
-- **Wcl.PreviewHost** — standalone desktop preview executable.
-- **Wcl.Tests** — parser and headless Avalonia backend tests.
+- **Wcl.Runtime** — backend-neutral object/property, layout, resource, binding, event and template semantics.
+- **Wcl.Render** — integrates the IR and Runtime with the Linux rendering stack. Its current implementation uses Avalonia.
+- **Wcl.Controls** — WCL control specializations built on Avalonia controls for Button, CheckBox, TextBox, ComboBox, ItemsControl, ListView and the bounded flyout item set.
+- **Wcl.Theme** — WCL light/dark theme tokens and baseline control styling built on Avalonia facilities.
+- **Wcl.PreviewHost** — standalone Linux desktop preview executable.
+- **Wcl.Tests / Wcl.SkiaTests** — parser, Runtime, renderer/host integration and headless rendering tests.
 
-The Kotlin xaml-core, designer-core and designer-app modules are not referenced by WCL.
-No Designer IPC is introduced in this first vertical slice.
+Avalonia is a third-party dependency, not a WCL module or implementation authored by WCL. `Wcl.Controls` and `Wcl.Theme` also depend on Avalonia directly today; the toolkit dependency is therefore not yet isolated to `Wcl.Render`.
+
+The Kotlin xaml-core, designer-core and designer-app modules are not referenced by WCL. No Designer IPC is introduced in this first vertical slice.
 
 ## Supported subset
 
@@ -103,7 +110,7 @@ execute the extension, or activate CLR types.
 
 ## Build and run
 
-Requirements: .NET 10 SDK and a desktop session supported by Avalonia.
+Requirements: Linux desktop session, .NET 10 SDK, and the native dependencies required by the Avalonia Linux platform backend.
 
 From the repository root:
 
@@ -120,11 +127,11 @@ You can also pass the XAML path as the first positional argument.
 
 ## Runtime diagnostics
 
-Hosts can receive recoverable Runtime failures without coupling `Wcl.Runtime` to a logger or UI framework. Implement `IWclRuntimeDiagnosticSink` and pass it to `WclAvaloniaBuilder` (or to `BuildUntrustedRuntimeWindow`). Diagnostics contain a stable code, severity, message, optional exception, operation, binding/resource path, and source coordinates when created from parsed XAML. Binding source-read, TwoWay conversion/write-back, and DynamicResource lookup/type/apply/re-entrancy failures are reported while retaining their existing fallback or failure behavior. Exceptions thrown by the host sink are contained and cannot escape through Runtime callbacks. The sink is invoked on the thread where the diagnostic is produced; a sink shared across threads must provide its own synchronization. This is a Runtime reporting contract, not yet a complete Preview Host logging or fatal-error presentation system.
+Hosts can receive recoverable Runtime failures without coupling `Wcl.Runtime` to a logger or UI framework. Implement `IWclRuntimeDiagnosticSink` and pass it to `WclRenderBuilder` (or to `BuildUntrustedRuntimeWindow`). Diagnostics contain a stable code, severity, message, optional exception, operation, binding/resource path, and source coordinates when created from parsed XAML. Binding source-read, TwoWay conversion/write-back, and DynamicResource lookup/type/apply/re-entrancy failures are reported while retaining their existing fallback or failure behavior. Exceptions thrown by the host sink are contained and cannot escape through Runtime callbacks. The sink is invoked on the thread where the diagnostic is produced; a sink shared across threads must provide its own synchronization. This is a Runtime reporting contract, not yet a complete Preview Host logging or fatal-error presentation system.
 
 ## Explicit limitations
 
-This prototype does not implement full Microsoft.UI.Xaml, WinUI binary compatibility,
+This Linux-only prototype does not implement full Microsoft.UI.Xaml, WinUI binary compatibility,
 COM/WinRT, full DependencyProperty precedence/inheritance, a full binding engine, general markup-extension
 execution, arbitrary resource instantiation/resolution, styles from XAML, attached properties beyond Grid placement and the initial AutomationProperties
 name/help-text/automation-id subset, the full WinUI template lifecycle,
@@ -161,7 +168,7 @@ produces data, marshal the completed update to the owning UI thread before chang
 bound model or collection. XML escaping is not a security boundary and does not replace
 these capability restrictions.
 
-`BuildRuntimeWindow` accepts an optional `applicationTheme` argument (Light by default) to select the initial WCL theme inherited by the runtime visual tree. The runtime root's `RequestedTheme` can be changed later; theme-aware DynamicResource expressions refresh from the matching theme dictionaries. Resource lookup is depth-first at each dictionary: local values, the matching theme branch (including nested merges), the Default branch (including nested merges), then merged dictionaries in reverse declaration order, with the requested theme carried into nested dictionaries. Changes propagate through current nested merge/theme owners; replacing or removing a branch detaches its former notification path. This selects WCL resource variants and does not change Avalonia's native application theme. The parser preserves keyed entries inside element-level `Resources` property elements as IR data and represents the narrow `StaticResource` and `DynamicResource` reference syntaxes as typed IR values. The runtime builder resolves StaticResource values at build time and materializes DynamicResource as live typed expressions for Background, Foreground, Padding, Margin, Width, Height and Opacity; expressions are attached after the complete visual/resource scope is assembled and are disposed when the Window closes. The runtime Avalonia builder materializes keyed `SolidColorBrush`, `Thickness` and `x:Double` resources and resolves references for `Background`, `Foreground`, `Padding`, `Margin`, `Width`, `Height` and `Opacity` within element and parent scopes. Brush resources are validated when consumed: empty colors and invalid Avalonia brush syntax raise source-aware `WclException`s, and a rejected DynamicResource update leaves the last applied brush unchanged. `WclAvaloniaBuilder` can also receive an application-level `WclResourceDictionary`; it is a fallback scope below Window resources and remains observable by programmatic DynamicResource expressions. Application resources are available while Window resources and their Style setters are materialized, so StaticResource references inside those styles can use the same fallback scope. The parser keeps the original source text and source coordinates, but it is not yet a lossless editing syntax tree. The Designer should continue to edit its authoritative
+`BuildRuntimeWindow` accepts an optional `applicationTheme` argument (Light by default) to select the initial WCL theme inherited by the runtime visual tree. The runtime root's `RequestedTheme` can be changed later; theme-aware DynamicResource expressions refresh from the matching theme dictionaries. Resource lookup is depth-first at each dictionary: local values, the matching theme branch (including nested merges), the Default branch (including nested merges), then merged dictionaries in reverse declaration order, with the requested theme carried into nested dictionaries. Changes propagate through current nested merge/theme owners; replacing or removing a branch detaches its former notification path. This selects WCL resource variants and does not change Avalonia's native application theme. The parser preserves keyed entries inside element-level `Resources` property elements as IR data and represents the narrow `StaticResource` and `DynamicResource` reference syntaxes as typed IR values. The runtime builder resolves StaticResource values at build time and materializes DynamicResource as live typed expressions for Background, Foreground, Padding, Margin, Width, Height and Opacity; expressions are attached after the complete visual/resource scope is assembled and are disposed when the Window closes. The runtime Avalonia builder materializes keyed `SolidColorBrush`, `Thickness` and `x:Double` resources and resolves references for `Background`, `Foreground`, `Padding`, `Margin`, `Width`, `Height` and `Opacity` within element and parent scopes. Brush resources are validated when consumed: empty colors and invalid Avalonia brush syntax raise source-aware `WclException`s, and a rejected DynamicResource update leaves the last applied brush unchanged. `WclRenderBuilder` can also receive an application-level `WclResourceDictionary`; it is a fallback scope below Window resources and remains observable by programmatic DynamicResource expressions. Application resources are available while Window resources and their Style setters are materialized, so StaticResource references inside those styles can use the same fallback scope. The parser keeps the original source text and source coordinates, but it is not yet a lossless editing syntax tree. The Designer should continue to edit its authoritative
 xaml-core model; a future bridge can exchange document text/diagnostics and explicit
 IR edits over a versioned IPC protocol.
 
@@ -273,3 +280,10 @@ Before either Avalonia builder starts recursive control creation, it iteratively
 ## Kotlin integration
 
 The language-neutral Kotlin-facing API boundary and initial protocol proposal are documented in [KOTLIN_API.md](KOTLIN_API.md). The bridge is not implemented yet.
+
+
+## Platform scope
+
+Linux desktop is the only supported runtime target. CI builds on Ubuntu and runs the headless Runtime/integration and Skia rendering suites. These tests do not replace a graphical-session smoke test: release candidates must also be launched and exercised in a real Linux desktop session (window creation/close, resize, keyboard focus, text input/IME, clipboard, DPI/scaling and accessibility integration). Record the display session and distribution for manual results. Windows and macOS builds are not release gates and are not maintained.
+
+`Wcl.Render` names WCL's rendering integration layer; it does not rename, wrap as WCL-owned code, or claim authorship of Avalonia. The `Avalonia.*` NuGet packages remain explicit third-party dependencies and are covered by `THIRD-PARTY-NOTICES.md`.

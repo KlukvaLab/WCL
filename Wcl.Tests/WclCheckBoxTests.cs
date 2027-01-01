@@ -3,7 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -28,8 +28,8 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
 
@@ -56,8 +56,8 @@ public sealed class WclCheckBoxTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
 
@@ -84,8 +84,8 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var model = new NullableCheckBoxBindingModel { Selected = null };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
 
@@ -109,8 +109,8 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var model = new CheckBoxBindingModel();
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
 
@@ -131,7 +131,7 @@ public sealed class WclCheckBoxTests
                 <CheckBox Content="Direct path" IsChecked="True" />
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var checkBox = Assert.IsType<Wcl.Controls.WclCheckBox>(window.Content);
         Assert.Equal("Direct path", checkBox.Content);
         Assert.True(checkBox.IsChecked);
@@ -149,8 +149,8 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var model = new CheckBoxBindingModel();
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
 
@@ -177,8 +177,8 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var model = new CheckBoxBindingModel();
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(presenter.RuntimeRoot.VisualChildren[1]);
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[1]);
 
@@ -202,8 +202,8 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var model = new CheckBoxBindingModel();
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var gridPresenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var gridPresenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(gridPresenter.RuntimeRoot);
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(gridPresenter.Children));
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(grid.VisualChildren));
@@ -228,8 +228,8 @@ public sealed class WclCheckBoxTests
             """;
         var original = new ObservablePreferences(true);
         var model = new PreferencesBindingModel(original);
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
         Assert.True(native.IsChecked);
@@ -258,7 +258,7 @@ public sealed class WclCheckBoxTests
             """;
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new ReadOnlyCheckBoxModel()));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new ReadOnlyCheckBoxModel()));
         Assert.Contains("public writable property", exception.Message);
     }
 
@@ -277,8 +277,8 @@ public sealed class WclCheckBoxTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclCheckBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclCheckBox>(Assert.Single(presenter.Children));
 
@@ -295,7 +295,7 @@ public sealed class WclCheckBoxTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
         var checkBox = Assert.IsType<Wcl.Controls.WclCheckBox>(window.Content);
 
         checkBox.IsChecked = true;

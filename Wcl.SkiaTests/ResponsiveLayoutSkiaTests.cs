@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SkiaSharp;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.Parser;
 using Xunit;
 
@@ -18,7 +18,7 @@ public sealed class ResponsiveLayoutSkiaTests
     public void LowerTextProducesRenderedPixelsAfterNarrowResize()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Samples", "ResponsiveLayout.xaml");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.ParseFile(path));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.ParseFile(path));
         try
         {
             window.Width = 640;
@@ -32,7 +32,7 @@ public sealed class ResponsiveLayoutSkiaTests
             Dispatcher.UIThread.RunJobs();
 
             Assert.Equal(new Size(240, 360), window.ClientSize);
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
 
             var nativeLower = Assert.IsType<Border>(presenter.Children[1]);
             var nativeLowerText = Assert.IsType<TextBlock>(nativeLower.Child);

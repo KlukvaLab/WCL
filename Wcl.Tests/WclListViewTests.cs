@@ -4,7 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -28,8 +28,8 @@ public sealed class WclListViewTests
         var model = new DynamicListViewModel();
         model.Entries.Add(new ListViewPerson("Ada"));
         model.Entries.Add(new ListViewPerson("Grace"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -102,8 +102,8 @@ public sealed class WclListViewTests
         Application.Current!.Styles.Add(theme);
         try
         {
-            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-            var root = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var root = Assert.IsType<WclRenderPresenter>(window.Content);
             var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(root.RuntimeRoot.VisualChildren));
             var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(root.Children));
             native.SelectedIndex = 1;
@@ -222,8 +222,8 @@ public sealed class WclListViewTests
         model.Entries.Add(grace);
         model.Entries.Add(linus);
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -290,8 +290,8 @@ public sealed class WclListViewTests
         model.Entries.Add(margaret);
         model.Entries.Add(alan);
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         window.Show();
@@ -378,8 +378,8 @@ public sealed class WclListViewTests
         model.Entries.Add(linus);
         model.Entries.Add(alan);
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         window.Show();
@@ -451,8 +451,8 @@ public sealed class WclListViewTests
         Application.Current!.Styles.Add(theme);
         try
         {
-            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
             var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
             window.Show();
@@ -507,7 +507,7 @@ public sealed class WclListViewTests
         model.Entries.Add(new GroupedListViewPerson("Ada", "Operations"));
 
         var exception = Assert.Throws<ArgumentException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model));
         Assert.Contains("GroupMemberPath", exception.Message);
     }
 
@@ -527,8 +527,8 @@ public sealed class WclListViewTests
 
         var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
         Application.Current!.Styles.Add(fluentTheme);
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(virtualizedXaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(virtualizedXaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         Assert.True(runtime.IsVirtualizing);
@@ -567,7 +567,7 @@ public sealed class WclListViewTests
                 </ListView>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var native = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
 
         Assert.Equal(new[] { -1, 0, -1, 1, 2 }, native.NativeIndexToSourceIndex);
@@ -621,8 +621,8 @@ public sealed class WclListViewTests
         model.Entries.Add(new ListViewPerson("Linus"));
         model.Entries.Add(new ListViewPerson("Margaret"));
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -655,8 +655,8 @@ public sealed class WclListViewTests
         model.Entries.Add(new ListViewPerson("Grace"));
         model.Entries.Add(new ListViewPerson("Linus"));
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -699,7 +699,7 @@ public sealed class WclListViewTests
                 </ListView>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
 
         Assert.False(listView.IsSelectionEnabled);
@@ -720,7 +720,7 @@ public sealed class WclListViewTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("SelectionMode", exception.Message);
     }
 
@@ -775,8 +775,8 @@ public sealed class WclListViewTests
         model.Entries.Add(new ListViewPerson("Linus"));
         model.SelectedIndices = new[] { 0, 2 };
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -814,8 +814,8 @@ public sealed class WclListViewTests
         model.Entries.Add(linus);
         model.SelectedItems = new[] { ada, linus };
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -860,10 +860,10 @@ public sealed class WclListViewTests
             """;
         var model = new DynamicListViewModel();
         model.Entries.Add(new ListViewPerson("Ada"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         window.Width = 200;
         window.Height = 180;
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         window.Show();
@@ -1080,7 +1080,7 @@ public sealed class WclListViewTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("must contain exactly one ScrollViewer named 'PART_ScrollViewer'", exception.Message, StringComparison.Ordinal);
     }
 
@@ -1100,8 +1100,8 @@ public sealed class WclListViewTests
             """;
         var model = new DynamicListViewModel();
         model.Entries.Add(new ListViewPerson("Ada"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         Assert.Single(native.Items);
         Assert.Same(model.Entries[0], native.Items[0]);
@@ -1124,8 +1124,8 @@ public sealed class WclListViewTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -1153,8 +1153,8 @@ public sealed class WclListViewTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         var changes = new List<WclListViewSelectionChangedEventArgs>();
@@ -1193,8 +1193,8 @@ public sealed class WclListViewTests
             </Window>
             """;
         var model = new ListViewBindingModel { SelectedIndex = 1 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -1219,8 +1219,8 @@ public sealed class WclListViewTests
             </Window>
             """;
         var model = new ListViewBindingModel { SelectedIndex = 0 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -1252,8 +1252,8 @@ public sealed class WclListViewTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclListView>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
 
@@ -1273,7 +1273,7 @@ public sealed class WclListViewTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
         var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
 
         Assert.Equal(2, listView.Items.Count);
@@ -1295,7 +1295,7 @@ public sealed class WclListViewTests
                 </ListView>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);
 
         Assert.True(listView.IsSelectionEnabled);
@@ -1322,9 +1322,9 @@ public sealed class WclListViewTests
             </Window>
             """;
 
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidType)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missingContent)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidSelection)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidType)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missingContent)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidSelection)));
     }
 
     private sealed class RecordingResolver : IWclEventHandlerResolver

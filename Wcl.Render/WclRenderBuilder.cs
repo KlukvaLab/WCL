@@ -14,7 +14,7 @@ using Wcl.Controls;
 using Wcl.IR;
 using Wcl.Runtime;
 
-namespace Wcl.Avalonia;
+namespace Wcl.Render;
 
 /// <summary>Resolves code-behind event names. Parsing itself never compiles or invokes code.</summary>
 public interface IWclEventHandlerResolver
@@ -41,7 +41,7 @@ public interface IWclEventHandlerResolver
 /// Converts the WCL IR into public Avalonia controls. Unsupported properties and events
 /// are errors rather than silently ignored values.
 /// </summary>
-public sealed class WclAvaloniaBuilder
+public sealed class WclRenderBuilder
 {
     private readonly IWclEventHandlerResolver? eventHandlerResolver;
     private readonly IWclDispatcher runtimeDispatcher = new AvaloniaWclDispatcher();
@@ -56,7 +56,7 @@ public sealed class WclAvaloniaBuilder
     private readonly List<Action> pendingOneTimeBindings = new();
     private readonly List<(KeyGesture Gesture, MenuItem Item, WclSourceLocation Source)> pendingKeyboardAccelerators = new();
 
-    public WclAvaloniaBuilder(
+    public WclRenderBuilder(
         IWclEventHandlerResolver? eventHandlerResolver = null,
         WclResourceDictionary? applicationResources = null,
         bool allowDocumentEvents = true,
@@ -152,7 +152,7 @@ public sealed class WclAvaloniaBuilder
         IWclRuntimeDiagnosticSink? diagnosticSink = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return new WclAvaloniaBuilder(allowDocumentEvents: false, restrictBindingProperties: true,
+        return new WclRenderBuilder(allowDocumentEvents: false, restrictBindingProperties: true,
                 diagnosticSink: diagnosticSink ?? this.diagnosticSink)
             .BuildRuntimeWindow(document, dataContext: null, applicationTheme);
     }
@@ -1094,7 +1094,7 @@ public sealed class WclAvaloniaBuilder
         return items.AsReadOnly();
     }
 
-    private WclAvaloniaPresenter BuildRuntimePresenter(WclElement element, WclControlKind kind)
+    private WclRenderPresenter BuildRuntimePresenter(WclElement element, WclControlKind kind)
     {
         WclPanel runtimeRoot = kind switch
         {
@@ -1116,7 +1116,7 @@ public sealed class WclAvaloniaBuilder
             var nativeControl = GetNativeControl(builtChild);
             FrameworkElement runtimeChild = builtChild switch
             {
-                WclAvaloniaPresenter nestedPresenter => nestedPresenter.RuntimeRoot,
+                WclRenderPresenter nestedPresenter => nestedPresenter.RuntimeRoot,
                 IWclAvaloniaRuntimeControl runtimeControl => (FrameworkElement)runtimeControl,
                 _ => new WclAvaloniaElementProxy(nativeControl)
             };
@@ -1133,14 +1133,14 @@ public sealed class WclAvaloniaBuilder
             runtimeRoot.AddChild(runtimeChild);
         }
 
-        var presenter = new WclAvaloniaPresenter(runtimeRoot, nativeControls);
+        var presenter = new WclRenderPresenter(runtimeRoot, nativeControls);
         WclAvaloniaControlSync.RegisterNativeControl(runtimeRoot, presenter);
         return presenter;
     }
 
     private static FrameworkElement? GetRuntimeElement(object builtControl) => builtControl switch
     {
-        WclAvaloniaPresenter presenter => presenter.RuntimeRoot,
+        WclRenderPresenter presenter => presenter.RuntimeRoot,
         FrameworkElement frameworkElement => frameworkElement,
         _ => null
     };
@@ -1691,7 +1691,7 @@ public sealed class WclAvaloniaBuilder
         nativeControl = GetNativeControl(builtChild);
         return builtChild switch
         {
-            WclAvaloniaPresenter nestedPresenter => nestedPresenter.RuntimeRoot,
+            WclRenderPresenter nestedPresenter => nestedPresenter.RuntimeRoot,
             FrameworkElement frameworkElement => frameworkElement,
             _ => new WclAvaloniaElementProxy(nativeControl)
         };
@@ -3286,18 +3286,18 @@ public sealed class WclAvaloniaBuilder
     {
         foreach (var property in element.Properties)
         {
-            if (control is WclAvaloniaPresenter && property.Name is
+            if (control is WclRenderPresenter && property.Name is
                 "Width" or "Height" or "Margin" or "HorizontalAlignment" or "VerticalAlignment" or
                 "IsEnabled" or "Opacity" or "Visibility")
                 continue; // The WCL runtime root owns layout and common framework properties.
 
-            if (control is WclAvaloniaPresenter && property.Name is
+            if (control is WclRenderPresenter && property.Name is
                 "FocusManager.IsFocusScope" or "IsAccessKeyScope" or "AccessKeyScopeOwner")
                 continue; // Already applied to the Runtime root by its FrameworkElement property pass.
 
             if (property.Name == "Style")
             {
-                if (control is WclAvaloniaPresenter) continue;
+                if (control is WclRenderPresenter) continue;
                 throw new WclException("Style is supported only through BuildRuntimeWindow in this WCL subset.", property.Source);
             }
             var value = property.Value.Trim();
@@ -3434,21 +3434,21 @@ public sealed class WclAvaloniaBuilder
                     case "ColumnSpacing" when control is Grid grid:
                         grid.ColumnSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
-                    case "Orientation" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
+                    case "Orientation" when control is WclRenderPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
                         runtimeStack.Orientation = Enum.Parse<WclOrientation>(value, ignoreCase: true);
                         break;
-                    case "Spacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
+                    case "Spacing" when control is WclRenderPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
                         runtimeStack.Spacing = ParseNonNegativeFiniteMetric(value);
                         break;
-                    case "RowSpacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
+                    case "RowSpacing" when control is WclRenderPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
                         runtimeGrid.RowSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
-                    case "ColumnSpacing" when control is WclAvaloniaPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
+                    case "ColumnSpacing" when control is WclRenderPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
                         runtimeGrid.ColumnSpacing = ParseNonNegativeFiniteMetric(value);
                         break;
                     // RuntimeRoot synchronization already applies this normalized origin
                     // to the presenter. Do not try to interpret it as a native Grid property.
-                    case "RenderTransformOrigin" when control is WclAvaloniaPresenter:
+                    case "RenderTransformOrigin" when control is WclRenderPresenter:
                         break;
                     default:
                         throw new WclException(

@@ -48,7 +48,7 @@ If stronger support is needed later, add an explicit synchronization callback / 
 ## Implementation sequence
 
 1. [x] Add the Runtime interface and inline implementation; test owner-thread and posting semantics with a deterministic fake dispatcher.
-2. [x] Inject an Avalonia adapter from `WclAvaloniaBuilder` into `ItemsControl`, `ListView`, and `ComboBox` Runtime models.
+2. [x] Inject an Avalonia adapter from `WclRenderBuilder` into `ItemsControl`, `ListView`, and `ComboBox` Runtime models.
 3. [x] Move collection/item notification refresh scheduling into `WclItemsSourceView`; add generation-based stale callback suppression and coalescing.
 4. [x] Add deterministic tests for worker notifications, replacement-before-drain, disposal-before-drain, item notifications, and multiple queued notifications.
 5. [x] Keep concurrent source mutation explicitly unsupported unless a separate synchronization mechanism is designed and tested.
@@ -69,7 +69,7 @@ The end-to-end binding regression `WorkerPropertyNotificationUpdatesBoundNativeC
 
 The Avalonia backend also has callbacks in the opposite direction: native Avalonia
 controls report input and selection changes to their WCL proxy objects. The current
-subscriptions in `WclAvaloniaPresenter.cs` are:
+subscriptions in `WclRenderPresenter.cs` are:
 
 - Button and CheckBox `Click` events, forwarded to Runtime routed events.
 - CheckBox `IsChecked` property changes, forwarded through

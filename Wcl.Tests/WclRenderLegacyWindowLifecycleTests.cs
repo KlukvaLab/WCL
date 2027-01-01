@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Xunit;
@@ -9,9 +9,9 @@ using Xunit;
 namespace Wcl.Tests;
 
 [Collection(AvaloniaHeadlessCollection.Name)]
-public sealed class WclAvaloniaLegacyWindowLifecycleTests
+public sealed class WclRenderLegacyWindowLifecycleTests
 {
-    public WclAvaloniaLegacyWindowLifecycleTests(AvaloniaHeadlessFixture fixture) => _ = fixture;
+    public WclRenderLegacyWindowLifecycleTests(AvaloniaHeadlessFixture fixture) => _ = fixture;
 
     [Fact]
     public void ClosingLegacyWindowDetachesResolvedNativeEventHandlers()
@@ -33,7 +33,7 @@ public sealed class WclAvaloniaLegacyWindowLifecycleTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
         var panel = Assert.IsType<StackPanel>(window.Content);
         var button = Assert.IsAssignableFrom<Button>(panel.Children[0]);
         var checkBox = Assert.IsAssignableFrom<CheckBox>(panel.Children[1]);
@@ -83,7 +83,7 @@ public sealed class WclAvaloniaLegacyWindowLifecycleTests
         var resolver = new RecordingResolver();
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("Unsupported", exception.Message, StringComparison.Ordinal);
         Assert.Equal(1, resolver.ResolveCount);

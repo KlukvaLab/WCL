@@ -3,7 +3,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -27,8 +27,8 @@ public sealed class WclComboBoxTests
         var model = new DynamicComboBoxModel();
         model.Entries.Add(new ComboBoxPerson("Ada"));
         model.Entries.Add(new ComboBoxPerson("Grace"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
 
@@ -80,8 +80,8 @@ public sealed class WclComboBoxTests
             """;
         var model = new DynamicComboBoxModel();
         model.Entries.Add(new ComboBoxPerson("Ada"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
 
@@ -106,8 +106,8 @@ public sealed class WclComboBoxTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
 
@@ -134,8 +134,8 @@ public sealed class WclComboBoxTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
         var changes = new List<WclSelectionChangedEventArgs>();
@@ -174,8 +174,8 @@ public sealed class WclComboBoxTests
             </Window>
             """;
         var model = new ComboBoxBindingModel { SelectedIndex = 1 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
 
@@ -200,8 +200,8 @@ public sealed class WclComboBoxTests
             </Window>
             """;
         var model = new ComboBoxBindingModel { SelectedIndex = 0 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
 
@@ -233,8 +233,8 @@ public sealed class WclComboBoxTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclComboBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclComboBox>(Assert.Single(presenter.Children));
 
@@ -254,7 +254,7 @@ public sealed class WclComboBoxTests
             </Window>
             """;
         var resolver = new RecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
         var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(window.Content);
 
         Assert.Equal(2, comboBox.Items.Count);
@@ -282,9 +282,9 @@ public sealed class WclComboBoxTests
             </Window>
             """;
 
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidItem)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missingContent)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidSelection)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidItem)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missingContent)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidSelection)));
     }
 
     private sealed class RecordingResolver : IWclEventHandlerResolver

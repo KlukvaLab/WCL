@@ -128,7 +128,7 @@ and selectors, BasedOn, triggers, and dynamic style replacement are not implemen
 
 `Samples/MenuFlyout.xaml` demonstrates a `Button.Flyout` property element with
 static `MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `RadioMenuFlyoutItem`,
-`MenuFlyoutSubItem` and `MenuFlyoutSeparator` entries. The Avalonia backend maps entries to native `MenuItem` controls.
+`MenuFlyoutSubItem` and `MenuFlyoutSeparator` entries. The renderer uses Avalonia native `MenuItem` controls for these entries.
 `Text` must be a literal string; `Icon` is an optional literal text glyph;
 `IsEnabled` is optional. Toggle items additionally accept literal Boolean
 `IsChecked` and use Avalonia's native checkbox toggle mode. Menu entries also
@@ -149,9 +149,8 @@ not create them.
 Each run creates a UTF-8 session log. PreviewHost first tries `Logs` beside the
 application. On Linux it then uses `$XDG_STATE_HOME/wcl/preview-host/logs` when
 `XDG_STATE_HOME` is an absolute path, otherwise
-`~/.local/state/wcl/preview-host/logs`. On Windows it uses the user's local
-application-data directory. The system temporary directory is the final file
-fallback. If none is writable, it continues with stderr only. The
+`~/.local/state/wcl/preview-host/logs`. The system temporary directory is the
+final file fallback. If none is writable, it continues with stderr only. The
 log includes startup failures, Runtime diagnostics (including stable WCL codes,
 operation/path/source metadata), unhandled Avalonia dispatcher exceptions,
 and process-level unhandled exceptions. Unobserved task exceptions are logged
@@ -168,3 +167,8 @@ window remains available until the user closes it. This is containment, not
 recovery: the preview must be restarted. Process-level unhandled exceptions are
 still only logged because the process may be terminating and a UI transition is
 not safe there.
+
+
+## Platform target
+
+The Preview Host is a Linux desktop application. It uses Avalonia as a third-party windowing and rendering toolkit through WCL's `Wcl.Render` integration project. Windows and macOS are not supported targets. Headless tests cover Runtime integration; manual validation in a real Linux graphical session remains necessary for windowing, input, scaling and accessibility behavior.

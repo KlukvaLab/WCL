@@ -4,8 +4,8 @@
 
 ## Core idea
 
-WCL is the executable host. A Kotlin/Native application is compiled as a shared
-library (a `.so` on Linux, a `.dll` on Windows) and exports a stable C ABI entry
+WCL is the executable host. A Kotlin/Native application is compiled as a
+Linux shared library (`.so`) and exports a stable C ABI entry
 point, initially named `wcl_app_start`. WCL starts its own Avalonia application and
 window, loads the Kotlin library, resolves the entry point, and invokes it with
 a versioned WCL host table. Kotlin does not load Avalonia or own the native
@@ -17,7 +17,7 @@ lifecycle. The first prototype should use XAML strings/data passed through the
 host API; a later build-time resource pipeline can be considered separately.
 
 ```text
-Kotlin/Native shared library (.so on Linux; .dll on Windows)
+Kotlin/Native Linux shared library (.so)
   wcl_app_start(WclHostApi*, WclApplicationCallbacks*)
        │  register app callbacks / provide initial UI description
        ▼
@@ -58,7 +58,7 @@ a function is present just because a newer host might provide it.
 
 WCL owns every native window. Kotlin receives opaque `WclWindowHandle` values
 and requests operations through the Host ABI; it never creates or manipulates
-HWND, X11 or Wayland objects directly. The initial public surface should cover:
+native X11 or Wayland objects directly. The initial public surface should cover:
 
 - create a window from a bounded XAML document and receive its opaque handle;
 - set the window title;
@@ -129,8 +129,8 @@ must be treated as unsupported rather than as a null-callable function.
 concept. It compiles the header through cinterop, exports `wcl_app_start` with
 `@CName`, loads the resulting `.so` from a C host, and validates struct
 capacity and version rejection. This proves the basic symbol and struct
-boundary on Linux x86-64 only; it does not prove runtime unloading or Windows
-compatibility.
+boundary on Linux x86-64 only; it does not prove runtime unloading or additional
+Linux architectures.
 
 ## Ownership and threading
 
@@ -152,16 +152,15 @@ compatibility.
 
 ## Native library loading
 
-Use explicit application paths and platform loaders (`NativeLibrary` or a
+Use explicit application paths and the Linux native loader (`NativeLibrary` or a
 small native shim), not ambient current-directory search. Validate ABI version
 before calling `wcl_app_start`. Treat the library as trusted application code: a
 native library executes with the host process privileges. XAML remains a
 separate untrusted-input boundary and must not be allowed to load native code.
 
 The Linux x86-64 export and C-struct boundary now have a minimal proof of
-concept. Windows export/calling-convention behavior, cross-architecture layout,
-runtime initialization and shutdown still need independent validation before
-the ABI can be frozen.
+concept. Layout on additional Linux architectures, runtime initialization and
+shutdown still need independent validation before the ABI can be frozen.
 
 ## Rendering model
 
@@ -171,7 +170,7 @@ The Kotlin application asks WCL to create/update its UI; Avalonia renders it in
 WCL-owned windows. Additional windows use the negotiated Window management
 capability and opaque handles described above.
 
-Foreign HWND/X11/Wayland surface embedding is not a prerequisite for this
+Foreign X11/Wayland surface embedding is not a prerequisite for this
 architecture. Revisit it only if a concrete product requirement says a WCL view
 must be embedded inside a window owned by another toolkit. Wayland embedding
 and popup/input behavior must not be assumed equivalent to X11.
@@ -186,7 +185,7 @@ and popup/input behavior must not be assumed equivalent to X11.
 5. Route Button click to one Kotlin callback; update a displayed value.
 6. Close the window and prove deterministic shutdown/unload without callbacks
    after teardown.
-7. Repeat on Linux and Windows before choosing NativeAOT versus hostfxr and
+7. Repeat on the supported Linux architectures before choosing NativeAOT versus hostfxr and
    before designing the full public ABI.
 
 This prototype validates the hosting direction only. It does not imply that

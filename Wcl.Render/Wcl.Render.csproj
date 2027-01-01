@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <AssemblyName>Wcl.Avalonia</AssemblyName>
-    <RootNamespace>Wcl.Avalonia</RootNamespace>
+    <AssemblyName>Wcl.Render</AssemblyName>
+    <RootNamespace>Wcl.Render</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

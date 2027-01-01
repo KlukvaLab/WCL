@@ -7,7 +7,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Xunit;
@@ -40,8 +40,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         Assert.True(presenter.Focusable);
         Assert.Equal(4, presenter.TabIndex);
         Assert.Equal("Main form", AutomationProperties.GetName(presenter));
@@ -84,8 +84,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = presenter.RuntimeRoot;
         var scope = Assert.IsType<Wcl.Runtime.WclStackPanel>(root.VisualChildren[0]);
         var first = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(scope.VisualChildren[0]);
@@ -126,10 +126,10 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var before = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
-        var scopePresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[1]);
+        var scopePresenter = Assert.IsType<WclRenderPresenter>(presenter.Children[1]);
         var first = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[0]);
         var remembered = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[1]);
         var after = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
@@ -174,9 +174,9 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
-        var scopePresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[0]);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var scopePresenter = Assert.IsType<WclRenderPresenter>(presenter.Children[0]);
         var innerNative = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[0]);
         var outerNative = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
         var runtimeScope = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
@@ -245,8 +245,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var open = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeOpen = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var activations = 0;
@@ -349,8 +349,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var model = new AccessKeyLocalizationModel { LocalizedAccessKey = "й" };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var bound = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var styled = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
         Assert.Equal("й", Wcl.Runtime.WclAccessKeyManager.GetAccessKey(bound));
@@ -413,8 +413,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var templateRoot = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.PresentedContent);
 
@@ -467,9 +467,9 @@ public sealed class WclInputAccessibilityTests
         resources.Add("Header.Text", "Localized header");
         resources.Add("ActionTemplateLabel.Text", "Localized template label");
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var textBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[1]);
         var styledTextBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[2]);
@@ -546,9 +546,9 @@ public sealed class WclInputAccessibilityTests
         applicationResources.Add("DynamicSearch.PlaceholderText", "Ignored dynamic localization");
         applicationResources.Add("BoundSearch.PlaceholderText", "Ignored binding localization");
         applicationResources.Add("StyledDynamicHint", "Dynamic style prompt");
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext: new { Prompt = "Bound prompt" });
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = presenter.RuntimeRoot;
         var textBoxes = root.VisualChildren.Cast<Wcl.Runtime.WclTextBox>().ToArray();
         Assert.Equal(6, textBoxes.Length);
@@ -602,9 +602,9 @@ public sealed class WclInputAccessibilityTests
         localization.AddLanguage("ru", russian);
         var applicationResources = new Wcl.Runtime.WclResourceDictionary();
         applicationResources.AddMergedDictionary(localization.Resources);
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.Equal("Default greeting", textBlock.Text);
@@ -636,9 +636,9 @@ public sealed class WclInputAccessibilityTests
         var applicationResources = new Wcl.Runtime.WclResourceDictionary();
         applicationResources.AddMergedDictionary(english);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBlock = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.Equal("Hello", textBlock.Text);
@@ -674,9 +674,9 @@ public sealed class WclInputAccessibilityTests
         applicationResources.Add("Shared.Content", "Application value");
         applicationResources.Add("Local.Content", "Application fallback");
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = presenter.RuntimeRoot;
         var shared = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[0]);
         var local = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[1]);
@@ -710,10 +710,10 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var model = new AccessKeyScopeOwnerModel();
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
-        var scopePresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[0]);
-        var popupPresenter = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[1]);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var scopePresenter = Assert.IsType<WclRenderPresenter>(presenter.Children[0]);
+        var popupPresenter = Assert.IsType<WclRenderPresenter>(presenter.Children[1]);
         var sharedNative = Assert.IsType<Wcl.Controls.WclButton>(scopePresenter.Children[0]);
         var popupNative = Assert.IsType<Wcl.Controls.WclButton>(popupPresenter.Children[0]);
         var unrelatedNative = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
@@ -783,8 +783,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var model = new FocusMetadataModel { ScopeIsFocusScope = true };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var scope = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(scope));
@@ -817,9 +817,9 @@ public sealed class WclInputAccessibilityTests
         resources.Add("StaticScope", true);
         resources.Add("LiveScope", false);
         resources.Add("StyledScope", false);
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var scopes = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot).VisualChildren
             .Cast<Wcl.Runtime.WclStackPanel>().ToArray();
 
@@ -857,8 +857,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var scope = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.True(Wcl.Runtime.WclFocusManager.GetIsFocusScope(presenter.RuntimeRoot));
@@ -878,8 +878,8 @@ public sealed class WclInputAccessibilityTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeBack = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
         var runtimeFront = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
         var nativeBack = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
@@ -907,8 +907,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var model = new SpatialOccluderModel { IsOccluder = false };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var border = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.False(Wcl.Runtime.WclFocusManager.GetIsSpatialNavigationOccluder(border));
@@ -933,7 +933,7 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
     }
 
     [Fact]
@@ -948,12 +948,12 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeRoot = Assert.IsAssignableFrom<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot);
         var runtimeGrid = Assert.IsAssignableFrom<Wcl.Runtime.WclGrid>(Assert.Single(runtimeRoot.VisualChildren));
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(runtimeGrid.VisualChildren));
-        var nativeGrid = Assert.IsType<WclAvaloniaPresenter>(Assert.Single(presenter.Children));
+        var nativeGrid = Assert.IsType<WclRenderPresenter>(Assert.Single(presenter.Children));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(nativeGrid.Children));
 
         Assert.True(runtimeButton.IsEnabled);
@@ -992,8 +992,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var textBlock = Assert.IsType<TextBlock>(presenter.Children[1]);
 
@@ -1022,8 +1022,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeRoot = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot);
         var runtimeLocal = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(runtimeRoot.VisualChildren[0]);
         var runtimeStyled = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(runtimeRoot.VisualChildren[1]);
@@ -1052,8 +1052,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var textBlock = Assert.IsType<TextBlock>(presenter.Children[1]);
 
@@ -1089,8 +1089,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var move = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var scale = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
         var rotate = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
@@ -1122,7 +1122,7 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
         var group = Assert.IsType<global::Avalonia.Media.TransformGroup>(button.RenderTransform);
         Assert.Collection(group.Children,
@@ -1144,8 +1144,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
 
@@ -1173,8 +1173,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var stateNotifications = 0;
@@ -1235,8 +1235,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[0]);
         var listView = Assert.IsType<Wcl.Controls.WclListView>(presenter.Children[1]);
         var itemsControl = Assert.IsType<Wcl.Controls.WclItemsControl>(presenter.Children[2]);
@@ -1264,8 +1264,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[0]);
         var listView = Assert.IsType<Wcl.Controls.WclListView>(presenter.Children[1]);
         var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[2]);
@@ -1320,8 +1320,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[1]);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
@@ -1375,8 +1375,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var second = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var first = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
         var third = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[2]);
@@ -1459,8 +1459,8 @@ public sealed class WclInputAccessibilityTests
             ButtonHelpText = "Initial help",
             ButtonId = "save-action"
         };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
 
         Assert.Equal("Initial group", AutomationProperties.GetName(presenter));
@@ -1499,8 +1499,8 @@ public sealed class WclInputAccessibilityTests
             ButtonFocusable = true,
             ButtonTabIndex = 2
         };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
 
         Assert.False(presenter.Focusable);
@@ -1540,8 +1540,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
         var runtime = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
 
@@ -1575,7 +1575,7 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
 
         Assert.True(button.Focusable);
@@ -1722,8 +1722,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
 
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidFocusable)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidTabIndex)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidFocusable)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidTabIndex)));
     }
 
 
@@ -1744,8 +1744,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var resolver = new RoutedInputRecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsAssignableFrom<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(root.VisualChildren[0]);
         var editor = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
@@ -1811,8 +1811,8 @@ public sealed class WclInputAccessibilityTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var first = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var second = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
         var nativeFirst = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
@@ -1896,8 +1896,8 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var resolver = new RoutedInputRecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         window.Show();
         try
@@ -1938,7 +1938,7 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var resolver = new RoutedInputRecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         window.Show();
         try
         {
@@ -1992,9 +1992,9 @@ public sealed class WclInputAccessibilityTests
             </Window>
             """;
         var resolver = new RoutedInputRecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver, allowDocumentEvents: false)
+        var window = new WclRenderBuilder(resolver, allowDocumentEvents: false)
             .BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         runtimeButton.RaiseEvent(new Wcl.Runtime.WclKeyEventArgs(
             Wcl.Runtime.UIElement.KeyDownEvent, "A", Wcl.Runtime.WclKeyModifiers.None));

@@ -1,4 +1,4 @@
-using Wcl.Avalonia;
+using Wcl.Render;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Wcl.Parser;
@@ -77,7 +77,7 @@ public sealed class PreviewHostTrustBoundaryTests
             WclXamlParser.Parse(xaml), WclThemeVariant.Light, allowDocumentEvents: true);
         try
         {
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var runtimeTextBox = Assert.IsAssignableFrom<WclTextBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
             Assert.Null(runtimeTextBox.DataContext);
 
@@ -102,7 +102,7 @@ public sealed class PreviewHostTrustBoundaryTests
                 </ListView>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             var listView = Assert.IsType<Wcl.Controls.WclListView>(window.Content);

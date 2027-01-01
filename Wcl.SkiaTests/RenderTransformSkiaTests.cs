@@ -6,7 +6,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SkiaSharp;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.Parser;
 using Xunit;
 
@@ -35,7 +35,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -43,7 +43,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var border = Assert.IsType<Border>(Assert.Single(presenter.Children));
             var transformedOrigin = border.TranslatePoint(new Point(0, 0), presenter);
             Assert.NotNull(transformedOrigin);
@@ -74,7 +74,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -82,7 +82,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var nativeButton = Assert.Single(presenter.Children);
             var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
             var clicks = 0;
@@ -149,7 +149,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -157,7 +157,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             using var pixels = Render(presenter, 160, 120);
             Assert.True(IsGreen(pixels.GetPixel(45, 35)),
                 $"Expected transformed green pixel at (45,35); green bounds={DescribeColorBounds(pixels, IsGreen)}.");
@@ -189,7 +189,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -197,7 +197,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             using var pixels = Render(presenter, 100, 80);
             AssertBlue(pixels, 15, 5, "rotated bounds should cover the upper-left part of the rotated rectangle");
             AssertNotBlue(pixels, 5, 5, "rotation around the center should leave this point outside");
@@ -227,7 +227,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -235,7 +235,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
             var clicks = 0;
             button.Click += (_, _) => clicks++;
@@ -272,7 +272,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -280,7 +280,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
             var clicks = 0;
             button.Click += (_, _) => clicks++;
@@ -314,7 +314,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -322,7 +322,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
             var clicks = 0;
             button.Click += (_, _) => clicks++;
@@ -358,7 +358,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -366,7 +366,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var button = Assert.IsAssignableFrom<Button>(Assert.Single(presenter.Children));
             var clicks = 0;
             button.Click += (_, _) => clicks++;
@@ -407,7 +407,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -456,7 +456,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -464,7 +464,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             using var pixels = Render(presenter, 100, 80);
             AssertRed(pixels, 15, 5, "negative scale followed by translation should render at the transformed position");
             AssertNotRed(pixels, 5, 5, "the original untransformed position should remain empty");
@@ -503,7 +503,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -511,7 +511,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             using var pixels = Render(presenter, 100, 80);
             Assert.Equal("none", DescribeColorBounds(pixels, IsRed));
 
@@ -554,7 +554,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -562,7 +562,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             using var pixels = Render(presenter, 120, 80);
             AssertRed(pixels, 55, 25, "parent and child translations should compose");
             AssertNotRed(pixels, 25, 5, "the original child location should remain empty");
@@ -608,7 +608,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -616,7 +616,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
             Point? buttonPosition = null;
             Point? presenterPosition = null;
@@ -661,7 +661,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -669,7 +669,7 @@ public sealed class RenderTransformSkiaTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var button = Assert.Single(window.GetVisualDescendants().OfType<Button>());
             Point? buttonPosition = null;
             Point? presenterPosition = null;
@@ -718,7 +718,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -763,7 +763,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();
@@ -777,7 +777,7 @@ public sealed class RenderTransformSkiaTests
             var transformedCenter = button.TranslatePoint(new Point(20, 10), window);
             Assert.NotNull(transformedCenter);
             Click(window, transformedCenter!.Value);
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             using var pixels = Render(presenter, 100, 80);
             var expectedPixelX = (int)Math.Floor(30 + (20 * scaleX));
             Assert.True(IsRed(pixels.GetPixel(expectedPixelX, 10)),
@@ -820,7 +820,7 @@ public sealed class RenderTransformSkiaTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         try
         {
             window.Show();

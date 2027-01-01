@@ -11,7 +11,7 @@ using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.Controls;
 using Wcl.IR;
 using Wcl.Parser;
@@ -21,7 +21,7 @@ using Xunit;
 namespace Wcl.Tests;
 
 [Collection(AvaloniaHeadlessCollection.Name)]
-public sealed class AvaloniaBuilderTests
+public sealed class RenderBuilderTests
 {
     private const string Sample = """
         <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -34,7 +34,7 @@ public sealed class AvaloniaBuilderTests
         </Window>
         """;
 
-    public AvaloniaBuilderTests(AvaloniaHeadlessFixture fixture)
+    public RenderBuilderTests(AvaloniaHeadlessFixture fixture)
     {
         _ = fixture;
     }
@@ -63,7 +63,7 @@ public sealed class AvaloniaBuilderTests
         Exception? buildError = null;
         var worker = new Thread(() =>
         {
-            try { _ = new WclAvaloniaBuilder().BuildRuntimeWindow(document); }
+            try { _ = new WclRenderBuilder().BuildRuntimeWindow(document); }
             catch (Exception exception) { buildError = exception; }
         });
         worker.Start();
@@ -102,8 +102,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(
             runtimeButton.GetType().GetProperty("NativeControl")!.GetValue(runtimeButton));
@@ -175,8 +175,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(
             runtimeButton.GetType().GetProperty("NativeControl")!.GetValue(runtimeButton));
@@ -260,7 +260,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("assigned to more than one menu item", exception.Message);
     }
 
@@ -281,8 +281,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(
             runtimeButton.GetType().GetProperty("NativeControl")!.GetValue(runtimeButton));
@@ -362,8 +362,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<WclControl>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var label = Assert.IsAssignableFrom<WclTextBlock>(button.FindTemplateName("Label"));
         var surface = Assert.IsAssignableFrom<WclBorder>(button.PresentedContent);
@@ -413,7 +413,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var minException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidMinimum)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidMinimum)));
         Assert.Contains("Invalid Grid definition constraint", minException.Message, StringComparison.Ordinal);
         Assert.True(minException.Location.Line > 0);
 
@@ -426,8 +426,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validMaximum));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validMaximum));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         Assert.True(double.IsPositiveInfinity(Assert.Single(grid.RowDefinitions).MaxHeight));
     }
@@ -442,7 +442,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
 
         Assert.Equal(800d, window.Width);
         Assert.Equal(600d, window.Height);
@@ -461,8 +461,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(runtimeTextBox.GetType().GetProperty("NativeControl")!.GetValue(runtimeTextBox));
 
@@ -484,8 +484,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeText = Assert.IsType<TextBlock>(runtimeText.GetType().GetProperty("NativeControl")!.GetValue(runtimeText));
 
@@ -533,7 +533,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("not supported", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(exception.Location.Line > 0);
@@ -568,7 +568,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("Invalid value", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
@@ -608,8 +608,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeGrid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<WclControl>(Assert.Single(runtimeGrid.VisualChildren));
         var label = Assert.IsAssignableFrom<WclTextBlock>(button.FindTemplateName("Label"));
@@ -648,8 +648,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(grid.VisualChildren[0]);
         var text = Assert.IsAssignableFrom<WclTextBlock>(grid.VisualChildren[1]);
@@ -660,7 +660,7 @@ public sealed class AvaloniaBuilderTests
         Assert.Equal("Local", text.Text);
         Assert.Equal(WclTextWrapping.Wrap, text.TextWrapping);
         Assert.True(button.HasStyleValue(FrameworkElement.OpacityProperty,
-            Assert.IsType<WclStyle>(window.Content is WclAvaloniaPresenter p ? p.RuntimeRoot.Resources.Get("__wcl_implicit_style__:Button") : null).Setters[1]));
+            Assert.IsType<WclStyle>(window.Content is WclRenderPresenter p ? p.RuntimeRoot.Resources.Get("__wcl_implicit_style__:Button") : null).Setters[1]));
     }
 
     [Fact]
@@ -677,7 +677,7 @@ public sealed class AvaloniaBuilderTests
                 <Button Style="{StaticResource CompactButton}" />
             </Window>
             """;
-        var validWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
+        var validWindow = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
         var validButton = Assert.IsType<Wcl.Controls.WclButton>(validWindow.Content);
         Assert.Equal(32, validButton.Height);
 
@@ -693,7 +693,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidXaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidXaml)));
         Assert.Contains("does not match", exception.Message, StringComparison.Ordinal);
     }
 
@@ -707,7 +707,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("only through BuildRuntimeWindow", exception.Message, StringComparison.Ordinal);
     }
 
@@ -726,7 +726,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("not supported for TargetType 'Button'", exception.Message, StringComparison.Ordinal);
     }
 
@@ -753,8 +753,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.IsType<WclGrid>(presenter.RuntimeRoot).VisualChildren[0]);
         Assert.Equal(240, button.Width);
         Assert.Equal(new WclPoint(0.2, 0.8), button.RenderTransformOrigin);
@@ -774,7 +774,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("Duplicate resource key", exception.Message, StringComparison.Ordinal);
     }
 
@@ -793,7 +793,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("Style Setter value", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
     }
@@ -811,7 +811,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         var text = Assert.IsType<TextBlock>(window.Content);
         var brush = Assert.IsAssignableFrom<ISolidColorBrush>(text.Foreground);
         Assert.Equal(Color.Parse("#336699"), brush.Color);
@@ -835,8 +835,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeGrid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(runtimeGrid.VisualChildren));
         var nativeText = Assert.IsType<TextBlock>(Assert.Single(presenter.Children));
@@ -859,7 +859,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("MissingBrush", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
@@ -879,7 +879,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("not supported", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("SolidColorBrush", exception.Message, StringComparison.Ordinal);
@@ -895,7 +895,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height and Opacity", exception.Message, StringComparison.Ordinal);
     }
@@ -920,8 +920,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeGrid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(runtimeGrid.VisualChildren[0]);
 
@@ -946,7 +946,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("finite", exception.Message, StringComparison.Ordinal);
     }
@@ -969,8 +969,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var transformWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(transformXaml));
-        var transformPresenter = Assert.IsType<WclAvaloniaPresenter>(transformWindow.Content);
+        var transformWindow = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(transformXaml));
+        var transformPresenter = Assert.IsType<WclRenderPresenter>(transformWindow.Content);
         var transformGrid = Assert.IsType<WclGrid>(transformPresenter.RuntimeRoot);
         var transformButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(transformGrid.VisualChildren));
         var translate = Assert.IsType<WclTranslateTransform>(transformButton.RenderTransform);
@@ -986,7 +986,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var widthException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(negativeWidthXaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(negativeWidthXaml)));
         Assert.Contains("non-negative", widthException.Message, StringComparison.Ordinal);
         Assert.True(widthException.Location.Line > 0);
     }
@@ -998,14 +998,14 @@ public sealed class AvaloniaBuilderTests
         {
             var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Opacity=\"{opacity}\" /></Window>";
             return Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+                new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         }
 
         static WclException BuildLegacyFailure(string opacity)
         {
             var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Opacity=\"{opacity}\" /></Window>";
             return Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+                new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
         }
 
         foreach (var invalid in new[] { "-0.1", "1.1", "0,1", "NaN", "Infinity", "1e9999" })
@@ -1034,7 +1034,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var styleException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidStyle)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidStyle)));
         Assert.Contains("Invalid Style Setter value", styleException.Message, StringComparison.Ordinal);
         Assert.True(styleException.Location.Line > 0);
 
@@ -1046,7 +1046,7 @@ public sealed class AvaloniaBuilderTests
         var resources = new WclResourceDictionary();
         resources.Add("ExcessiveOpacity", 1.5d);
         var resourceException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: resources)
+            new WclRenderBuilder(applicationResources: resources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(staticResourceXaml)));
         Assert.Contains("Opacity resource values must be between zero and one", resourceException.Message, StringComparison.Ordinal);
         Assert.True(resourceException.Location.Line > 0);
@@ -1069,12 +1069,12 @@ public sealed class AvaloniaBuilderTests
                     </Grid>
                 </Window>
                 """;
-            var runtimeWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
-            var runtimePresenter = Assert.IsType<WclAvaloniaPresenter>(runtimeWindow.Content);
+            var runtimeWindow = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
+            var runtimePresenter = Assert.IsType<WclRenderPresenter>(runtimeWindow.Content);
             var runtimeGrid = Assert.IsType<WclGrid>(runtimePresenter.RuntimeRoot);
             Assert.Equal(1.5, Assert.Single(runtimeGrid.RowDefinitions).Height.Value);
 
-            var legacyWindow = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(validXaml));
+            var legacyWindow = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(validXaml));
             var legacyGrid = Assert.IsType<Grid>(legacyWindow.Content);
             Assert.Equal(1.5, Assert.Single(legacyGrid.RowDefinitions).Height.Value);
 
@@ -1088,9 +1088,9 @@ public sealed class AvaloniaBuilderTests
                 </Window>
                 """;
             Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidXaml)));
+                new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidXaml)));
             Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(invalidXaml)));
+                new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(invalidXaml)));
         }
         finally
         {
@@ -1106,7 +1106,7 @@ public sealed class AvaloniaBuilderTests
                 <Button Width="Auto" Height="Auto" />
             </Window>
             """;
-        var validWindow = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
+        var validWindow = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(validXaml));
         var validButton = Assert.IsType<Wcl.Controls.WclButton>(validWindow.Content);
         Assert.True(double.IsNaN(validButton.Width));
         Assert.True(double.IsNaN(validButton.Height));
@@ -1115,7 +1115,7 @@ public sealed class AvaloniaBuilderTests
         {
             var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Button Width=\"{width}\" /></Window>";
             return Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+                new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         }
 
         foreach (var invalid in new[] { "NaN", "Infinity", "+Infinity", "-Infinity", "1e9999" })
@@ -1133,14 +1133,14 @@ public sealed class AvaloniaBuilderTests
         {
             var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><{element} {property}=\"{value}\" /></Window>";
             return Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+                new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         }
 
         static WclException BuildLegacyFailure(string element, string property, string value)
         {
             var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><{element} {property}=\"{value}\" /></Window>";
             return Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+                new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
         }
 
         foreach (var invalidThickness in new[] { "-1", "NaN", "Infinity", "1e308,1e308" })
@@ -1171,7 +1171,7 @@ public sealed class AvaloniaBuilderTests
         var thicknessResources = new WclResourceDictionary();
         thicknessResources.Add("InvalidThickness", new WclThickness(-1));
         var thicknessException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: thicknessResources)
+            new WclRenderBuilder(applicationResources: thicknessResources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(thicknessXaml)));
         Assert.Contains("invalid Thickness", thicknessException.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(thicknessException.Location.Line > 0);
@@ -1184,7 +1184,7 @@ public sealed class AvaloniaBuilderTests
         var doubleResources = new WclResourceDictionary();
         doubleResources.Add("InvalidDouble", double.PositiveInfinity);
         var doubleException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: doubleResources)
+            new WclRenderBuilder(applicationResources: doubleResources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(doubleXaml)));
         Assert.Contains("finite Double", doubleException.Message, StringComparison.OrdinalIgnoreCase);
         Assert.True(doubleException.Location.Line > 0);
@@ -1202,9 +1202,9 @@ public sealed class AvaloniaBuilderTests
             """;
         var widthResources = new WclResourceDictionary();
         widthResources.Add("DynamicWidth", 80d);
-        var widthWindow = new WclAvaloniaBuilder(applicationResources: widthResources)
+        var widthWindow = new WclRenderBuilder(applicationResources: widthResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(widthXaml));
-        var widthPresenter = Assert.IsType<WclAvaloniaPresenter>(widthWindow.Content);
+        var widthPresenter = Assert.IsType<WclRenderPresenter>(widthWindow.Content);
         var widthGrid = Assert.IsType<WclGrid>(widthPresenter.RuntimeRoot);
         var widthButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(widthGrid.VisualChildren));
         Assert.Equal(80d, widthButton.Width);
@@ -1231,9 +1231,9 @@ public sealed class AvaloniaBuilderTests
             """;
         var opacityResources = new WclResourceDictionary();
         opacityResources.Add("DynamicOpacity", 0.5d);
-        var opacityWindow = new WclAvaloniaBuilder(applicationResources: opacityResources)
+        var opacityWindow = new WclRenderBuilder(applicationResources: opacityResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(opacityXaml));
-        var opacityPresenter = Assert.IsType<WclAvaloniaPresenter>(opacityWindow.Content);
+        var opacityPresenter = Assert.IsType<WclRenderPresenter>(opacityWindow.Content);
         var opacityGrid = Assert.IsType<WclGrid>(opacityPresenter.RuntimeRoot);
         var opacityButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(opacityGrid.VisualChildren));
         Assert.Equal(0.5d, opacityButton.Opacity);
@@ -1261,9 +1261,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("LivePadding", new WclThickness(4, 3, 2, 1));
         resources.Add("LiveOrigin", new WclPoint(0.25, 0.75));
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var border = Assert.IsAssignableFrom<WclBorder>(Assert.Single(grid.VisualChildren));
 
@@ -1309,8 +1309,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeGrid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(runtimeGrid.VisualChildren[0]);
         var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(runtimeGrid.VisualChildren[1]);
@@ -1343,8 +1343,8 @@ public sealed class AvaloniaBuilderTests
             """;
         var dataContext = new { PanelPadding = new WclThickness(2, 3, 4, 5), TextPadding = new WclThickness(6) };
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var text = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(stack.VisualChildren));
 
@@ -1369,8 +1369,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var children = root.VisualChildren.OfType<FrameworkElement>().ToArray();
         Assert.Equal(5, children.Length);
@@ -1407,9 +1407,9 @@ public sealed class AvaloniaBuilderTests
         var resources = new WclResourceDictionary();
         resources.Add("Insets", new WclThickness(1, 2, 3, 4));
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
 
         Assert.Equal(new WclThickness(1, 2, 3, 4), stack.Padding);
@@ -1447,8 +1447,8 @@ public sealed class AvaloniaBuilderTests
             Origin = new WclPoint(0.25, 0.75)
         };
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), dataContext);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var surface = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.FindTemplateName("Surface"));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
@@ -1482,8 +1482,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new TransformBindingModel { OffsetX = -25, ScaleX = 1.5, Angle = 30 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
 
@@ -1529,7 +1529,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new TransformBindingModel { OffsetX = 17 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(oneTimeXaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(oneTimeXaml), model);
         var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
 
         var oneTimeTransform = Assert.IsType<global::Avalonia.Media.TranslateTransform>(button.RenderTransform);
@@ -1550,7 +1550,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(twoWayXaml), model));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(twoWayXaml), model));
         Assert.Contains("TwoWay Binding is not supported for transform component", exception.Message, StringComparison.Ordinal);
         Assert.Equal(0, model.ActiveSubscriptions);
     }
@@ -1580,9 +1580,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("LiveScale", 1.5d);
         resources.Add("LiveAngle", 45d);
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var initial = Assert.IsType<WclTransformGroup>(button.RenderTransform);
         Assert.Equal(new WclTranslateTransform(14, 3), initial.Children[0]);
@@ -1626,9 +1626,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("LiveShift", new WclScaleTransform(2, 3));
         resources.Add("LiveOrigin", new WclPoint(0.1, 0.9));
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(grid.VisualChildren[0]);
         var text = Assert.IsAssignableFrom<WclTextBlock>(grid.VisualChildren[1]);
@@ -1680,9 +1680,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("LiveStyleShift", new WclScaleTransform(1.5, 2));
         resources.Add("LiveStyleOrigin", new WclPoint(0.15, 0.85));
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(grid.VisualChildren[0]);
         var text = Assert.IsAssignableFrom<WclTextBlock>(grid.VisualChildren[1]);
@@ -1728,7 +1728,7 @@ public sealed class AvaloniaBuilderTests
         var staticResources = new WclResourceDictionary();
         staticResources.Add("UnsupportedTransform", new UnsupportedTestTransform());
         var staticException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: staticResources)
+            new WclRenderBuilder(applicationResources: staticResources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(staticXaml)));
         Assert.Contains("unsupported transform type 'UnsupportedTestTransform'", staticException.Message, StringComparison.Ordinal);
         Assert.True(staticException.Location.Line > 0);
@@ -1742,9 +1742,9 @@ public sealed class AvaloniaBuilderTests
             """;
         var dynamicResources = new WclResourceDictionary();
         dynamicResources.Add("LiveTransform", new WclTranslateTransform(4, 6));
-        var window = new WclAvaloniaBuilder(applicationResources: dynamicResources)
+        var window = new WclRenderBuilder(applicationResources: dynamicResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(dynamicXaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var text = Assert.IsAssignableFrom<WclTextBlock>(Assert.Single(grid.VisualChildren));
         Assert.Equal(new WclTranslateTransform(4, 6), text.RenderTransform);
@@ -1797,7 +1797,7 @@ public sealed class AvaloniaBuilderTests
         resources.Add("UnsupportedTransform", new UnsupportedTestTransform());
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: resources)
+            new WclRenderBuilder(applicationResources: resources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("unsupported transform type 'UnsupportedTestTransform'", exception.Message, StringComparison.Ordinal);
@@ -1822,7 +1822,7 @@ public sealed class AvaloniaBuilderTests
             """;
         var resources = new WclResourceDictionary();
         resources.Add("InvalidOrigin", new WclPoint(0.5, double.PositiveInfinity));
-        var builder = new WclAvaloniaBuilder(applicationResources: resources);
+        var builder = new WclRenderBuilder(applicationResources: resources);
 
         var exception = Assert.Throws<WclException>(() =>
             builder.BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
@@ -1832,7 +1832,7 @@ public sealed class AvaloniaBuilderTests
         // A failed Window resource materialization must pop the application scope.
         resources.Set("InvalidOrigin", new WclPoint(0.25, 0.75));
         var window = builder.BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(grid.VisualChildren));
         Assert.Equal(new WclPoint(0.25, 0.75), button.RenderTransformOrigin);
@@ -1880,8 +1880,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<WclControl>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var surface = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(button.FindTemplateName("Surface"));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
@@ -1916,7 +1916,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("requires a brush", exception.Message, StringComparison.Ordinal);
     }
@@ -1932,8 +1932,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var resolver = new AccessKeyRecordingResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(grid.VisualChildren));
         Assert.Equal("o", WclAccessKeyManager.GetAccessKey(button));
@@ -1982,8 +1982,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
 
         Assert.Equal("к", WclAccessKeyManager.GetAccessKey(button));
@@ -2003,7 +2003,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("must resolve to a String", exception.Message, StringComparison.Ordinal);
     }
@@ -2023,8 +2023,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(grid.VisualChildren));
 
@@ -2056,8 +2056,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var buttons = grid.VisualChildren.Cast<Wcl.Runtime.WclButton>().ToArray();
 
@@ -2076,7 +2076,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("exactly one Unicode text element", exception.Message, StringComparison.Ordinal);
     }
 
@@ -2084,7 +2084,7 @@ public sealed class AvaloniaBuilderTests
     public void BuildsAvaloniaWindowAndNestedControls()
     {
         var document = WclXamlParser.Parse(Sample);
-        var window = new WclAvaloniaBuilder().BuildWindow(document);
+        var window = new WclRenderBuilder().BuildWindow(document);
 
         Assert.Equal("WCL test", window.Title);
         Assert.Equal(640d, window.Width);
@@ -2128,7 +2128,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var grid = Assert.IsType<Grid>(window.Content);
 
         Assert.Equal(2, grid.RowDefinitions.Count);
@@ -2168,8 +2168,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         Assert.True(presenter.ClipToBounds);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         Assert.Equal(5, grid.RowSpacing);
@@ -2234,8 +2234,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var header = Assert.IsType<WclStackPanel>(grid.VisualChildren[0]);
         var heading = Assert.IsAssignableFrom<WclTextBlock>(header.VisualChildren[0]);
@@ -2274,7 +2274,7 @@ public sealed class AvaloniaBuilderTests
     public void ResponsiveLayoutWindowArrangesNestedPresenterAndKeepsMarginSingleApplied()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Samples", "ResponsiveLayout.xaml");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.ParseFile(path));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.ParseFile(path));
         var layoutPasses = 0;
         window.LayoutUpdated += (_, _) => layoutPasses++;
 
@@ -2283,10 +2283,10 @@ public sealed class AvaloniaBuilderTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
             var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
             var stack = Assert.IsType<WclStackPanel>(grid.VisualChildren[0]);
-            var nativeStack = Assert.IsType<WclAvaloniaPresenter>(presenter.Children[0]);
+            var nativeStack = Assert.IsType<WclRenderPresenter>(presenter.Children[0]);
             var paragraph = Assert.IsAssignableFrom<WclTextBlock>(stack.VisualChildren[1]);
             var nativeParagraph = Assert.IsType<TextBlock>(nativeStack.Children[1]);
             var lowerRegion = Assert.IsType<Border>(presenter.Children[1]);
@@ -2355,8 +2355,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var button = Assert.IsAssignableFrom<FrameworkElement>(grid.Children[0]);
 
@@ -2384,8 +2384,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         Assert.False(presenter.RuntimeRoot.IsEnabled);
         Assert.False(presenter.IsEnabled);
         var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
@@ -2413,8 +2413,8 @@ public sealed class AvaloniaBuilderTests
     public void RuntimeBuilderBindsTextBlockToInheritedDataContextAndPropertyChanges()
     {
         const string xaml="""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel><TextBlock Text="{Binding Title}" /></StackPanel></Window>""";
-        var model=new BindingTestModel("Initial title");var window=new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml),model);
-        var presenter=Assert.IsType<WclAvaloniaPresenter>(window.Content);var runtimeText=Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);var nativeText=Assert.IsType<TextBlock>(presenter.Children[0]);
+        var model=new BindingTestModel("Initial title");var window=new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml),model);
+        var presenter=Assert.IsType<WclRenderPresenter>(window.Content);var runtimeText=Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);var nativeText=Assert.IsType<TextBlock>(presenter.Children[0]);
         Assert.Equal("Initial title",runtimeText.Text);Assert.Equal("Initial title",nativeText.Text);model.Title="Updated title";Assert.Equal("Updated title",nativeText.Text);
         presenter.RuntimeRoot.DataContext=new BindingTestModel("Replacement context");Assert.Equal("Replacement context",nativeText.Text);
     }
@@ -2429,8 +2429,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new NullableBindingModel { OptionalNumber = 7 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var number = Assert.IsType<TextBlock>(presenter.Children[0]);
 
         Assert.Equal("Number: 007", number.Text);
@@ -2451,8 +2451,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new NullableBindingModel { OptionalNumber = 42 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[0]);
 
         textBox.Text = string.Empty;
@@ -2470,8 +2470,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new BindingTestModel("Initial snapshot");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var target = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
         var native = Assert.IsType<TextBlock>(presenter.Children[0]);
 
@@ -2507,8 +2507,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeControl = presenter.RuntimeRoot.VisualChildren[0];
         var template = runtimeControl switch
         {
@@ -2612,8 +2612,8 @@ public sealed class AvaloniaBuilderTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
 
@@ -2642,8 +2642,8 @@ public sealed class AvaloniaBuilderTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new NullBindingModel());
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new NullBindingModel());
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var first = Assert.IsType<TextBlock>(presenter.Children[0]);
         var second = Assert.IsType<TextBlock>(presenter.Children[1]);
 
@@ -2663,8 +2663,8 @@ public sealed class AvaloniaBuilderTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var target = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
         var source = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[1]);
 
@@ -2685,10 +2685,10 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var gridPresenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var gridPresenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(gridPresenter.RuntimeRoot);
-        var stackPresenter = Assert.IsType<WclAvaloniaPresenter>(gridPresenter.Children[0]);
+        var stackPresenter = Assert.IsType<WclRenderPresenter>(gridPresenter.Children[0]);
         var target = Assert.IsAssignableFrom<WclTextBlock>(stackPresenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.Equal("0.25", target.Text);
@@ -2701,7 +2701,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding Customer.DisplayName}" /></Window>""";
         var model = new NestedBindingModel(new CustomerModel("First"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeText = Assert.IsType<TextBlock>(window.Content);
         Assert.Equal("First", nativeText.Text);
 
@@ -2722,7 +2722,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding Customer.DisplayName}" /></Window>""";
         var model = new NestedBindingModel(null);
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeText = Assert.IsType<TextBlock>(window.Content);
         Assert.Equal(string.Empty, nativeText.Text);
         model.Customer = new CustomerModel("Attached later");
@@ -2763,8 +2763,8 @@ public sealed class AvaloniaBuilderTests
                 </StackPanel>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var target = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
         var source = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[1]);
         Assert.Equal("Initial", target.Text);
@@ -2782,7 +2782,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var document = WclXamlParser.Parse(xaml);
-        var exception = Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(document));
+        var exception = Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(document));
         Assert.Contains("Window root 'Root'", exception.Message);
     }
 
@@ -2798,10 +2798,10 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var gridPresenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var gridPresenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(gridPresenter.RuntimeRoot);
-        var stackPresenter = Assert.IsType<WclAvaloniaPresenter>(gridPresenter.Children[0]);
+        var stackPresenter = Assert.IsType<WclRenderPresenter>(gridPresenter.Children[0]);
         var target = Assert.IsAssignableFrom<WclTextBlock>(stackPresenter.RuntimeRoot.VisualChildren[0]);
         Assert.Equal("0.25", target.Text);
         grid.Opacity = 0.75;
@@ -2820,7 +2820,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new BindingTestModel("Initial window title");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
 
         Assert.Equal("Initial window title", window.Title);
         model.Title = "Updated window title";
@@ -2841,7 +2841,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new BindingTestModel("Initial snapshot title");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
 
         Assert.Equal("Initial snapshot title", window.Title);
         model.Title = "Changed after snapshot";
@@ -2860,7 +2860,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new BindingTestModel("Title")));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new BindingTestModel("Title")));
         Assert.Contains("TwoWay binding is not supported", exception.Message, StringComparison.Ordinal);
     }
 
@@ -2873,7 +2873,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new BindingTestModel("Title")));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new BindingTestModel("Title")));
         Assert.Contains("requires a Runtime root visual element", exception.Message, StringComparison.Ordinal);
     }
 
@@ -2890,7 +2890,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("cannot target the Window root", exception.Message, StringComparison.Ordinal);
     }
 
@@ -2905,7 +2905,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("not RelativeSource FindAncestor", exception.Message, StringComparison.Ordinal);
     }
 
@@ -2921,8 +2921,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBlock = Assert.IsAssignableFrom<WclTextBlock>(presenter.RuntimeRoot.VisualChildren[0]);
 
         Assert.Equal("Initial element title", window.Title);
@@ -2936,7 +2936,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Button Content="{Binding Title}" /></Window>""";
         var model = new BindingTestModel("Initial button content");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
         Assert.Equal("Initial button content", Assert.IsType<TextBlock>(nativeButton.Content).Text);
 
@@ -2950,7 +2950,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Content="{Binding Title}" /></Window>""";
         var model = new BindingTestModel("Initial border content");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeBorder = Assert.IsType<Border>(window.Content);
         Assert.Equal("Initial border content", Assert.IsType<TextBlock>(nativeBorder.Child).Text);
         model.Title = "Updated border content";
@@ -2962,7 +2962,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><ContentPresenter Content="{Binding Title}" /></Window>""";
         var model = new BindingTestModel("Initial presenter content");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeHost = Assert.IsType<Border>(window.Content);
         Assert.Equal("Initial presenter content", Assert.IsType<TextBlock>(nativeHost.Child).Text);
         model.Title = "Updated presenter content";
@@ -2974,7 +2974,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Button IsEnabled="{Binding Enabled}" Opacity="{Binding Fade}" Width="{Binding ButtonWidth}" /></Window>""";
         var model = new FrameworkBindingModel { Enabled = false, Fade = 0.4, ButtonWidth = 180 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
         Assert.False(button.IsEnabled);
         Assert.Equal(0.4, button.Opacity);
@@ -2995,7 +2995,7 @@ public sealed class AvaloniaBuilderTests
         {
             var xaml = $"<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><{element} {property}=\"{{Binding Value}}\" /></Window>";
             return Assert.Throws<WclException>(() =>
-                new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { Value = value }));
+                new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { Value = value }));
         }
 
         var invalidBoolean = BuildFailure("Button", "IsEnabled", "enabled");
@@ -3034,7 +3034,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Button Opacity="{Binding Fade}" /></Window>""";
         var model = new FrameworkBindingModel { Fade = 0.4 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var button = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
 
         var exception = Assert.Throws<WclException>(() => model.Fade = 1.5);
@@ -3050,8 +3050,8 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel Width="{Binding PanelWidth}"><Border Width="{Binding BorderWidth}" /></StackPanel></Window>""";
         var model = new PanelBorderBindingModel { PanelWidth = 320, BorderWidth = 140 };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         Assert.Equal(320, presenter.RuntimeRoot.Width);
         var border = Assert.IsAssignableFrom<Wcl.Runtime.WclBorder>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         Assert.Equal(140, border.Width);
@@ -3067,7 +3067,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border HorizontalAlignment="{Binding Horizontal}" /></Window>""";
         var model = new RootAlignmentBindingModel { Horizontal = WclHorizontalAlignment.Left };
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeBorder = Assert.IsType<Border>(window.Content);
         Assert.Equal(global::Avalonia.Layout.HorizontalAlignment.Left, nativeBorder.HorizontalAlignment);
 
@@ -3079,7 +3079,7 @@ public sealed class AvaloniaBuilderTests
     public void RuntimeBuilderBindsTextBoxTextToDataContext()
     {
         const string xaml="""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Name}" /></Window>""";
-        var model=new BindingTestModel("Ignored"){Name="Bound name"};var window=new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml),model);
+        var model=new BindingTestModel("Ignored"){Name="Bound name"};var window=new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml),model);
         Assert.Equal("Bound name",Assert.IsType<Wcl.Controls.WclTextBox>(window.Content).Text);
     }
     [Fact]
@@ -3087,7 +3087,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Name, Mode=TwoWay}" /></Window>""";
         var model = new TwoWayBindingModel("Initial");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(window.Content);
         Assert.Equal("Initial", nativeTextBox.Text);
 
@@ -3111,7 +3111,7 @@ public sealed class AvaloniaBuilderTests
         {
             System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
             var model = new NullableBindingModel { OptionalNumber = 1234 };
-            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
             var text = Assert.IsType<TextBlock>(window.Content);
 
             Assert.Equal("Number: 1234,00", text.Text);
@@ -3133,7 +3133,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new NullableBindingModel { OptionalNumber = 12 }));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new NullableBindingModel { OptionalNumber = 12 }));
 
         Assert.Contains("StringFormat cannot be used with TwoWay Binding", exception.Message, StringComparison.Ordinal);
     }
@@ -3143,7 +3143,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding Name, Mode=TwoWay}" /></Window>""";
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new TwoWayBindingModel("Initial")));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new TwoWayBindingModel("Initial")));
         Assert.Contains("Text", exception.Message);
         Assert.Contains("TextBlock", exception.Message);
     }
@@ -3154,13 +3154,13 @@ public sealed class AvaloniaBuilderTests
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock UnknownProperty="value" /></Window>""";
         var sink = new TestRuntimeDiagnosticSink();
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(diagnosticSink: sink).BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder(diagnosticSink: sink).BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         var diagnostic = Assert.Single(sink.Diagnostics);
         Assert.Equal(WclRuntimeDiagnosticCodes.RuntimeBuildFailed, diagnostic.Code);
         Assert.Equal(WclDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Same(exception, diagnostic.Exception);
-        Assert.Equal(nameof(WclAvaloniaBuilder.BuildRuntimeWindow), diagnostic.Operation);
+        Assert.Equal(nameof(WclRenderBuilder.BuildRuntimeWindow), diagnostic.Operation);
         Assert.NotNull(diagnostic.SourceLocation);
     }
 
@@ -3170,7 +3170,7 @@ public sealed class AvaloniaBuilderTests
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock UnknownProperty="value" /></Window>""";
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(diagnosticSink: new ThrowingBuildDiagnosticSink())
+            new WclRenderBuilder(diagnosticSink: new ThrowingBuildDiagnosticSink())
                 .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("UnknownProperty", exception.Message);
@@ -3182,7 +3182,7 @@ public sealed class AvaloniaBuilderTests
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Count, Mode=TwoWay}" /></Window>""";
         var model = new NumericTwoWayBindingModel(12);
         var sink = new TestRuntimeDiagnosticSink();
-        var window = new WclAvaloniaBuilder(diagnosticSink: sink).BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder(diagnosticSink: sink).BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(window.Content);
 
         textBox.Text = "not a number";
@@ -3199,7 +3199,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Count, Mode=TwoWay}" /></Window>""";
         var model = new NumericTwoWayBindingModel(12);
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(window.Content);
 
         textBox.Text = "";
@@ -3217,7 +3217,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox Text="{Binding Name, Mode=TwoWay}" /></Window>""";
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new ReadOnlyTwoWayBindingModel()));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new ReadOnlyTwoWayBindingModel()));
         Assert.Contains("public writable property", exception.Message);
     }
 
@@ -3321,8 +3321,8 @@ public sealed class AvaloniaBuilderTests
             ScrollBars = WclScrollBarVisibility.Auto
         };
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsAssignableFrom<WclStackPanel>(presenter.RuntimeRoot);
         var textBlock = Assert.IsAssignableFrom<WclTextBlock>(root.VisualChildren[0]);
         var textBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
@@ -3415,8 +3415,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var styledTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[0]);
         var localTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
@@ -3448,8 +3448,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var styled = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[0]);
         var local = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[1]);
@@ -3494,9 +3494,9 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Add("LiveLimit", 32);
         applicationResources.Add("StyleLimit", 40);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var boxes = root.VisualChildren
             .Select(child => Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(child))
@@ -3546,9 +3546,9 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Add("LiveReadOnly", true);
         applicationResources.Add("StyleReadOnly", false);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var boxes = root.VisualChildren
             .Select(child => Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(child))
@@ -3601,9 +3601,9 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Add("StyleAcceptsReturn", true);
         applicationResources.Add("StyleWrapping", WclTextWrapping.Wrap);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var boxes = root.VisualChildren
             .Select(child => Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(child))
@@ -3669,9 +3669,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("StyleVertical", WclScrollBarVisibility.Visible);
         resources.Add("StyleBringIntoView", true);
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var checkBoxes = root.VisualChildren.OfType<Wcl.Runtime.WclCheckBox>().ToArray();
         var scrollViewers = root.VisualChildren.OfType<Wcl.Runtime.WclScrollViewer>().ToArray();
@@ -3740,9 +3740,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("StaticListIndex", 0);
         resources.Add("StyleListIndex", 0);
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var checkBoxes = root.VisualChildren.OfType<Wcl.Runtime.WclCheckBox>().ToArray();
         var comboBoxes = root.VisualChildren.OfType<Wcl.Runtime.WclComboBox>().ToArray();
@@ -3794,7 +3794,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("TextBox.MaxLength must be a non-negative integer", exception.Message, StringComparison.Ordinal);
     }
 
@@ -3802,8 +3802,8 @@ public sealed class AvaloniaBuilderTests
     public void RuntimeBuilderSupportsOneTimeTextBoxMaxLengthBinding()
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel><TextBox MaxLength="{Binding Limit, Mode=OneTime}" /></StackPanel></Window>""";
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { Limit = 72 });
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { Limit = 72 });
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var textBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(root.VisualChildren[0]);
         var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(textBox.GetType().GetProperty("NativeControl")!.GetValue(textBox));
@@ -3821,16 +3821,16 @@ public sealed class AvaloniaBuilderTests
     {
         const string literalXaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox MaxLength="-1" /></Window>""";
         var literalException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(literalXaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(literalXaml)));
         Assert.Contains("TextBox.MaxLength must be a non-negative integer", literalException.Message, StringComparison.Ordinal);
 
         const string bindingXaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox MaxLength="{Binding MaxLength}" /></Window>""";
         var bindingException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = -3 }));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = -3 }));
         Assert.Contains("TextBox.MaxLength must be a non-negative integer", bindingException.Message, StringComparison.Ordinal);
 
         var wrongTypeException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = true }));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(bindingXaml), new { MaxLength = true }));
         Assert.Contains("Binding value for 'MaxLength' must be a non-negative integer", wrongTypeException.Message, StringComparison.Ordinal);
     }
 
@@ -3839,7 +3839,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox MaxLength="{Binding MaxLength, Mode=TwoWay}" /></Window>""";
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { MaxLength = 20 }));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { MaxLength = 20 }));
 
         Assert.Contains("TwoWay binding is not supported for target property 'MaxLength'", exception.Message, StringComparison.Ordinal);
     }
@@ -3849,7 +3849,7 @@ public sealed class AvaloniaBuilderTests
     {
         const string xaml = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBox IsReadOnly="{Binding ReadOnly, Mode=TwoWay}" /></Window>""";
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { ReadOnly = true }));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), new { ReadOnly = true }));
 
         Assert.Contains("TwoWay binding is not supported for target property 'IsReadOnly'", exception.Message, StringComparison.Ordinal);
     }
@@ -3900,8 +3900,8 @@ public sealed class AvaloniaBuilderTests
                 </Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var firstBorder = Assert.IsType<Border>(nativeButton.Content);
@@ -3940,8 +3940,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var checkBox = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeCheckBox = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[0]);
         var templateRoot = Assert.IsType<Border>(nativeCheckBox.Content);
@@ -3971,8 +3971,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var parent = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeParent = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[0]);
         var nested = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(parent.PresentedContent);
@@ -4010,8 +4010,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentControl = Assert.IsAssignableFrom<WclControl>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeContentControl = Assert.IsType<global::Avalonia.Controls.ContentControl>(presenter.Children[0]);
         var templateRoot = Assert.IsType<Border>(nativeContentControl.Content);
@@ -4043,8 +4043,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var scrollViewer = Assert.IsAssignableFrom<Wcl.Runtime.WclScrollViewer>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeScrollViewer = Assert.IsType<Wcl.Controls.WclScrollViewer>(presenter.Children[0]);
         var templateRoot = Assert.IsType<Border>(nativeScrollViewer.Content);
@@ -4070,7 +4070,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("both ContentTemplate and ControlTemplate", exception.Message, StringComparison.Ordinal);
     }
@@ -4088,7 +4088,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("both ContentTemplate and ControlTemplate", exception.Message, StringComparison.Ordinal);
     }
 
@@ -4105,7 +4105,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("cannot combine visual child content and a template", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -4145,8 +4145,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var checkBox = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(presenter.RuntimeRoot.VisualChildren[0]);
         var groups = WclVisualStateManager.GetVisualStateGroups(Assert.IsAssignableFrom<Wcl.Runtime.UIElement>(checkBox.PresentedContent));
         var checkStates = Assert.Single(groups.Groups, group => group.Name == "CheckStates");
@@ -4183,7 +4183,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("cannot combine a visual child", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -4208,8 +4208,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var border = Assert.IsAssignableFrom<WclBorder>(runtimeButton.PresentedContent);
@@ -4258,8 +4258,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var border = Assert.IsAssignableFrom<WclBorder>(runtimeButton.PresentedContent);
         var nativeBorder = Assert.IsType<Border>(Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]).Content);
@@ -4326,8 +4326,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var first = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[1]);
         var second = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[2]);
 
@@ -4371,7 +4371,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("duplicate name 'Repeated'", exception.Message, StringComparison.Ordinal);
     }
@@ -4413,7 +4413,7 @@ public sealed class AvaloniaBuilderTests
                 <ContentPresenter Content="{TemplateBinding Content}" />
             </Window>
             """;
-        var exception = Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+        var exception = Assert.Throws<WclException>(() => new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("TemplateBinding is available only", exception.Message, StringComparison.Ordinal);
     }
 
@@ -4425,7 +4425,7 @@ public sealed class AvaloniaBuilderTests
                 <Button Content="Hello"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding Length}" /></DataTemplate></Button.ContentTemplate></Button>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(window.Content);
         Assert.Equal("5", Assert.IsType<TextBlock>(nativeButton.Content).Text);
     }
@@ -4445,9 +4445,9 @@ public sealed class AvaloniaBuilderTests
         resources.Add("StaticPresenterContent", "Static resource content");
         resources.Add("LivePresenterContent", "Initial dynamic content");
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var contentPresenters = root.VisualChildren.OfType<WclContentPresenter>().ToArray();
         var nativeHosts = presenter.Children.OfType<Border>().ToArray();
@@ -4476,8 +4476,8 @@ public sealed class AvaloniaBuilderTests
                 <Grid><ContentPresenter Content="placeholder"><ContentPresenter.ContentTemplate><DataTemplate><TextBlock Text="{Binding Title}" Foreground="{StaticResource AccentBrush}" /></DataTemplate></ContentPresenter.ContentTemplate></ContentPresenter></Grid>
             </Window>
             """;
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeHost = Assert.IsType<Border>(Assert.Single(presenter.Children));
         var first = new TemplateItem("First"); contentPresenter.Content = first;
@@ -4523,8 +4523,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var model = new ContentControlTemplateModel(new TemplateItem("First"));
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var controls = presenter.RuntimeRoot.VisualChildren.Cast<WclContentControl>().ToArray();
         var nativeControls = presenter.Children.Cast<ContentControl>().ToArray();
 
@@ -4578,8 +4578,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeHost = Assert.IsType<Border>(Assert.Single(presenter.Children));
 
@@ -4609,8 +4609,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
 
         Assert.Equal(string.Empty, Assert.IsAssignableFrom<WclTextBlock>(contentPresenter.PresentedContent).Text);
@@ -4645,8 +4645,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeHost = Assert.IsType<Border>(Assert.Single(presenter.Children));
 
@@ -4680,8 +4680,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         contentPresenter.Content = new ContentSelectorBaseItem();
         var previousVisual = contentPresenter.PresentedContent;
@@ -4732,8 +4732,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var templateRoot = Assert.IsType<WclStackPanel>(contentPresenter.PresentedContent);
         var buttons = templateRoot.VisualChildren.Cast<FrameworkElement>().ToArray();
@@ -4764,8 +4764,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var border = Assert.IsAssignableFrom<WclBorder>(stack.VisualChildren[0]);
         var scrollViewer = Assert.IsAssignableFrom<Wcl.Runtime.WclScrollViewer>(stack.VisualChildren[1]);
@@ -4802,8 +4802,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(presenter.RuntimeRoot.VisualChildren[1]);
         var nativeButton = Assert.IsAssignableFrom<global::Avalonia.Controls.Button>(presenter.Children[0]);
@@ -4843,8 +4843,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var border = Assert.IsAssignableFrom<WclBorder>(Assert.Single(grid.VisualChildren));
 
@@ -4871,9 +4871,9 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         var nativeBorder = Assert.IsType<Border>(window.Content);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(nativeBorder.Child);
+        var presenter = Assert.IsType<WclRenderPresenter>(nativeBorder.Child);
         var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         Assert.Equal(2, grid.RowDefinitions.Count);
         Assert.IsAssignableFrom<WclBorder>(grid.Parent);
@@ -4894,8 +4894,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var border = Assert.IsAssignableFrom<WclBorder>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var nativeBorder = Assert.IsType<Border>(Assert.Single(presenter.Children));
         var child = Assert.IsAssignableFrom<WclTextBlock>(border.Content);
@@ -4935,8 +4935,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var contentPresenter = Assert.IsAssignableFrom<WclContentPresenter>(
             Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(contentPresenter.Content);
@@ -4966,8 +4966,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var runtimeText = Assert.IsAssignableFrom<WclTextBlock>(button.PresentedContent);
@@ -4995,8 +4995,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeContent = Assert.IsAssignableFrom<WclContentPresenter>(presenter.RuntimeRoot.VisualChildren[0]);
         var nativeHost = Assert.IsType<Border>(presenter.Children[0]);
         Assert.Equal("Data item", Assert.IsType<TextBlock>(nativeHost.Child).Text);
@@ -5017,8 +5017,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var stack = Assert.IsAssignableFrom<WclStackPanel>(presenter.RuntimeRoot);
         Assert.Equal(WclOrientation.Horizontal, stack.Orientation);
         Assert.Equal(12, stack.Spacing);
@@ -5035,7 +5035,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var contentPresenter = Assert.IsType<ContentControl>(window.Content);
         var child = Assert.IsType<TextBlock>(contentPresenter.Content);
 
@@ -5054,7 +5054,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("direct child of Grid", exception.Message, StringComparison.Ordinal);
     }
@@ -5071,7 +5071,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("greater than zero", exception.Message, StringComparison.Ordinal);
     }
@@ -5090,7 +5090,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("Grid length", exception.Message, StringComparison.Ordinal);
     }
@@ -5121,7 +5121,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var outer = Assert.IsType<Grid>(window.Content);
         var nested = Assert.IsType<Grid>(outer.Children[0]);
 
@@ -5145,7 +5145,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var border = Assert.IsType<Border>(window.Content);
 
         Assert.Equal(new Thickness(1, 2, 3, 4), border.Padding);
@@ -5165,7 +5165,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("UnknownProperty", exception.Message, StringComparison.Ordinal);
     }
@@ -5179,7 +5179,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var resolver = new RecordingClickResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder(resolver).BuildWindow(WclXamlParser.Parse(xaml));
         var button = Assert.IsAssignableFrom<Button>(window.Content);
 
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -5197,7 +5197,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var resolver = new RecordingClickResolver();
-        var builder = new WclAvaloniaBuilder(resolver);
+        var builder = new WclRenderBuilder(resolver);
 
         var window = builder.BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
         var button = Assert.IsAssignableFrom<Button>(window.Content);
@@ -5216,7 +5216,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildUntrustedRuntimeWindow(WclXamlParser.Parse(xaml));
         var itemsControl = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
 
         Assert.Null(itemsControl.ItemTemplate);
@@ -5251,7 +5251,7 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
         var resolver = new RecordingClickResolver();
-        var window = new WclAvaloniaBuilder(resolver, allowDocumentEvents: false)
+        var window = new WclRenderBuilder(resolver, allowDocumentEvents: false)
             .BuildWindow(WclXamlParser.Parse(xaml));
         var button = Assert.IsAssignableFrom<Button>(window.Content);
 
@@ -5271,7 +5271,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("event resolver", exception.Message, StringComparison.Ordinal);
     }
@@ -5289,9 +5289,9 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Add("Accent", accent);
         applicationResources.Add("Greeting", "Initial");
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeRoot = Assert.IsAssignableFrom<FrameworkElement>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
 
         Assert.True(runtimeRoot.TryFindResource("Accent", out var resolved));
@@ -5318,9 +5318,9 @@ public sealed class AvaloniaBuilderTests
         applicationResources.Add("Accent", new WclSolidColorBrush("#123456"));
         applicationResources.Add("ActionWidth", 120d);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBlock = Assert.IsType<TextBlock>(presenter.Children[0]);
         var runtimeButton = Assert.IsAssignableFrom<FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
         Assert.Equal(Brush.Parse("#123456"), textBlock.Foreground);
@@ -5354,7 +5354,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("Invalid color or brush", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
@@ -5376,7 +5376,7 @@ public sealed class AvaloniaBuilderTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("not supported for TargetType 'TextBlock'", exception.Message, StringComparison.Ordinal);
         Assert.True(exception.Location.Line > 0);
@@ -5393,7 +5393,7 @@ public sealed class AvaloniaBuilderTests
         var staticResources = new WclResourceDictionary();
         staticResources.Add("BrokenAccent", new WclSolidColorBrush("not-a-color"));
         var staticException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: staticResources)
+            new WclRenderBuilder(applicationResources: staticResources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(staticXaml)));
         Assert.Contains("Invalid color or brush", staticException.Message, StringComparison.Ordinal);
         Assert.True(staticException.Location.Line > 0);
@@ -5407,9 +5407,9 @@ public sealed class AvaloniaBuilderTests
             """;
         var dynamicResources = new WclResourceDictionary();
         dynamicResources.Add("LiveAccent", new WclSolidColorBrush("#123456"));
-        var window = new WclAvaloniaBuilder(applicationResources: dynamicResources)
+        var window = new WclRenderBuilder(applicationResources: dynamicResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(dynamicXaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBlock = Assert.IsType<TextBlock>(Assert.Single(presenter.Children));
         Assert.Equal(Brush.Parse("#123456"), textBlock.Foreground);
 
@@ -5458,9 +5458,9 @@ public sealed class AvaloniaBuilderTests
         var resources = new WclResourceDictionary();
         resources.Add("LiveTextBrush", new WclSolidColorBrush("#445566"));
 
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
         var textBlock = Assert.IsType<TextBlock>(presenter.Children[1]);
         var border = Assert.IsType<Border>(presenter.Children[2]);
@@ -5500,8 +5500,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var nativeBorder = Assert.IsType<Border>(Assert.Single(presenter.Children));
 
         Assert.Equal(Brush.Parse("#334455"), nativeBorder.Background);
@@ -5526,7 +5526,7 @@ public sealed class AvaloniaBuilderTests
         resources.Add("BrokenStyleBrush", new WclSolidColorBrush("not-a-color"));
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder(applicationResources: resources)
+            new WclRenderBuilder(applicationResources: resources)
                 .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("Invalid color or brush", exception.Message, StringComparison.Ordinal);
@@ -5548,8 +5548,8 @@ public sealed class AvaloniaBuilderTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeGrid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
         var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(Assert.Single(runtimeGrid.VisualChildren));
         var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(Assert.Single(presenter.Children));
@@ -5586,9 +5586,9 @@ public sealed class AvaloniaBuilderTests
         applicationResources.SetThemeDictionary(WclTheme.Light, light);
         applicationResources.SetThemeDictionary(WclTheme.Dark, dark);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml), applicationTheme: WclTheme.Dark);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var textBlock = Assert.IsType<TextBlock>(presenter.Children[0]);
         var runtimeRoot = presenter.RuntimeRoot;
 
@@ -5615,10 +5615,10 @@ public sealed class AvaloniaBuilderTests
             """;
         var resources = new WclResourceDictionary();
         resources.Add("Surface", new WclSolidColorBrush("#123456"));
-        var window = new WclAvaloniaBuilder(applicationResources: resources)
+        var window = new WclRenderBuilder(applicationResources: resources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var rootPresenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
-        var nestedPresenter = Assert.IsType<WclAvaloniaPresenter>(Assert.Single(rootPresenter.Children));
+        var rootPresenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var nestedPresenter = Assert.IsType<WclRenderPresenter>(Assert.Single(rootPresenter.Children));
         Assert.Equal(Brush.Parse("#123456"), rootPresenter.Background);
         Assert.Equal(Brush.Parse("#123456"), nestedPresenter.Background);
 
@@ -5635,7 +5635,7 @@ public sealed class AvaloniaBuilderTests
                     Width="{DynamicResource WindowWidth}" />
             """;
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
         Assert.Contains("not supported on the Window root", exception.Message, StringComparison.Ordinal);
     }
 
@@ -5655,9 +5655,9 @@ public sealed class AvaloniaBuilderTests
         var applicationAccent = new WclSolidColorBrush("#123456");
         applicationResources.Add("Accent", applicationAccent);
 
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeRoot = Assert.IsAssignableFrom<FrameworkElement>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
 
         Assert.True(runtimeRoot.TryFindResource("Accent", out var resolved));
@@ -5672,7 +5672,7 @@ public sealed class AvaloniaBuilderTests
             child = CreateElement("StackPanel", new[] { child });
         var document = new WclDocument(CreateElement("Window", new[] { child }), "manual", string.Empty);
 
-        var exception = Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(document));
+        var exception = Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(document));
 
         Assert.Contains("nesting cannot exceed 128", exception.Message, StringComparison.Ordinal);
     }
@@ -5683,7 +5683,7 @@ public sealed class AvaloniaBuilderTests
         var children = Enumerable.Range(0, 100_001).Select(_ => CreateElement("TextBlock")).ToArray();
         var document = new WclDocument(CreateElement("Window", new[] { CreateElement("StackPanel", children) }), "manual", string.Empty);
 
-        var exception = Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildWindow(document));
+        var exception = Assert.Throws<WclException>(() => new WclRenderBuilder().BuildWindow(document));
 
         Assert.Contains("more than 100000 element occurrences", exception.Message, StringComparison.Ordinal);
     }
@@ -5696,7 +5696,7 @@ public sealed class AvaloniaBuilderTests
         children.Add(cyclic);
         var document = new WclDocument(CreateElement("Window", new[] { cyclic }), "manual", string.Empty);
 
-        var exception = Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(document));
+        var exception = Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(document));
 
         Assert.Contains("contains a cycle", exception.Message, StringComparison.Ordinal);
     }
@@ -5719,7 +5719,7 @@ public sealed class AvaloniaBuilderTests
         };
         var document = new WclDocument(CreateElement("Window", new[] { button }), "manual", string.Empty);
 
-        var exception = Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(document));
+        var exception = Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(document));
 
         Assert.Contains("nesting cannot exceed 128", exception.Message, StringComparison.Ordinal);
     }
@@ -5738,9 +5738,9 @@ public sealed class AvaloniaBuilderTests
             """;
         var applicationResources = new WclResourceDictionary();
         applicationResources.Add("Greeting", "Initial");
-        var window = new WclAvaloniaBuilder(applicationResources: applicationResources)
+        var window = new WclRenderBuilder(applicationResources: applicationResources)
             .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeRoot = presenter.RuntimeRoot;
         var observed = new List<string>();
         runtimeRoot.BindDynamicResource<string>("Greeting", observed.Add);

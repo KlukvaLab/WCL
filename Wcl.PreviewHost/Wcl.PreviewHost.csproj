@@ -8,7 +8,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Wcl.Parser/Wcl.Parser.csproj" />
-    <ProjectReference Include="../Wcl.Avalonia/Wcl.Avalonia.csproj" />
+    <ProjectReference Include="../Wcl.Render/Wcl.Render.csproj" />
     <ProjectReference Include="../Wcl.Theme/Wcl.Theme.csproj" />
   </ItemGroup>
   <ItemGroup>

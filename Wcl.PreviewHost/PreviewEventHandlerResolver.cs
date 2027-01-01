@@ -1,6 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 
 namespace Wcl.PreviewHost;

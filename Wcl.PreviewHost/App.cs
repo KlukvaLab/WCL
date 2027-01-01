@@ -5,7 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.Parser;
 using Wcl.Theme;
 
@@ -99,14 +99,14 @@ internal sealed class App : Application
 
         if (!allowDocumentEvents)
         {
-            return new WclAvaloniaBuilder(diagnosticSink: diagnosticSink)
+            return new WclRenderBuilder(diagnosticSink: diagnosticSink)
                 .BuildUntrustedRuntimeWindow(document, runtimeTheme, diagnosticSink);
         }
 
         // The opt-in only enables PreviewHost's fixed, allowlisted demo resolver.
         // Binding access remains restricted; no application DataContext or WCL
         // application resource dictionary is supplied in either mode.
-        return new WclAvaloniaBuilder(
+        return new WclRenderBuilder(
                 eventHandlerResolver: new PreviewEventHandlerResolver(),
                 allowDocumentEvents: true,
                 restrictBindingProperties: true,

@@ -2,7 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -11,9 +11,9 @@ using Xunit;
 namespace Wcl.Tests;
 
 [Collection(AvaloniaHeadlessCollection.Name)]
-public sealed class WclAvaloniaBindingCleanupTests
+public sealed class WclRenderBindingCleanupTests
 {
-    public WclAvaloniaBindingCleanupTests(AvaloniaHeadlessFixture fixture) => _ = fixture;
+    public WclRenderBindingCleanupTests(AvaloniaHeadlessFixture fixture) => _ = fixture;
 
     [Fact]
     public void ClosingRuntimeWindowDisposesSourceBindings()
@@ -24,7 +24,7 @@ public sealed class WclAvaloniaBindingCleanupTests
             </Window>
             """;
         var source = new ObservableModel("before close");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
         var text = Assert.IsType<TextBlock>(window.Content);
 
         Assert.Equal("before close", text.Text);
@@ -52,8 +52,8 @@ public sealed class WclAvaloniaBindingCleanupTests
             </Window>
             """;
         var resolver = new RecordingRuntimeEventResolver();
-        var window = new WclAvaloniaBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder(resolver).BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeRoot = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
         var runtimeButton = Assert.IsAssignableFrom<WclButton>(runtimeRoot.VisualChildren[0]);
         var runtimeText = Assert.IsAssignableFrom<WclTextBox>(runtimeRoot.VisualChildren[1]);
@@ -112,7 +112,7 @@ public sealed class WclAvaloniaBindingCleanupTests
             </Window>
             """;
         var source = new ObservableModel("before close");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
         var text = Assert.IsType<TextBlock>(window.Content);
 
         try
@@ -155,7 +155,7 @@ public sealed class WclAvaloniaBindingCleanupTests
             </Window>
             """;
         var source = new ObservableModel("before worker update");
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), source);
         var text = Assert.IsType<TextBlock>(window.Content);
         var ownerThreadId = Environment.CurrentManagedThreadId;
         Exception? workerError = null;

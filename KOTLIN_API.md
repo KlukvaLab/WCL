@@ -33,7 +33,7 @@ The current target is the WCL-hosted application model documented in [`docs/arch
 
 ```text
 WCL Runtime Host (.NET + Avalonia)
-  ├─ loads Kotlin shared library (.so / .dll)
+  ├─ loads Kotlin Linux shared library (.so)
   ├─ resolves and calls startApp(WclApplicationApi*)
   └─ owns window, UI thread and render loop
           │
@@ -50,7 +50,7 @@ WCL Runtime Host (.NET + Avalonia)
   Wcl.Api (.NET facade)
           │
           ▼
-  Parser → IR → Compat → Runtime → Avalonia backend
+  Parser → IR → Compat → Runtime → Wcl.Render (Avalonia-backed)
           │
           ▼
   Avalonia native window owned by WCL
@@ -66,19 +66,18 @@ assumption. Compare a small NativeAOT-exported facade with a `hostfxr`-based
 native shim. NativeAOT is attractive for a C ABI but must be proven compatible
 with the Avalonia backend and required runtime features. `hostfxr` preserves the
 normal .NET runtime but adds deployment and lifetime complexity. Do not select
-one until a minimal Linux and Windows prototype proves loading, rendering,
-callbacks, and shutdown.
+one until a minimal Linux prototype proves loading, rendering, callbacks, and
+shutdown. Windows is outside the WCL product scope.
 
 ## Rendering and host integration
 
-The initial model is a WCL-owned top-level Avalonia window. The host contract
+The Linux-only initial model is a WCL-owned top-level window rendered through Avalonia. The host contract
 covers window creation, resize, DPI, visibility, focus, keyboard/pointer input,
 clipboard, accessibility, popup ownership and teardown. Kotlin does not need to
 embed an Avalonia surface into a Compose-owned window.
 
-Foreign HWND/X11/Wayland embedding is deferred unless a concrete product
-requirement emerges. Windows and Linux still need real desktop smoke tests for
-WCL-owned windows and input behavior.
+Foreign X11/Wayland surface embedding is deferred unless a concrete Linux product
+requirement emerges. Real Linux desktop smoke tests are required for WCL-owned windows and input behavior.
 
 ## Initial API surface (proposal)
 
@@ -112,11 +111,11 @@ Do not mirror the entire WinUI object model across the ABI.
 
 ## Implementation order
 
-1. **Application loading spike:** load a Kotlin/Native `.so` / `.dll`, resolve `startApp`, negotiate ABI version and shut down safely.
+1. **Application loading spike:** load a Kotlin/Native Linux `.so`, resolve `startApp`, negotiate ABI version and shut down safely.
 2. **UI spike:** Kotlin submits XAML to a WCL-owned Avalonia window and receives structured diagnostics.
 3. **Lifecycle and event spike:** one Button click callback, one data update, UI-thread dispatch and deterministic library/view disposal.
 4. **Public `Wcl.Api` facade and generated Kotlin cinterop declarations.**
-5. **Packaging:** native library/runtime distribution per OS/architecture,
-   version compatibility, signing where relevant, and clean-machine smoke tests.
+5. **Packaging:** Linux native library/runtime distribution for supported architectures, version
+   compatibility, and clean-install smoke tests.
 
 Keep the existing separate-process Preview Host for editor development. It is not the application-host contract. The initial application runtime is WCL-owned and loads Kotlin as a shared library.

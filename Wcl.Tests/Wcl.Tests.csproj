@@ -23,7 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="../Wcl.Parser/Wcl.Parser.csproj" />
     <ProjectReference Include="../Wcl.Runtime/Wcl.Runtime.csproj" />
-    <ProjectReference Include="../Wcl.Avalonia/Wcl.Avalonia.csproj" />
+    <ProjectReference Include="../Wcl.Render/Wcl.Render.csproj" />
     <ProjectReference Include="../Wcl.Theme/Wcl.Theme.csproj" />
     <ProjectReference Include="../Wcl.PreviewHost/Wcl.PreviewHost.csproj" />
   </ItemGroup>

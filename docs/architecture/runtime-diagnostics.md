@@ -4,17 +4,17 @@
 
 `Wcl.Runtime` defines diagnostic data and the `IWclRuntimeDiagnosticSink` interface. It does not choose a logger, file path, console, UI surface, or platform service. The host owns the sink's lifetime and destination.
 
-A host supplies a sink through `WclAvaloniaBuilder`:
+A host supplies a sink through `WclRenderBuilder`:
 
 ```csharp
-var window = new WclAvaloniaBuilder(diagnosticSink: sink)
+var window = new WclRenderBuilder(diagnosticSink: sink)
     .BuildRuntimeWindow(document, dataContext);
 ```
 
 The restricted builder path also accepts a sink:
 
 ```csharp
-var window = new WclAvaloniaBuilder()
+var window = new WclRenderBuilder()
     .BuildUntrustedRuntimeWindow(document, diagnosticSink: sink);
 ```
 

@@ -5,7 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SkiaSharp;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.Parser;
 using Xunit;
 
@@ -36,7 +36,7 @@ public sealed class GridViewSkiaTests
             """;
         var longCity = string.Concat(Enumerable.Repeat("OverflowCity ", 24));
         var model = new GridModel([new GridItem("Ada", new GridAddress(longCity))]);
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         try
         {
             window.Show();

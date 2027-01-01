@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -30,8 +30,8 @@ public sealed class WclScrollViewerTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclScrollViewer>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclScrollViewer>(Assert.Single(presenter.Children));
 
@@ -56,8 +56,8 @@ public sealed class WclScrollViewerTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclScrollViewer>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclScrollViewer>(Assert.Single(presenter.Children));
 
@@ -88,8 +88,8 @@ public sealed class WclScrollViewerTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtime = Assert.IsAssignableFrom<WclScrollViewer>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclScrollViewer>(Assert.Single(presenter.Children));
 
@@ -117,7 +117,7 @@ public sealed class WclScrollViewerTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var scrollViewer = Assert.IsType<Wcl.Controls.WclScrollViewer>(window.Content);
 
         Assert.Equal("Direct content", scrollViewer.Content);
@@ -138,7 +138,7 @@ public sealed class WclScrollViewerTests
             """;
 
         Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public sealed class WclScrollViewerTests
             """;
 
         Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
     }
 
 }

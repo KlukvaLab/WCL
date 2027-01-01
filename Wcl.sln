@@ -12,7 +12,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wcl.Controls", "Wcl.Control
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wcl.Theme", "Wcl.Theme\Wcl.Theme.csproj", "{55555555-5555-4555-8555-555555555555}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wcl.Avalonia", "Wcl.Avalonia\Wcl.Avalonia.csproj", "{66666666-6666-4666-8666-666666666666}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wcl.Render", "Wcl.Render\Wcl.Render.csproj", "{66666666-6666-4666-8666-666666666666}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wcl.PreviewHost", "Wcl.PreviewHost\Wcl.PreviewHost.csproj", "{77777777-7777-4777-8777-777777777777}"
 EndProject

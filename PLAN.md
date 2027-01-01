@@ -1,20 +1,24 @@
 # WCL implementation plan
 
-- **Status:** active roadmap; existing XAML/runtime milestones remain in progress. Kotlin/Native application hosting is a new architecture track, documented separately and not yet implemented.
+- **Status:** active Linux-first roadmap; Linux desktop is the only supported product platform. Kotlin/Native application hosting is a later Linux integration track and is not implemented.
 - **Last reviewed:** 2027-01-01
-- **Scope:** standalone WCL repository; Kotlin Designer remains a separate consumer through a versioned, language-neutral API.
+- **Scope:** standalone Linux desktop runtime; Kotlin Designer remains a separate consumer through a versioned, language-neutral API.
 
 ## Product direction
 
-WCL is a data-safe, WinUI-XAML-compatible runtime whose first rendering backend is Avalonia. The goal is to reproduce a useful subset of WinUI's XAML, object, property, layout, control, resource, binding, input, and visual semantics—not to reimplement DirectX/Windows composition or claim binary compatibility with arbitrary WinUI applications.
+WCL is a data-safe runtime for a deliberately limited, WinUI-shaped XAML dialect on Linux desktop. The aim is to let Linux applications use a familiar subset of WinUI XAML and framework semantics; WCL is not WinUI 3, does not load Microsoft.UI.Xaml, and does not claim WinUI source/API or binary compatibility. Windows and macOS are explicitly outside the product scope, not unimplemented release targets.
 
-The runtime model must not depend on Avalonia. Avalonia-specific objects belong behind `Wcl.Avalonia`. The parser must not instantiate CLR types or execute markup extensions, event handlers, or arbitrary application code.
+`Wcl.Runtime`, `Wcl.IR`, and `Wcl.Parser` keep framework and document semantics independent of the rendering toolkit where practical. `Wcl.Render` is WCL's rendering integration module and currently uses Avalonia as a third-party Linux desktop UI/rendering toolkit. `Wcl.Controls` and `Wcl.Theme` also contain Avalonia-facing pieces today, so the Avalonia dependency is not yet isolated to `Wcl.Render` alone. This is an internal architecture boundary, not a claim that Avalonia is part of WCL or authored by WCL.
+
+Linux is the only supported desktop host. Headless/Skia tests and Linux CI are required; graphical-session verification is a separate acceptance layer. Do not spend project effort maintaining Windows or macOS build/CI targets unless the product scope is explicitly changed.
+
+The parser must not instantiate arbitrary CLR types or execute markup extensions, event handlers, or arbitrary application code.
 
 ## Milestones
 
 ### Phase 0 — Stabilize the vertical slice
 
-- [x] Keep parser, IR, compatibility registry, Avalonia builder, preview host, and headless tests in separate projects.
+- [x] Keep parser, IR, compatibility registry, renderer integration, preview host, and headless tests in separate projects.
 - [x] Verify Linux build and headless tests on B85M.
 - [x] Verify an actual Preview Host launch and basic button interaction on a Linux desktop (user-confirmed).
 - [x] Correct stale prototype notes and keep this plan linked from `ai/logics/`.
@@ -123,11 +127,11 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - [ ] Add a practical subset of transforms, opacity, clipping, transitions, and animations using Avalonia facilities. Opacity and `ClipToBounds` are implemented, including pixel-level clipping checks. `RenderTransform` supports translate/scale/rotate, nested groups and normalized origin; Skia verifies transformed pixels and Avalonia.Headless verifies translated/scaled/rotated pointer targeting, clipping and `IsHitTestVisible`. Whole-transform and origin Binding, TemplateBinding, typed Static/DynamicResource, resource-backed Style setters and VisualState setters are implemented. Generated Avalonia property transitions use `TransformOperationsTransition` and `RelativePointTransition`. Transform property-element components X/Y/ScaleX/ScaleY/Angle support OneWay/OneTime Binding plus finite numeric StaticResource and live DynamicResource values by rebuilding immutable transform records and nested groups; TwoWay is rejected and dynamic subscriptions follow visual lifetime. VisualState RenderTransform setters currently require StaticResource (origin is literal), and full WinUI Storyboard/keyframe/Composition animation parity remains open.
 - [ ] Evaluate effects and advanced composition features individually; do not promise full Microsoft.UI.Composition compatibility.
 - [ ] Maintain a compatibility matrix for supported, partial, unsupported, and intentionally unsafe features.
-- [ ] Implement WCL Runtime Host loading of Kotlin/Native shared libraries (`.so` on Linux; `.dll` on Windows) and the `wcl_app_start` Application ABI described in `docs/architecture/kotlin-application-host.md`. The proposed C header and Linux x86-64 Kotlin/Native export/struct proof of concept exist; host loading is not implemented.
+- [ ] Implement WCL Runtime Host loading of Kotlin/Native shared libraries (`.so` on Linux) and the `wcl_app_start` Application ABI described in `docs/architecture/kotlin-application-host.md`. The proposed C header and Linux x86-64 Kotlin/Native export/struct proof of concept exist; Linux host loading is not implemented.
 - [ ] Implement the UI ABI for Kotlin-supplied XAML, state updates and callbacks.
 - [ ] Implement the Host ABI for diagnostics, lifecycle, logging and negotiated capabilities.
-- [ ] Prove WCL-owned Avalonia windows, event round-trips and deterministic shutdown on Linux and Windows. Foreign-window embedding is deferred.
-- [ ] Add cross-platform CI and real desktop smoke tests where runners permit.
+- [ ] Prove WCL-owned Linux desktop windows, event round-trips and deterministic shutdown. Foreign-window embedding is deferred.
+- [ ] Keep Linux CI mandatory and add Linux graphical-session smoke tests for the supported desktop environments.
 
 **Exit criteria:** documented feature matrix, reproducible CI, and clear compatibility claims.
 
@@ -148,7 +152,7 @@ The runtime model must not depend on Avalonia. Avalonia-specific objects belong 
 - Kotlin/Native is compiled as a shared library and exports `wcl_app_start` through a stable C ABI.
 - Kotlin provides UI descriptions (initially XAML), application state and event callbacks. WCL parses and renders the UI and forwards input events to Kotlin.
 - The contract is split into Application ABI (startup/lifecycle), UI ABI (XAML/state/events) and Host ABI (capabilities/diagnostics/services). The proposed window-management capability gives Kotlin opaque handles to WCL-owned windows and covers title, PNG icon, show/hide/close and close notifications.
-- The initial design uses a WCL-owned top-level window. Embedding an Avalonia surface into a Kotlin-owned HWND/X11/Wayland window is explicitly deferred.
+- The initial design uses a WCL-owned top-level window. Embedding an Avalonia surface into a Kotlin-owned native X11/Wayland window is explicitly deferred.
 - Native libraries are trusted executable code; XAML remains untrusted data and cannot request arbitrary library loading.
 - See [`docs/architecture/kotlin-application-host.md`](docs/architecture/kotlin-application-host.md) for ownership, shutdown order, security constraints and the minimal proof of concept.
 
@@ -185,11 +189,11 @@ The order below is deliberate: later layers must consume stable semantics from e
 4. **Resource, binding and lifecycle contracts.** Finish deterministic apply/clear/replace behavior, owner-thread disposal, subscription rollback, DataContext/name/tree re-resolution and diagnostic consistency. Retain the restricted data-only parser boundary. OneTime Binding now checks disposal after source resolution, each property-policy/getter callback and diagnostic delivery; DynamicResource will not apply a value or fallback after a diagnostic callback disposes the expression. TwoWay write-back also rechecks the expression generation after user-defined value equality and before calling the source setter.
 5. **Template and visual-state lifecycle.** Strengthen target/property uniqueness, template replacement, namescope ownership, state rollback and cleanup before adding more template features. Template resources, selectors and complete WinUI lifecycle semantics remain deferred.
 6. **Control semantics.** Expand the already-started controls only after the Runtime contracts stabilize: selection, collections, GridView, focus, keyboard, accessibility and remaining documented WinUI behaviors. NavigationView remains demand-driven.
-7. **Backend conformance.** Add Skia pixel tests for transforms, clipping, GridView overflow and short viewports; verify transformed pointer targeting and real desktop behavior. Avalonia remains the first backend, not the authority for WCL semantics.
-8. **Compatibility and security evidence.** Build a supported/partial/unsupported/unsafe compatibility matrix; validate untrusted XAML behavior, diagnostics, teardown and Linux/Windows builds. Run the broader audits here, against a stable implementation.
+7. **Backend conformance.** Add Skia pixel tests for transforms, clipping, GridView overflow and short viewports; verify transformed pointer targeting and real desktop behavior. Avalonia is the current Linux rendering toolkit, not the authority for WCL semantics.
+8. **Compatibility and security evidence.** Build a supported/partial/unsupported/unsafe compatibility matrix; validate untrusted XAML behavior, diagnostics, teardown and the supported Linux desktop stack. Run the broader audits here, against a stable implementation.
 9. **Public API and application hosting.** Only after the Runtime and feature boundaries settle: freeze the C# surface, implement the Kotlin/Native loader and Application/UI/Host ABI, then build the Designer ↔ WCL versioned bridge. The Linux ABI POC is not a loader implementation.
 
-The responsive-layout 640×360 → 240×360 Skia regression already passes, but the original desktop Preview Host sample still needs manual confirmation. Kotlin/Native hosting remains a later integration milestone; foreign-window embedding is not planned.
+The responsive-layout 640×360 → 240×360 Skia regression already passes, but the original Linux desktop Preview Host sample still needs manual confirmation. Kotlin/Native hosting remains a later integration milestone; foreign-window embedding is not planned.
 
 ## Verification commands
 

@@ -1,6 +1,6 @@
 using Wcl.IR;
 
-namespace Wcl.Avalonia;
+namespace Wcl.Render;
 
 /// <summary>Bounds the complete IR graph before recursive backend materialization begins.</summary>
 internal static class WclBuildTreeValidator

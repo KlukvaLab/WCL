@@ -4,7 +4,7 @@ using Avalonia.VisualTree;
 using Avalonia.Threading;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -30,7 +30,7 @@ public sealed class WclItemsControlTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
         var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
         Assert.Equal(3, native.Items.Count);
         Assert.Equal("First item", native.Items[0]);
@@ -65,7 +65,7 @@ public sealed class WclItemsControlTests
         Application.Current!.Styles.Add(theme);
         try
         {
-            var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+            var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
             var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
             Assert.Equal(2, native.Items.Count);
 
@@ -117,11 +117,11 @@ public sealed class WclItemsControlTests
             """;
 
         var missingException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missing)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(missing)));
         var duplicateException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(duplicate)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(duplicate)));
         var unnamedException = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(unnamed)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(unnamed)));
 
         Assert.Contains("exactly one ItemsPresenter; found 0", missingException.Message, StringComparison.Ordinal);
         Assert.Contains("exactly one ItemsPresenter; found 2", duplicateException.Message, StringComparison.Ordinal);
@@ -138,7 +138,7 @@ public sealed class WclItemsControlTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("only inside an ItemsControl or ListView ControlTemplate", exception.Message, StringComparison.Ordinal);
     }
@@ -155,7 +155,7 @@ public sealed class WclItemsControlTests
             </Window>
             """;
 
-        var window = new WclAvaloniaBuilder().BuildWindow(WclXamlParser.Parse(xaml));
+        var window = new WclRenderBuilder().BuildWindow(WclXamlParser.Parse(xaml));
         var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
         Assert.Equal(2, native.Items.Count);
         Assert.Equal("One", native.Items[0]);
@@ -174,7 +174,7 @@ public sealed class WclItemsControlTests
         model.Entries.Add("Alpha");
         model.Entries.Add("Beta");
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
         Assert.Equal(new[] { "Alpha", "Beta" }, native.Items.Cast<string>());
 
@@ -207,7 +207,7 @@ public sealed class WclItemsControlTests
         model.Entries.Add(new ItemTemplatePerson("Ada"));
         model.Entries.Add(new ItemTemplatePerson("Grace"));
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
         Assert.Equal(2, native.Items.Count);
         Assert.IsType<ItemTemplatePerson>(native.Items[0]);
@@ -251,8 +251,8 @@ public sealed class WclItemsControlTests
         model.Entries.Add("unmatched");
         model.Entries.Add(new SelectorPuppy());
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeItemsControl = Assert.IsAssignableFrom<WclItemsControl>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var selector = Assert.IsAssignableFrom<WclDataTemplate>(runtimeItemsControl.ItemTemplate);
 
@@ -278,7 +278,7 @@ public sealed class WclItemsControlTests
             """;
 
         var exception = Assert.Throws<WclException>(() =>
-            new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
 
         Assert.Contains("cannot both be declared", exception.Message, StringComparison.Ordinal);
     }
@@ -306,7 +306,7 @@ public sealed class WclItemsControlTests
         model.Entries.Add(new ItemTemplatePerson("Ada"));
         model.Entries.Add(new ItemTemplatePerson("Grace"));
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
         Assert.Equal(2, native.Items.Count);
         Assert.IsType<ItemTemplatePerson>(native.Items[0]);
@@ -332,9 +332,9 @@ public sealed class WclItemsControlTests
         var model = new ItemTemplateModel();
         model.Entries.Add(new ItemTemplatePerson("Ada", "Mathematician"));
 
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         var native = Assert.IsType<Wcl.Controls.WclItemsControl>(window.Content);
-        var itemVisual = Assert.IsType<WclAvaloniaPresenter>(native.ItemTemplate!.Build(native.Items[0]));
+        var itemVisual = Assert.IsType<WclRenderPresenter>(native.ItemTemplate!.Build(native.Items[0]));
         var panel = Assert.IsType<WclStackPanel>(itemVisual.RuntimeRoot);
         Assert.Equal(2, panel.Children.Count);
         Assert.Equal("Ada", Assert.IsAssignableFrom<WclTextBlock>(panel.Children[0]).Text);
@@ -378,9 +378,9 @@ public sealed class WclItemsControlTests
             </Window>
             """;
 
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidType)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidProperty)));
-        Assert.Throws<WclException>(() => new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(binding)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidType)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(invalidProperty)));
+        Assert.Throws<WclException>(() => new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(binding)));
     }
 
     [Fact]

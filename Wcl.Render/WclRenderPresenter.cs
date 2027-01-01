@@ -12,7 +12,7 @@ using Avalonia.VisualTree;
 using System.Globalization;
 using Wcl.Runtime;
 
-namespace Wcl.Avalonia;
+namespace Wcl.Render;
 
 internal static class WclAvaloniaRuntimeLifetime
 {
@@ -133,7 +133,7 @@ internal static class WclAvaloniaRuntimeLifetime
 /// Avalonia host for a WCL-owned layout tree. Native Avalonia controls provide leaf
 /// measurement and rendering; WCL panels decide the geometry and cell placement.
 /// </summary>
-public sealed class WclAvaloniaPresenter : Panel
+public sealed class WclRenderPresenter : Panel
 {
     private readonly WclPanel _runtimeRoot;
     private WclFocusManager? _runtimeFocusManager;
@@ -143,7 +143,7 @@ public sealed class WclAvaloniaPresenter : Panel
     private TopLevel? _focusEventRoot;
     private readonly Dictionary<long, HashSet<FrameworkElement>> _runtimePointerOverElementsById = new();
 
-    internal WclAvaloniaPresenter(WclPanel runtimeRoot, IReadOnlyList<Control> nativeControls)
+    internal WclRenderPresenter(WclPanel runtimeRoot, IReadOnlyList<Control> nativeControls)
     {
         _runtimeRoot = runtimeRoot ?? throw new ArgumentNullException(nameof(runtimeRoot));
         WclAvaloniaControlSync.RegisterNativeControl(_runtimeRoot, this);
@@ -177,7 +177,7 @@ public sealed class WclAvaloniaPresenter : Panel
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (Parent is WclAvaloniaPresenter || _runtimeFocusManager is not null)
+        if (Parent is WclRenderPresenter || _runtimeFocusManager is not null)
             return;
 
         _focusEventRoot = TopLevel.GetTopLevel(this);
@@ -617,7 +617,7 @@ public sealed class WclAvaloniaPresenter : Panel
         // measured by its ancestor's WCL layout tree. Measuring its RuntimeRoot
         // again from Avalonia can overwrite the correct width constraint with a
         // stale native constraint and undo text wrapping after a window resize.
-        if (Parent is WclAvaloniaPresenter)
+        if (Parent is WclRenderPresenter)
             return availableSize;
 
         // Avalonia may measure Window content with an infinite constraint before
@@ -645,12 +645,12 @@ public sealed class WclAvaloniaPresenter : Panel
         // already arranged. Keep nested presenters in the same viewport coordinate
         // space as the WCL tree; arranging the runtime root again here would reset
         // its child coordinates and apply the panel's margin a second time.
-        if (Parent is not WclAvaloniaPresenter)
+        if (Parent is not WclRenderPresenter)
             _runtimeRoot.Arrange(new WclRect(0, 0, finalSize.Width, finalSize.Height));
 
         foreach (var child in _runtimeRoot.VisualChildren.OfType<FrameworkElement>())
         {
-            if (WclAvaloniaControlSync.TryGetRegisteredNativeControl(child) is WclAvaloniaPresenter nestedPresenter)
+            if (WclAvaloniaControlSync.TryGetRegisteredNativeControl(child) is WclRenderPresenter nestedPresenter)
                 nestedPresenter.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
         }
         if (_showingRuntimeKeyTips)
@@ -1974,7 +1974,7 @@ internal static class WclAvaloniaControlSync
         target.IsHitTestVisible = source.IsHitTestVisible;
         // The root presenter is the window content viewport and must always clip
         // overflow, independently of the root Runtime element's own clip setting.
-        target.ClipToBounds = target is WclAvaloniaPresenter || source.ClipToBounds;
+        target.ClipToBounds = target is WclRenderPresenter || source.ClipToBounds;
         target.Opacity = source.Opacity;
         target.RenderTransform = source.RenderTransform is null ? null : ToAvaloniaTransform(source.RenderTransform);
         target.RenderTransformOrigin = new RelativePoint(source.RenderTransformOrigin.X, source.RenderTransformOrigin.Y, RelativeUnit.Relative);

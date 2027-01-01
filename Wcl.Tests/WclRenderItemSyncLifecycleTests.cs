@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.Threading;
 using Avalonia.Controls;
 using Avalonia.Threading;
-using Wcl.Avalonia;
+using Wcl.Render;
 using Wcl.Controls;
 using Wcl.Parser;
 using Wcl.Runtime;
@@ -13,9 +13,9 @@ using Xunit;
 namespace Wcl.Tests;
 
 [Collection(AvaloniaHeadlessCollection.Name)]
-public sealed class WclAvaloniaItemSyncLifecycleTests
+public sealed class WclRenderItemSyncLifecycleTests
 {
-    public WclAvaloniaItemSyncLifecycleTests(AvaloniaHeadlessFixture fixture) => _ = fixture;
+    public WclRenderItemSyncLifecycleTests(AvaloniaHeadlessFixture fixture) => _ = fixture;
 
     [Theory]
     [InlineData("ItemsControl")]
@@ -28,8 +28,8 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
         var model = new ItemsModel();
         var initialItem = new TrackingItem("initial");
         model.Items.Add(initialItem);
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var nativeItems = Assert.Single(presenter.Children.OfType<ItemsControl>());
         var wasAttached = false;
         var wasDetached = false;
@@ -104,9 +104,9 @@ public sealed class WclAvaloniaItemSyncLifecycleTests
     [Fact]
     public void RuntimeProxyRejectsWorkerThreadMutationBeforeNativeSynchronization()
     {
-        var window = new WclAvaloniaBuilder().BuildRuntimeWindow(
+        var window = new WclRenderBuilder().BuildRuntimeWindow(
             WclXamlParser.Parse("<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><StackPanel><TextBlock Text=\"before\" /></StackPanel></Window>"));
-        var presenter = Assert.IsType<WclAvaloniaPresenter>(window.Content);
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
         var runtimeText = Assert.Single(presenter.RuntimeRoot.VisualChildren.OfType<WclTextBlock>());
         var nativeText = Assert.Single(presenter.Children.OfType<TextBlock>());
 
