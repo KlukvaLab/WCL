@@ -804,6 +804,61 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void ThemeGalleryRemainsScrollableAtMaximumTextScale()
+    {
+        var samplePath = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "../../../../Wcl.PreviewHost/Samples/ThemeGallery.xaml"));
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.SetFontFamily(application, null);
+        WclTheme.SetTextScale(application, WclTypography.MaximumTextScale);
+        var window = new WclRenderBuilder(
+                applicationResources: WclTheme.CreateRuntimeResources(WclTypography.MaximumTextScale))
+            .BuildRuntimeWindow(WclXamlParser.ParseFile(samplePath));
+        window.Width = 360;
+        window.Height = 420;
+        window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var galleryTitle = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "WCL theme gallery");
+            var bodyCopy = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text?.StartsWith("A single surface", StringComparison.Ordinal) == true);
+            Assert.Equal(56, galleryTitle.FontSize);
+            Assert.Equal(72, galleryTitle.LineHeight);
+            Assert.Equal(TextWrapping.Wrap, galleryTitle.TextWrapping);
+            Assert.True(galleryTitle.Bounds.Height >= 144,
+                $"The gallery title should wrap at 200% instead of clipping: height={galleryTitle.Bounds.Height}.");
+            Assert.Equal(28, bodyCopy.FontSize);
+            Assert.Equal(40, bodyCopy.LineHeight);
+
+            var scrollViewer = Assert.Single(window.GetVisualDescendants().OfType<WclScrollViewer>());
+            scrollViewer.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(ScrollBarVisibility.Disabled, scrollViewer.HorizontalScrollBarVisibility);
+            Assert.Equal(ScrollBarVisibility.Auto, scrollViewer.VerticalScrollBarVisibility);
+            Assert.True(scrollViewer.Extent.Height > scrollViewer.Viewport.Height,
+                "At 200% scale the gallery should remain vertically scrollable.");
+            Assert.True(scrollViewer.Extent.Width <= scrollViewer.Viewport.Width + 1,
+                $"At 200% scale the gallery overflows horizontally: extent={scrollViewer.Extent.Width}, viewport={scrollViewer.Viewport.Width}.");
+        }
+        finally
+        {
+            WclTheme.SetTextScale(application, 1.0);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
     public void PaletteRejectsUnknownThemeVariant()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => WclPalette.For((WclThemeVariant)99));

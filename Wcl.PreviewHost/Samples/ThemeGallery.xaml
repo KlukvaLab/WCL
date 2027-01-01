@@ -6,7 +6,7 @@
                   HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
             <StackPanel Spacing="4">
-                <TextBlock Text="WCL theme gallery"
+                <TextBlock Text="WCL theme gallery" TextWrapping="Wrap"
                            FontSize="{StaticResource Wcl.TypeRamp.Title.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.Title.LineHeight}"
                            FontWeight="{StaticResource Wcl.TypeRamp.Title.FontWeight}" />
