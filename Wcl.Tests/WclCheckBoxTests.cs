@@ -88,12 +88,12 @@ public sealed class WclCheckBoxTests
 
         var defaultSurface = Assert.Single(native[0].GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
         var customSurface = Assert.Single(native[1].GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
-        Assert.Equal(new Thickness(4, 0), defaultSurface.Margin);
-        Assert.Equal(new Thickness(4, 0), customSurface.Margin);
-        Assert.Equal(4, defaultSurface.Bounds.X);
-        Assert.Equal(native[0].Bounds.Width - 8, defaultSurface.Bounds.Width);
-        Assert.Equal(4, customSurface.Bounds.X);
-        Assert.Equal(native[1].Bounds.Width - 8, customSurface.Bounds.Width);
+        Assert.Equal(new Thickness(8, 0), defaultSurface.Margin);
+        Assert.Equal(new Thickness(8, 0), customSurface.Margin);
+        Assert.Equal(8, defaultSurface.Bounds.X);
+        Assert.Equal(native[0].Bounds.Width - 16, defaultSurface.Bounds.Width);
+        Assert.Equal(8, customSurface.Bounds.X);
+        Assert.Equal(native[1].Bounds.Width - 16, customSurface.Bounds.Width);
 
         window.Close();
     }

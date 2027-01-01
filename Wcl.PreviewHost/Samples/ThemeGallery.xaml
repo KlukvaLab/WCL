@@ -103,6 +103,10 @@
                     <ListViewItem Content="Selected item" />
                     <ListViewItem Content="Third item" />
                     <ListViewItem Content="Disabled item" IsEnabled="False" />
+                    <ListViewItem Content="Fifth item" />
+                    <ListViewItem Content="Sixth item" />
+                    <ListViewItem Content="Seventh item" />
+                    <ListViewItem Content="Eighth item" />
                 </ListView>
             </StackPanel>
 

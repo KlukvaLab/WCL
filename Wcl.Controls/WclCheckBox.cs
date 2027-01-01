@@ -6,7 +6,7 @@ namespace Wcl.Controls;
 public sealed class WclCheckBox : CheckBox
 {
     /// <summary>Default horizontal space between a CheckBox interaction outline and its row edges.</summary>
-    public const double DefaultHorizontalInset = 4;
+    public const double DefaultHorizontalInset = 8;
 
     protected override Type StyleKeyOverride => typeof(WclCheckBox);
 }
