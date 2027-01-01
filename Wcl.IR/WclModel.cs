@@ -110,6 +110,15 @@ public sealed record WclVisualStateGroupDefinition(
 public sealed record WclVisualStateDefinition(
     string Name,
     IReadOnlyList<WclVisualStateSetterDefinition> Setters,
+    WclSourceLocation Source)
+{
+    public WclAdaptiveTriggerDefinition? AdaptiveTrigger { get; init; }
+}
+
+/// <summary>Data-only minimum window-size trigger for a visual state.</summary>
+public sealed record WclAdaptiveTriggerDefinition(
+    double MinWindowWidth,
+    double MinWindowHeight,
     WclSourceLocation Source);
 
 public sealed record WclVisualStateSetterDefinition(

@@ -80,6 +80,94 @@ public sealed class VisualStateParserTests
     }
 
     [Fact]
+    public void ParsesAdaptiveTriggerMinimumWindowDimensionsIntoIr()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="WindowWidthStates">
+                            <VisualState x:Name="Compact">
+                                <VisualState.StateTriggers>
+                                    <AdaptiveTrigger MinWindowWidth="0" />
+                                </VisualState.StateTriggers>
+                            </VisualState>
+                            <VisualState x:Name="Expanded">
+                                <VisualState.StateTriggers>
+                                    <AdaptiveTrigger MinWindowWidth="1008" MinWindowHeight="600" />
+                                </VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="Content.Margin" Value="24" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </Grid>
+            </Window>
+            """;
+
+        var group = Assert.Single(WclXamlParser.Parse(xaml).Root.Children[0].VisualStateGroups!.Groups);
+        Assert.Equal(0, group.States[0].AdaptiveTrigger!.MinWindowWidth);
+        Assert.Equal(0, group.States[0].AdaptiveTrigger!.MinWindowHeight);
+        Assert.Equal(1008, group.States[1].AdaptiveTrigger!.MinWindowWidth);
+        Assert.Equal(600, group.States[1].AdaptiveTrigger!.MinWindowHeight);
+        Assert.True(group.States[1].AdaptiveTrigger!.Source.Line > 0);
+        Assert.Equal("Content.Margin", Assert.Single(group.States[1].Setters).Target);
+    }
+
+    [Theory]
+    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger /></VisualState.StateTriggers></VisualState>", "requires MinWindowWidth")]
+    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth=\"-1\" /></VisualState.StateTriggers></VisualState>", "between 0 and 32768")]
+    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth=\"NaN\" /></VisualState.StateTriggers></VisualState>", "between 0 and 32768")]
+    [InlineData("<VisualState x:Name=\"Compact\"><VisualState.StateTriggers><AdaptiveTrigger MinWidth=\"640\" /></VisualState.StateTriggers></VisualState>", "MinWindowWidth or MinWindowHeight")]
+    public void RejectsMalformedAdaptiveTriggerDeclarations(string visualStateMarkup, string expectedMessage)
+    {
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="WindowWidthStates">
+                            <VisualState x:Name="Baseline">
+                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                            </VisualState>
+                            {{visualStateMarkup}}
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RejectsAdaptiveTriggerGroupWithoutAnAlwaysActiveBaseline()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="WindowWidthStates">
+                            <VisualState x:Name="Wide">
+                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="641" /></VisualState.StateTriggers>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+        Assert.Contains("exactly one baseline state", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void CompatibilityRegistryAcceptsVisualStateGroupsOnTemplateVisualRoot()
     {
         var root = WclXamlParser.Parse(Prefix).Root.Children[0]

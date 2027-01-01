@@ -648,11 +648,25 @@ public static class WclXamlParser
 
                 var setters = new List<WclVisualStateSetterDefinition>();
                 var setterTargets = new HashSet<string>(StringComparer.Ordinal);
+                WclAdaptiveTriggerDefinition? adaptiveTrigger = null;
+                var stateTriggersSeen = false;
+                var stateSettersSeen = false;
                 foreach (var setterCollection in stateElement.Elements())
                 {
-                    EnsurePresentationElement(setterCollection, "VisualState.Setters");
+                    EnsurePresentationElement(setterCollection, "VisualState.Setters or VisualState.StateTriggers");
+                    if (setterCollection.Name.LocalName == "VisualState.StateTriggers")
+                    {
+                        if (stateTriggersSeen)
+                            throw new WclException("VisualState.StateTriggers can be declared only once.", GetLocation(setterCollection));
+                        stateTriggersSeen = true;
+                        adaptiveTrigger = ParseAdaptiveTrigger(setterCollection);
+                        continue;
+                    }
                     if (setterCollection.Name.LocalName != "VisualState.Setters")
-                        throw new WclException("VisualState supports only the VisualState.Setters property element.", GetLocation(setterCollection));
+                        throw new WclException("VisualState supports only the VisualState.Setters and VisualState.StateTriggers property elements.", GetLocation(setterCollection));
+                    if (stateSettersSeen)
+                        throw new WclException("VisualState.Setters can be declared only once.", GetLocation(setterCollection));
+                    stateSettersSeen = true;
                     EnsurePropertyElementHasNoAttributesOrText(setterCollection, "VisualState.Setters");
                     foreach (var setterElement in setterCollection.Elements())
                     {
@@ -685,12 +699,61 @@ public static class WclXamlParser
                 }
                 if (stateElement.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
                     throw new WclException("VisualState cannot contain text.", GetLocation(stateElement));
-                states.Add(new WclVisualStateDefinition(stateName, setters, GetLocation(stateElement)));
+                states.Add(new WclVisualStateDefinition(stateName, setters, GetLocation(stateElement))
+                {
+                    AdaptiveTrigger = adaptiveTrigger
+                });
+            }
+            var adaptiveStates = states.Where(state => state.AdaptiveTrigger is not null).ToArray();
+            if (adaptiveStates.Length > 0)
+            {
+                var fallbackStates = adaptiveStates.Where(state =>
+                    state.AdaptiveTrigger!.MinWindowWidth == 0 && state.AdaptiveTrigger.MinWindowHeight == 0).ToArray();
+                if (fallbackStates.Length != 1)
+                    throw new WclException(
+                        "A VisualStateGroup with AdaptiveTrigger requires exactly one baseline state with MinWindowWidth=\"0\" and MinWindowHeight=\"0\".",
+                        groupElement is null ? source : GetLocation(groupElement));
+                var duplicateTriggers = adaptiveStates
+                    .GroupBy(state => (state.AdaptiveTrigger!.MinWindowWidth, state.AdaptiveTrigger.MinWindowHeight))
+                    .FirstOrDefault(group => group.Count() > 1);
+                if (duplicateTriggers is not null)
+                    throw new WclException("AdaptiveTrigger minimum window-size combinations must be unique within a VisualStateGroup.", duplicateTriggers.First().Source);
             }
             groups.Add(new WclVisualStateGroupDefinition(groupName, states, GetLocation(groupElement)) { GeneratedDuration = generatedDuration });
         }
 
         return new WclVisualStateGroupsDefinition(groups, source);
+    }
+
+    private static WclAdaptiveTriggerDefinition ParseAdaptiveTrigger(XElement propertyElement)
+    {
+        var source = GetLocation(propertyElement);
+        EnsurePropertyElementHasNoAttributesOrText(propertyElement, "VisualState.StateTriggers");
+        var triggers = propertyElement.Elements().ToArray();
+        if (triggers.Length != 1 || triggers[0].Name.NamespaceName != PresentationNamespace ||
+            triggers[0].Name.LocalName != "AdaptiveTrigger")
+            throw new WclException("VisualState.StateTriggers supports exactly one AdaptiveTrigger in this WCL subset.", source);
+
+        var trigger = triggers[0];
+        double? minWidth = null;
+        double? minHeight = null;
+        foreach (var attribute in trigger.Attributes())
+        {
+            if (attribute.IsNamespaceDeclaration) continue;
+            if (attribute.Name.NamespaceName.Length != 0 ||
+                attribute.Name.LocalName is not ("MinWindowWidth" or "MinWindowHeight"))
+                throw new WclException($"AdaptiveTrigger attribute '{attribute.Name}' is not supported; use MinWindowWidth or MinWindowHeight.", GetLocation(attribute));
+            if (!double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+                !double.IsFinite(value) || value < 0 || value > 32768)
+                throw new WclException($"AdaptiveTrigger.{attribute.Name.LocalName} must be a finite value between 0 and 32768 epx.", GetLocation(attribute));
+            if (attribute.Name.LocalName == "MinWindowWidth") minWidth = value;
+            else minHeight = value;
+        }
+        if (minWidth is null && minHeight is null)
+            throw new WclException("AdaptiveTrigger requires MinWindowWidth and/or MinWindowHeight.", GetLocation(trigger));
+        if (trigger.Elements().Any() || trigger.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+            throw new WclException("AdaptiveTrigger must be empty and specify minimum dimensions as attributes.", GetLocation(trigger));
+        return new WclAdaptiveTriggerDefinition(minWidth ?? 0, minHeight ?? 0, GetLocation(trigger));
     }
 
     private static void EnsurePresentationElement(XElement element, string expected)

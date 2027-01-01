@@ -11,6 +11,10 @@ using Wcl.Controls;
 using Wcl.Theme;
 using Wcl.Parser;
 using Wcl.Render;
+using WclRuntimeGrid = Wcl.Runtime.WclGrid;
+using WclRuntimeScrollViewer = Wcl.Runtime.WclScrollViewer;
+using WclRuntimeVisualStateManager = Wcl.Runtime.WclVisualStateManager;
+using WclRuntimeThickness = Wcl.Runtime.WclThickness;
 using Xunit;
 
 namespace Wcl.Tests;
@@ -538,6 +542,15 @@ public sealed class WclThemeTests
         var document = WclXamlParser.ParseFile(samplePath);
         var window = new WclRenderBuilder(applicationResources: WclTheme.RuntimeResources).BuildRuntimeWindow(document);
         window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var rootPresenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var rootGrid = Assert.IsType<WclRuntimeGrid>(rootPresenter.RuntimeRoot);
+        var responsiveGroup = Assert.Single(WclRuntimeVisualStateManager.GetVisualStateGroups(rootGrid).Groups);
+        var pageScrollViewer = Assert.Single(rootGrid.VisualChildren.OfType<WclRuntimeScrollViewer>());
+        Assert.Equal("Comfortable", responsiveGroup.CurrentState?.Name);
+        Assert.Equal(new WclRuntimeThickness(24, 10, 40, 10), pageScrollViewer.Padding);
 
         var nativeControls = window.GetVisualDescendants().OfType<Control>().ToArray();
         Assert.Contains(nativeControls, control => control is WclButton);
@@ -578,7 +591,12 @@ public sealed class WclThemeTests
 
         try
         {
+            var rootPresenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var rootGrid = Assert.IsType<WclRuntimeGrid>(rootPresenter.RuntimeRoot);
+            var responsiveGroup = Assert.Single(WclRuntimeVisualStateManager.GetVisualStateGroups(rootGrid).Groups);
             var scrollViewer = Assert.Single(window.GetVisualDescendants().OfType<WclScrollViewer>());
+            Assert.Equal("Compact", responsiveGroup.CurrentState?.Name);
+            Assert.Equal(new Thickness(12, 10, 28, 10), scrollViewer.Padding);
             scrollViewer.ApplyTemplate();
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
@@ -619,6 +637,14 @@ public sealed class WclThemeTests
                 "The content viewport should follow a wider window instead of retaining a stale fixed width.");
             Assert.True(scrollViewer.Extent.Width <= scrollViewer.Viewport.Width + 1,
                 $"The resized gallery overflows horizontally: extent={scrollViewer.Extent.Width}, viewport={scrollViewer.Viewport.Width}.");
+            Assert.Equal("Comfortable", responsiveGroup.CurrentState?.Name);
+            Assert.Equal(new Thickness(24, 10, 40, 10), scrollViewer.Padding);
+
+            window.Width = 500;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Compact", responsiveGroup.CurrentState?.Name);
+            Assert.Equal(new Thickness(12, 10, 28, 10), scrollViewer.Padding);
         }
         finally
         {

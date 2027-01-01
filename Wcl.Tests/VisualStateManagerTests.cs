@@ -31,6 +31,63 @@ public sealed class VisualStateManagerTests
     }
 
     [Fact]
+    public void AdaptiveStatesCanTargetAnOrdinaryPageRootAndChooseHighestMatchingBreakpoint()
+    {
+        var root = new WclGrid();
+        var content = new WclTextBlock { Name = "Content" };
+        root.AddChild(content);
+        var group = new WclVisualStateGroup("WindowWidthStates");
+        var compact = new WclVisualState("Compact", new WclAdaptiveTrigger(0, 0));
+        compact.AddSetter(WclVisualStateManager.Setter<FrameworkElement, double>(
+            "Content", FrameworkElement.WidthProperty, 240));
+        var medium = new WclVisualState("Medium", new WclAdaptiveTrigger(641, 0));
+        medium.AddSetter(WclVisualStateManager.Setter<FrameworkElement, double>(
+            "Content", FrameworkElement.WidthProperty, 480));
+        var large = new WclVisualState("Large", new WclAdaptiveTrigger(1008, 0));
+        large.AddSetter(WclVisualStateManager.Setter<FrameworkElement, double>(
+            "Content", FrameworkElement.WidthProperty, 900));
+        group.AddState(compact);
+        group.AddState(medium);
+        group.AddState(large);
+        WclVisualStateManager.GetVisualStateGroups(root).Add(group);
+
+        WclVisualStateManager.UpdateAdaptiveStates(root, 640, 800);
+        Assert.Same(compact, group.CurrentState);
+        Assert.Equal(240, content.Width);
+
+        WclVisualStateManager.UpdateAdaptiveStates(root, 900, 800);
+        Assert.Same(medium, group.CurrentState);
+        Assert.Equal(480, content.Width);
+
+        WclVisualStateManager.UpdateAdaptiveStates(root, 1280, 800);
+        Assert.Same(large, group.CurrentState);
+        Assert.Equal(900, content.Width);
+
+        WclVisualStateManager.UpdateAdaptiveStates(root, 500, 800);
+        Assert.Same(compact, group.CurrentState);
+        Assert.Equal(240, content.Width);
+    }
+
+    [Fact]
+    public void AdaptiveTriggerRequiresBothMinimumDimensionsWhenBothAreSpecified()
+    {
+        var root = new WclGrid();
+        var content = new WclTextBlock { Name = "Content" };
+        root.AddChild(content);
+        var group = new WclVisualStateGroup("WindowSizeStates");
+        var baseline = new WclVisualState("Baseline", new WclAdaptiveTrigger(0, 0));
+        var tablet = new WclVisualState("Tablet", new WclAdaptiveTrigger(641, 600));
+        group.AddState(baseline);
+        group.AddState(tablet);
+        WclVisualStateManager.GetVisualStateGroups(root).Add(group);
+
+        WclVisualStateManager.UpdateAdaptiveStates(root, 900, 599);
+        Assert.Same(baseline, group.CurrentState);
+        WclVisualStateManager.UpdateAdaptiveStates(root, 900, 600);
+        Assert.Same(tablet, group.CurrentState);
+    }
+
+    [Fact]
     public void GeneratedDurationIsStoredAndRejectsOutOfRangeValues()
     {
         var group = new WclVisualStateGroup("CommonStates");

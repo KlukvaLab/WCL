@@ -505,6 +505,191 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void RuntimeRootAdaptiveTriggersFollowWindowClientSize()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    Width="500" Height="400">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="WindowWidthStates">
+                            <VisualState x:Name="Compact">
+                                <VisualState.StateTriggers>
+                                    <AdaptiveTrigger MinWindowWidth="0" />
+                                </VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="Content.Margin" Value="12" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Expanded">
+                                <VisualState.StateTriggers>
+                                    <AdaptiveTrigger MinWindowWidth="641" />
+                                </VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="Content.Margin" Value="24" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <Border x:Name="Content"><TextBlock Text="Adaptive page content" /></Border>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+            var content = Assert.IsAssignableFrom<WclBorder>(Assert.Single(grid.VisualChildren));
+            var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(grid).Groups);
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(12), content.Margin);
+
+            window.Width = 640;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(640, window.ClientSize.Width);
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(12), content.Margin);
+
+            window.Width = 641;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(641, window.ClientSize.Width);
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(24), content.Margin);
+
+            window.Width = 900;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(24), content.Margin);
+
+            window.Width = 500;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(new WclThickness(12), content.Margin);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsAdaptiveTriggersOnNestedPageElementsInsteadOfIgnoringThem()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Border>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="NestedWindowWidthStates">
+                                <VisualState x:Name="Baseline">
+                                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                                </VisualState>
+                                <VisualState x:Name="Wide">
+                                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="641" /></VisualState.StateTriggers>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("only on the Window content root", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("nested elements", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsAdaptiveTriggersInsideDataTemplatesUntilWindowScopeIsAvailable()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <ItemsControl>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border>
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="ItemWidthStates">
+                                            <VisualState x:Name="Baseline">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                                            </VisualState>
+                                            <VisualState x:Name="Wide">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="641" /></VisualState.StateTriggers>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("only on the Window content root", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("template/data-template roots", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsAdaptiveTriggersInsideControlTemplatesUntilWindowScopeIsAvailable()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Button>
+                        <Button.Template>
+                            <ControlTemplate>
+                                <Border>
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="WindowWidthStates">
+                                            <VisualState x:Name="Baseline">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                                            </VisualState>
+                                            <VisualState x:Name="Wide">
+                                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="641" /></VisualState.StateTriggers>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains("Window content root", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsUnsupportedVisualStateSetterPropertyWithSourceLocation()
     {
         const string xaml = """

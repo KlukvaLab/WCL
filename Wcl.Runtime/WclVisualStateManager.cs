@@ -1,18 +1,39 @@
 namespace Wcl.Runtime;
 
-/// <summary>A named visual state with optional dependency-property setters.</summary>
+/// <summary>Minimum effective window dimensions required to activate an adaptive visual state.</summary>
+public sealed record WclAdaptiveTrigger
+{
+    public WclAdaptiveTrigger(double minWindowWidth = 0, double minWindowHeight = 0)
+    {
+        if (!double.IsFinite(minWindowWidth) || minWindowWidth is < 0 or > 32768)
+            throw new ArgumentOutOfRangeException(nameof(minWindowWidth));
+        if (!double.IsFinite(minWindowHeight) || minWindowHeight is < 0 or > 32768)
+            throw new ArgumentOutOfRangeException(nameof(minWindowHeight));
+        MinWindowWidth = minWindowWidth;
+        MinWindowHeight = minWindowHeight;
+    }
+
+    public double MinWindowWidth { get; }
+    public double MinWindowHeight { get; }
+    public bool IsActive(double windowWidth, double windowHeight) =>
+        windowWidth >= MinWindowWidth && windowHeight >= MinWindowHeight;
+}
+
+/// <summary>A named visual state with optional adaptive trigger and dependency-property setters.</summary>
 public sealed class WclVisualState
 {
     private readonly Thread _ownerThread = Thread.CurrentThread;
     private readonly List<WclVisualStateSetter> _setters = new();
 
-    public WclVisualState(string name)
+    public WclVisualState(string name, WclAdaptiveTrigger? adaptiveTrigger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
+        AdaptiveTrigger = adaptiveTrigger;
     }
 
     public string Name { get; }
+    public WclAdaptiveTrigger? AdaptiveTrigger { get; }
     public IReadOnlyList<WclVisualStateSetter> Setters
     {
         get { VerifyAccess(); return Array.AsReadOnly(_setters.ToArray()); }
@@ -234,11 +255,22 @@ public sealed class WclVisualStateGroup
         _owner = collection;
     }
 
-    internal void SetCurrentState(WclVisualState state, WclControl control)
+    internal WclVisualState? SelectAdaptiveState(double windowWidth, double windowHeight)
+    {
+        VerifyAccess();
+        return _states
+            .Where(state => state.AdaptiveTrigger is { } trigger && trigger.IsActive(windowWidth, windowHeight))
+            .OrderByDescending(state => state.AdaptiveTrigger!.MinWindowWidth)
+            .ThenByDescending(state => state.AdaptiveTrigger!.MinWindowHeight)
+            .FirstOrDefault();
+    }
+
+    internal void SetCurrentState(WclVisualState state)
     {
         VerifyAccess();
         state.VerifyAccess();
-        control.VerifyAccess();
+        var root = _owner?.Root ?? throw new InvalidOperationException("Visual state group must be attached to a visual root before changing state.");
+        root.VerifyAccess();
         if (_isTransitioning)
             throw new InvalidOperationException(
                 $"Visual state group '{Name}' cannot start a nested transition while another transition is in progress.");
@@ -246,11 +278,6 @@ public sealed class WclVisualStateGroup
             throw new InvalidOperationException("The state does not belong to this group.");
         if (ReferenceEquals(CurrentState, state))
             return;
-
-        if (control.Template is null)
-            throw new InvalidOperationException("Visual states can be changed only on a control with an active ControlTemplate.");
-        var root = control.PresentedContent ??
-            throw new InvalidOperationException("The control has no instantiated template root.");
 
         var transition = new WclVisualStateChangedEventArgs(CurrentState, state);
         _isTransitioning = true;
@@ -361,6 +388,7 @@ public sealed class WclVisualStateGroupCollection
     }
 
     internal void VerifyAccess() => _root.VerifyAccess();
+    internal UIElement Root => _root;
 
     public IReadOnlyList<WclVisualStateGroup> Groups
     {
@@ -434,7 +462,7 @@ public static class WclVisualStateManager
 
         foreach (var group in collection.Groups)
         {
-            if (TryGoToState(control, group, stateName))
+            if (TryGoToState(group, stateName))
                 return true;
         }
         return false;
@@ -453,17 +481,56 @@ public static class WclVisualStateManager
 
         var group = collection.Groups.FirstOrDefault(candidate =>
             string.Equals(candidate.Name, groupName, StringComparison.Ordinal));
-        return group is not null && TryGoToState(control, group, stateName);
+        return group is not null && TryGoToState(group, stateName);
     }
 
-    private static bool TryGoToState(WclControl control, WclVisualStateGroup group, string stateName)
+    private static bool TryGoToState(WclVisualStateGroup group, string stateName)
     {
         var state = group.States.FirstOrDefault(candidate =>
             string.Equals(candidate.Name, stateName, StringComparison.Ordinal));
         if (state is null)
             return false;
-        group.SetCurrentState(state, control);
+        group.SetCurrentState(state);
         return true;
+    }
+
+    /// <summary>Changes a named state on any runtime visual root, including page-level layout containers.</summary>
+    public static bool GoToState(UIElement root, string groupName, string stateName)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        root.VerifyAccess();
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stateName);
+        if (!GroupsByRoot.TryGetValue(root, out var collection))
+            return false;
+        var group = collection.Groups.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, groupName, StringComparison.Ordinal));
+        if (group is null) return false;
+        var state = group.States.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, stateName, StringComparison.Ordinal));
+        if (state is null) return false;
+        group.SetCurrentState(state);
+        return true;
+    }
+
+    /// <summary>Re-evaluates all AdaptiveTrigger states attached to a root using the available Window client size.</summary>
+    public static void UpdateAdaptiveStates(UIElement root, double windowWidth, double windowHeight)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        root.VerifyAccess();
+        if (!double.IsFinite(windowWidth) || windowWidth < 0)
+            throw new ArgumentOutOfRangeException(nameof(windowWidth));
+        if (!double.IsFinite(windowHeight) || windowHeight < 0)
+            throw new ArgumentOutOfRangeException(nameof(windowHeight));
+        if (!GroupsByRoot.TryGetValue(root, out var collection))
+            return;
+
+        foreach (var group in collection.Groups)
+        {
+            var state = group.SelectAdaptiveState(windowWidth, windowHeight);
+            if (state is not null)
+                group.SetCurrentState(state);
+        }
     }
 
 }
