@@ -570,6 +570,23 @@ public sealed class WclThemeTests
         Assert.Equal(24, buttonsHeading.LineHeight);
         Assert.Equal(FontWeight.SemiBold, buttonsHeading.FontWeight);
 
+        var bodyTypography = WclTypography.TypeRamp["Text"];
+        var bodyCopy = Assert.Single(nativeControls.OfType<TextBlock>(),
+            text => text.Text?.StartsWith("A single surface", StringComparison.Ordinal) == true);
+        Assert.Equal(bodyTypography.FontSize, bodyCopy.FontSize);
+        Assert.Equal(bodyTypography.LineHeight, bodyCopy.LineHeight);
+        Assert.Equal(FontWeight.Normal, bodyCopy.FontWeight);
+
+        var bodyControls = nativeControls.OfType<TemplatedControl>()
+            .Where(control => control is WclButton or WclCheckBox or WclComboBox or WclListView or WclTextBox)
+            .ToArray();
+        Assert.NotEmpty(bodyControls);
+        Assert.All(bodyControls, control =>
+        {
+            Assert.Equal(bodyTypography.FontSize, control.FontSize);
+            Assert.Equal(FontWeight.Normal, control.FontWeight);
+        });
+
         window.Close();
     }
 

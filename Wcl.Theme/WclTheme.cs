@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using System.Runtime.CompilerServices;
 using Wcl.Controls;
 using WclResourceDictionary = Wcl.Runtime.WclResourceDictionary;
+using WclFontWeight = Wcl.Runtime.WclFontWeight;
 
 namespace Wcl.Theme;
 
@@ -55,6 +56,10 @@ public static class WclTheme
         _ = WclPalette.For(variant);
 
         var metrics = WclMetrics.Default;
+        var bodyTypography = WclTypography.TypeRamp["Text"];
+        var strongTypography = WclTypography.TypeRamp["TextStrong"];
+        var bodyFontWeight = ToAvaloniaFontWeight(bodyTypography.FontWeight);
+        var strongFontWeight = ToAvaloniaFontWeight(strongTypography.FontWeight);
         application.RequestedThemeVariant =
             variant == WclThemeVariant.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
         var themeState = ApplicationThemeStates.GetValue(application, static owner => new WclThemeState(owner));
@@ -77,7 +82,7 @@ public static class WclTheme
         application.Resources["Wcl.Selection"] = themeState.Selection;
         application.Resources["Wcl.AccentFocusRing"] = themeState.AccentFocusRing;
         application.Resources["Wcl.FontFamily"] = themeState.FontFamilyOverride ?? DefaultFontFamily;
-        application.Resources["Wcl.BodyFontSize"] = 14d;
+        application.Resources["Wcl.BodyFontSize"] = bodyTypography.FontSize;
         foreach (var (name, typography) in WclTypography.TypeRamp)
         {
             var resourcePrefix = $"Wcl.TypeRamp.{name}";
@@ -121,8 +126,8 @@ public static class WclTheme
                 Setters =
                 {
                     new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                    new Setter(TemplatedControl.FontSizeProperty, 14d),
-                    new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal)
+                    new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                    new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight)
                 }
             });
 
@@ -131,9 +136,9 @@ public static class WclTheme
                 Setters =
                 {
                     new Setter(TextBlock.FontFamilyProperty, DefaultFontFamily),
-                    new Setter(TextBlock.FontSizeProperty, 14d),
-                    new Setter(TextBlock.LineHeightProperty, 20d),
-                    new Setter(TextBlock.FontWeightProperty, FontWeight.Normal)
+                    new Setter(TextBlock.FontSizeProperty, bodyTypography.FontSize),
+                    new Setter(TextBlock.LineHeightProperty, bodyTypography.LineHeight),
+                    new Setter(TextBlock.FontWeightProperty, bodyFontWeight)
                 }
             });
 
@@ -148,8 +153,8 @@ public static class WclTheme
                     new Setter(TemplatedControl.CornerRadiusProperty, metrics.OverlayCornerRadius),
                     new Setter(TemplatedControl.PaddingProperty, new Thickness(4)),
                     new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                    new Setter(TemplatedControl.FontSizeProperty, 14d),
-                    new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal)
+                    new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                    new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight)
                 }
             });
 
@@ -170,8 +175,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.ButtonMinHeight),
                 new Setter(Layoutable.MinWidthProperty, metrics.ButtonMinWidth),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ButtonPadding),
@@ -220,8 +225,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.CheckBoxMinHeight),
                 new Setter(Layoutable.MarginProperty, metrics.CheckBoxMargin),
                 new Setter(TemplatedControl.PaddingProperty, metrics.CheckBoxPadding),
@@ -273,8 +278,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.InputMinHeight),
                 new Setter(Layoutable.MinWidthProperty, metrics.ComboBoxMinWidth),
                 new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
@@ -349,8 +354,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.MenuItemMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.MenuItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -405,8 +410,9 @@ public static class WclTheme
             {
                 Setters =
             {
-                new Setter(TextBlock.FontSizeProperty, 14d),
-                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
+                new Setter(TextBlock.FontSizeProperty, strongTypography.FontSize),
+                new Setter(TextBlock.LineHeightProperty, strongTypography.LineHeight),
+                new Setter(TextBlock.FontWeightProperty, strongFontWeight),
                 new Setter(TextBlock.ForegroundProperty, themeState.Accent)
             }
             });
@@ -426,8 +432,9 @@ public static class WclTheme
             {
                 Setters =
             {
-                new Setter(TextBlock.FontSizeProperty, 14d),
-                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
+                new Setter(TextBlock.FontSizeProperty, strongTypography.FontSize),
+                new Setter(TextBlock.LineHeightProperty, strongTypography.LineHeight),
+                new Setter(TextBlock.FontWeightProperty, strongFontWeight),
                 new Setter(TextBlock.ForegroundProperty, themeState.Foreground)
             }
             });
@@ -437,8 +444,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.ComboBoxItemMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ComboBoxItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -484,8 +491,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.BorderBrushProperty, themeState.Border),
@@ -500,8 +507,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.ComboBoxItemMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ComboBoxItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -546,8 +553,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ScrollViewerPadding)
@@ -559,8 +566,8 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
-                new Setter(TemplatedControl.FontSizeProperty, 14d),
-                new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
+                new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
+                new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.InputMinHeight),
                 new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
@@ -649,6 +656,15 @@ public static class WclTheme
 
         themeState.SetAccentColor(systemAccentColor);
     }
+
+    private static FontWeight ToAvaloniaFontWeight(WclFontWeight weight) => weight switch
+    {
+        WclFontWeight.Normal => FontWeight.Normal,
+        WclFontWeight.Medium => FontWeight.Medium,
+        WclFontWeight.SemiBold => FontWeight.SemiBold,
+        WclFontWeight.Bold => FontWeight.Bold,
+        _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Unsupported WCL font weight.")
+    };
 
     private sealed class WclThemeState
     {
