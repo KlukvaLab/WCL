@@ -19,6 +19,9 @@
     <None Include="../Wcl.PreviewHost/Samples/ResponsiveLayout.xaml"
           Link="Samples/ResponsiveLayout.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Wcl.PreviewHost/Samples/ResponsiveReflow.xaml"
+          Link="Samples/ResponsiveReflow.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Wcl.Parser/Wcl.Parser.csproj" />

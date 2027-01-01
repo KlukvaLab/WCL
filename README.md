@@ -118,14 +118,24 @@ not evaluate these groups. The values are finite effective pixels in the range 0
 at least one minimum must be specified. Each adaptive group must contain exactly one baseline state whose two
 minimum dimensions are zero. On resize, WCL evaluates the actual Window client size,
 selects the matching state with the greatest minimum width (minimum height breaks ties),
-and applies its existing typed Setter values. `ThemeGallery.xaml` uses this to switch
-its left content gutter from 12 epx to 24 epx at 641 epx; the right padding also reserves
-a 16 epx scrollbar gutter (28 epx / 40 epx total). This is intentionally a first
-page-level implementation: `AdaptiveTrigger` on nested elements and inside
-ControlTemplate/DataTemplate visual roots is rejected because those roots do not yet
-have an owning Window-size scope. Other
-trigger types, nested responsive scopes, and a complete WinUI VisualStateManager are
-not implemented.
+and applies its typed Setter values. In addition to ordinary allow-listed properties,
+page-root states can reposition direct Grid children with `Element.Grid.Row`,
+`Element.Grid.Column`, `Element.Grid.RowSpan` and `Element.Grid.ColumnSpan`. A named
+`WclGrid` can replace its track axes with `GridName.RowDefinitions` and
+`GridName.ColumnDefinitions`; values are comma-separated `Auto`, pixel, `*` or weighted
+Star tracks (for example `Auto,*,2*`), and `None` clears the definitions to the implicit
+single-track axis. Track layouts are immutable snapshots. The original declarative tracks,
+including Min/Max constraints, are retained as local values and restored when the visual
+state overlay is removed. Alternate state track strings currently specify lengths only;
+they do not specify Min/Max constraints.
+
+A responsive page can therefore switch from stacked rows to side-by-side columns without
+rebuilding its visual tree. `ThemeGallery.xaml` still uses this system only for its gutter
+change: 12 epx to 24 epx at 641 epx, with an additional 16 epx scrollbar reserve. This
+remains a first page-level implementation: `AdaptiveTrigger` on nested elements and
+inside ControlTemplate/DataTemplate visual roots is rejected because those roots do not
+yet have an owning Window-size scope. Other trigger types, nested responsive scopes,
+and a complete WinUI VisualStateManager are not implemented.
 
 Unknown elements, properties, event names, namespaces and invalid property values
 produce diagnostics with source line/column information when available. They are

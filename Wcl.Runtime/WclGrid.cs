@@ -8,14 +8,34 @@ public sealed class WclGrid : WclPanel
     private double _rowSpacing;
     private double _columnSpacing;
     private bool _isLayoutPass;
+    private bool _isApplyingRowDefinitions;
+    private bool _isApplyingColumnDefinitions;
     private readonly WclGridDefinitionCollection<WclRowDefinition> _rowDefinitions;
     private readonly WclGridDefinitionCollection<WclColumnDefinition> _columnDefinitions;
+
+    /// <summary>Dependency property used by typed visual-state setters to replace row tracks.</summary>
+    public static readonly DependencyProperty<WclGridTrackLayout?> RowDefinitionsProperty =
+        DependencyProperty<WclGridTrackLayout?>.Register<WclGrid>(
+            "RowDefinitions",
+            new PropertyMetadata<WclGridTrackLayout?>(null, propertyChanged: OnRowDefinitionsChanged));
+
+    /// <summary>Dependency property used by typed visual-state setters to replace column tracks.</summary>
+    public static readonly DependencyProperty<WclGridTrackLayout?> ColumnDefinitionsProperty =
+        DependencyProperty<WclGridTrackLayout?>.Register<WclGrid>(
+            "ColumnDefinitions",
+            new PropertyMetadata<WclGridTrackLayout?>(null, propertyChanged: OnColumnDefinitionsChanged));
+
+    private static void OnRowDefinitionsChanged(DependencyObject target, WclGridTrackLayout? _, WclGridTrackLayout? layout) =>
+        ((WclGrid)target).ApplyRowDefinitions(layout);
+
+    private static void OnColumnDefinitionsChanged(DependencyObject target, WclGridTrackLayout? _, WclGridTrackLayout? layout) =>
+        ((WclGrid)target).ApplyColumnDefinitions(layout);
 
     /// <summary>Creates an empty Grid with implicit single-cell behavior.</summary>
     public WclGrid()
     {
-        _rowDefinitions = new WclGridDefinitionCollection<WclRowDefinition>(InvalidateMeasure, EnsureDefinitionsMutable, VerifyAccess);
-        _columnDefinitions = new WclGridDefinitionCollection<WclColumnDefinition>(InvalidateMeasure, EnsureDefinitionsMutable, VerifyAccess);
+        _rowDefinitions = new WclGridDefinitionCollection<WclRowDefinition>(OnRowDefinitionsCollectionChanged, EnsureDefinitionsMutable, VerifyAccess);
+        _columnDefinitions = new WclGridDefinitionCollection<WclColumnDefinition>(OnColumnDefinitionsCollectionChanged, EnsureDefinitionsMutable, VerifyAccess);
     }
 
     /// <summary>Gets the ordered row definitions. An empty axis has one implicit Star track.</summary>
@@ -28,6 +48,52 @@ public sealed class WclGrid : WclPanel
     {
         get { VerifyAccess(); return _columnDefinitions; }
     }
+
+    private void ApplyRowDefinitions(WclGridTrackLayout? layout)
+    {
+        VerifyAccess();
+        if (RowDefinitionsMatch(layout)) return;
+        var replacement = layout?.Select(track => track.CreateRowDefinition()).ToArray()
+            ?? Array.Empty<WclRowDefinition>();
+        _isApplyingRowDefinitions = true;
+        try { _rowDefinitions.ReplaceAll(replacement); }
+        finally { _isApplyingRowDefinitions = false; }
+    }
+
+    private void ApplyColumnDefinitions(WclGridTrackLayout? layout)
+    {
+        VerifyAccess();
+        if (ColumnDefinitionsMatch(layout)) return;
+        var replacement = layout?.Select(track => track.CreateColumnDefinition()).ToArray()
+            ?? Array.Empty<WclColumnDefinition>();
+        _isApplyingColumnDefinitions = true;
+        try { _columnDefinitions.ReplaceAll(replacement); }
+        finally { _isApplyingColumnDefinitions = false; }
+    }
+
+    private void OnRowDefinitionsCollectionChanged()
+    {
+        InvalidateMeasure();
+        if (!_isApplyingRowDefinitions)
+            UpdateLocalValueFromMutableCollection(RowDefinitionsProperty, WclGridTrackLayout.FromRows(_rowDefinitions));
+    }
+
+    private void OnColumnDefinitionsCollectionChanged()
+    {
+        InvalidateMeasure();
+        if (!_isApplyingColumnDefinitions)
+            UpdateLocalValueFromMutableCollection(ColumnDefinitionsProperty, WclGridTrackLayout.FromColumns(_columnDefinitions));
+    }
+
+    private bool RowDefinitionsMatch(WclGridTrackLayout? layout) =>
+        layout is null
+            ? _rowDefinitions.Count == 0
+            : layout.SequenceEqual(_rowDefinitions.Select(WclGridTrackDefinition.From));
+
+    private bool ColumnDefinitionsMatch(WclGridTrackLayout? layout) =>
+        layout is null
+            ? _columnDefinitions.Count == 0
+            : layout.SequenceEqual(_columnDefinitions.Select(WclGridTrackDefinition.From));
 
     /// <summary>Gets or sets the gap between adjacent rows.</summary>
     public double RowSpacing

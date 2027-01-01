@@ -55,6 +55,69 @@ public sealed class VisualStateParserTests
     }
 
     [Fact]
+    public void ParsesAttachedGridAndTrackLayoutSetterTargets()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="LayoutStates">
+                            <VisualState x:Name="Compact">
+                                <VisualState.Setters>
+                                    <Setter Target="PageGrid.RowDefinitions" Value="Auto,*" />
+                                    <Setter Target="PageGrid.ColumnDefinitions" Value="*" />
+                                    <Setter Target="Card.Grid.Row" Value="1" />
+                                    <Setter Target="Card.Grid.Column" Value="0" />
+                                    <Setter Target="Card.Grid.RowSpan" Value="2" />
+                                    <Setter Target="Card.Grid.ColumnSpan" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </Grid>
+            </Window>
+            """;
+
+        var setters = Assert.Single(WclXamlParser.Parse(xaml).Root.Children[0].VisualStateGroups!.Groups).States[0].Setters;
+
+        Assert.Collection(setters,
+            setter => Assert.Equal("PageGrid.RowDefinitions", setter.Target),
+            setter => Assert.Equal("PageGrid.ColumnDefinitions", setter.Target),
+            setter => Assert.Equal("Card.Grid.Row", setter.Target),
+            setter => Assert.Equal("Card.Grid.Column", setter.Target),
+            setter => Assert.Equal("Card.Grid.RowSpan", setter.Target),
+            setter => Assert.Equal("Card.Grid.ColumnSpan", setter.Target));
+    }
+
+    [Theory]
+    [InlineData("Card.Other.Row")]
+    [InlineData("Card.Grid.Margin.Extra")]
+    public void RejectsUnsupportedAttachedVisualStateSetterTargetShapes(string target)
+    {
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="LayoutStates">
+                            <VisualState x:Name="Compact">
+                                <VisualState.Setters>
+                                    <Setter Target="{{target}}" Value="0" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() => WclXamlParser.Parse(xaml));
+        Assert.Contains("Setter Target must use", exception.Message, StringComparison.Ordinal);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void ParsesGeneratedDurationForSingleVisualTransition()
     {
         const string xaml = """

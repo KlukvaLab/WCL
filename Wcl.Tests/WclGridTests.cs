@@ -24,6 +24,36 @@ public sealed class WclGridTests
     }
 
     [Fact]
+    public void DefinitionCollectionMutationsRefreshTrackSnapshotsWithoutReplacingItems()
+    {
+        var grid = new WclGrid();
+        var row = new WclRowDefinition(WclGridLength.Pixel(24)) { MinHeight = 12, MaxHeight = 48 };
+        var column = new WclColumnDefinition(WclGridLength.Star(2)) { MinWidth = 16, MaxWidth = 240 };
+
+        grid.RowDefinitions.Add(row);
+        grid.ColumnDefinitions.Add(column);
+
+        Assert.Same(row, grid.RowDefinitions[0]);
+        Assert.Same(column, grid.ColumnDefinitions[0]);
+        Assert.Equal(WclGridLength.Pixel(24), Assert.Single(grid.GetValue(WclGrid.RowDefinitionsProperty)!).Length);
+        Assert.Equal(12, grid.GetValue(WclGrid.RowDefinitionsProperty)![0].MinimumSize);
+        Assert.Equal(WclGridLength.Star(2), Assert.Single(grid.GetValue(WclGrid.ColumnDefinitionsProperty)!).Length);
+        Assert.Equal(240, grid.GetValue(WclGrid.ColumnDefinitionsProperty)![0].MaximumSize);
+
+        row.Height = WclGridLength.Pixel(36);
+        row.MinHeight = 20;
+        column.Width = WclGridLength.Star(3);
+        column.MaxWidth = 320;
+
+        Assert.Equal(WclGridLength.Pixel(36), grid.GetValue(WclGrid.RowDefinitionsProperty)![0].Length);
+        Assert.Equal(20, grid.GetValue(WclGrid.RowDefinitionsProperty)![0].MinimumSize);
+        Assert.Equal(WclGridLength.Star(3), grid.GetValue(WclGrid.ColumnDefinitionsProperty)![0].Length);
+        Assert.Equal(320, grid.GetValue(WclGrid.ColumnDefinitionsProperty)![0].MaximumSize);
+        Assert.Same(row, grid.RowDefinitions[0]);
+        Assert.Same(column, grid.ColumnDefinitions[0]);
+    }
+
+    [Fact]
     public void WeightedStarColumnsResolveDuringArrange()
     {
         var grid = new WclGrid();

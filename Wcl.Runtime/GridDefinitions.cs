@@ -77,6 +77,44 @@ public sealed class WclGridDefinitionCollection<T> : IReadOnlyList<T> where T : 
         item.Owner = null;
         _changed();
     }
+    /// <summary>Atomically replaces the complete track set without exposing an intermediate empty layout.</summary>
+    internal void ReplaceAll(IReadOnlyList<T> definitions)
+    {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(definitions);
+        var replacement = definitions.ToArray();
+        if (replacement.Any(item => item is null))
+            throw new ArgumentException("Grid definitions cannot contain null items.", nameof(definitions));
+        if (replacement.Distinct(ReferenceEqualityComparer.Instance).Count() != replacement.Length)
+            throw new ArgumentException("A Grid definition cannot appear more than once in a collection.", nameof(definitions));
+        if (replacement.Any(item => item.Owner is not null))
+            throw new InvalidOperationException("A Grid definition can belong to only one collection.");
+        EnsureCanMutate();
+        var previous = _items.ToArray();
+        foreach (var item in previous) item.Owner = null;
+        _items.Clear();
+        foreach (var item in replacement)
+        {
+            item.Owner = this;
+            _items.Add(item);
+        }
+        try
+        {
+            _changed();
+        }
+        catch
+        {
+            foreach (var item in replacement) item.Owner = null;
+            _items.Clear();
+            foreach (var item in previous)
+            {
+                item.Owner = this;
+                _items.Add(item);
+            }
+            throw;
+        }
+    }
+
     /// <summary>Removes all definitions.</summary>
     public void Clear()
     {

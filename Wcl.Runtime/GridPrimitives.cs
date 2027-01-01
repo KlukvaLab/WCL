@@ -223,6 +223,72 @@ public sealed class WclColumnDefinition : WclGridDefinition
     public double ActualWidth => ActualSize;
 }
 
+
+/// <summary>Immutable description of one responsive Grid track, including its size constraints.</summary>
+public sealed record WclGridTrackDefinition
+{
+    public WclGridTrackDefinition(WclGridLength length, double minimumSize = 0, double maximumSize = double.PositiveInfinity)
+    {
+        if (!Enum.IsDefined(length.UnitType) || !double.IsFinite(length.Value) || length.Value < 0)
+            throw new ArgumentOutOfRangeException(nameof(length));
+        if (!double.IsFinite(minimumSize) || minimumSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumSize));
+        if (double.IsNaN(maximumSize) || double.IsNegativeInfinity(maximumSize) || maximumSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumSize));
+        Length = length;
+        MinimumSize = minimumSize;
+        MaximumSize = maximumSize;
+    }
+
+    public WclGridLength Length { get; }
+    public double MinimumSize { get; }
+    public double MaximumSize { get; }
+
+    internal WclRowDefinition CreateRowDefinition()
+    {
+        var definition = new WclRowDefinition(Length) { MinHeight = MinimumSize, MaxHeight = MaximumSize };
+        return definition;
+    }
+
+    internal WclColumnDefinition CreateColumnDefinition()
+    {
+        var definition = new WclColumnDefinition(Length) { MinWidth = MinimumSize, MaxWidth = MaximumSize };
+        return definition;
+    }
+
+    internal static WclGridTrackDefinition From(WclRowDefinition definition) =>
+        new(definition.Height, definition.MinHeight, definition.MaxHeight);
+
+    internal static WclGridTrackDefinition From(WclColumnDefinition definition) =>
+        new(definition.Width, definition.MinWidth, definition.MaxWidth);
+}
+
+/// <summary>Immutable, reusable row or column track set for adaptive Grid visual states.</summary>
+public sealed class WclGridTrackLayout : IReadOnlyList<WclGridTrackDefinition>
+{
+    private readonly WclGridTrackDefinition[] _tracks;
+
+    public WclGridTrackLayout(IEnumerable<WclGridTrackDefinition> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        _tracks = tracks.ToArray();
+        if (_tracks.Any(track => track is null))
+            throw new ArgumentException("Grid track layouts cannot contain null definitions.", nameof(tracks));
+    }
+
+    public static WclGridTrackLayout Empty { get; } = new(Array.Empty<WclGridTrackDefinition>());
+    public int Count => _tracks.Length;
+    public WclGridTrackDefinition this[int index] => _tracks[index];
+    public IEnumerator<WclGridTrackDefinition> GetEnumerator() => ((IEnumerable<WclGridTrackDefinition>)_tracks).GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _tracks.GetEnumerator();
+
+    public static WclGridTrackLayout FromRows(IEnumerable<WclRowDefinition> definitions) =>
+        new(definitions.Select(WclGridTrackDefinition.From));
+
+    public static WclGridTrackLayout FromColumns(IEnumerable<WclColumnDefinition> definitions) =>
+        new(definitions.Select(WclGridTrackDefinition.From));
+}
+
 /// <summary>Attached placement properties interpreted by a parent Grid.</summary>
 public sealed class WclGridProperties : DependencyObject
 {
@@ -235,7 +301,6 @@ public sealed class WclGridProperties : DependencyObject
     public static readonly DependencyProperty<int> RowSpanProperty = RegisterSpan("RowSpan", 1);
     /// <summary>Identifies the positive column span attached property.</summary>
     public static readonly DependencyProperty<int> ColumnSpanProperty = RegisterSpan("ColumnSpan", 1);
-
     private static void OnPlacementChanged(DependencyObject target, int oldValue, int newValue)
     {
         if (target is UIElement element) element.InvalidateMeasure();

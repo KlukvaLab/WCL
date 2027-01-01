@@ -326,6 +326,19 @@ public class DependencyObject
         return _visualStateValues.TryGetValue(property, out var sources) && sources.ContainsKey(source);
     }
 
+    /// <summary>
+    /// Refreshes the retained local snapshot for a mutable collection that has already
+    /// changed in place. No property callback is raised because the collection is the
+    /// effective object already; active visual-state overlays keep their own baseline.
+    /// </summary>
+    internal void UpdateLocalValueFromMutableCollection<T>(DependencyProperty<T> property, T value)
+    {
+        ValidateAndValidateValue(property, value);
+        if (_visualStateValues.TryGetValue(property, out var sources) && sources.Count > 0)
+            return;
+        _localValues[property] = value;
+    }
+
     /// <summary>Captures one source's exact visual-state entry for a multi-property transition.</summary>
     internal object CaptureVisualStateValue<T>(DependencyProperty<T> property, object source)
     {

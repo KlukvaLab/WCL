@@ -1650,13 +1650,26 @@ public sealed class WclRenderBuilder
     private WclVisualStateSetter CreateRuntimeVisualStateSetter(
         WclVisualStateSetterDefinition definition)
     {
-        var separator = definition.Target.LastIndexOf('.');
-        var targetName = definition.Target[..separator];
-        var propertyName = definition.Target[(separator + 1)..];
+        var parts = definition.Target.Split('.');
+        var targetName = parts[0];
+        var isAttachedGridProperty = parts.Length == 3 && parts[1] == "Grid";
+        var propertyName = parts[^1];
         try
         {
             return propertyName switch
             {
+                "Row" when isAttachedGridProperty => WclVisualStateManager.Setter<FrameworkElement, int>(
+                    targetName, WclGridProperties.RowProperty, ParseSetterGridIndex(definition, allowZero: true)),
+                "Column" when isAttachedGridProperty => WclVisualStateManager.Setter<FrameworkElement, int>(
+                    targetName, WclGridProperties.ColumnProperty, ParseSetterGridIndex(definition, allowZero: true)),
+                "RowSpan" when isAttachedGridProperty => WclVisualStateManager.Setter<FrameworkElement, int>(
+                    targetName, WclGridProperties.RowSpanProperty, ParseSetterGridIndex(definition, allowZero: false)),
+                "ColumnSpan" when isAttachedGridProperty => WclVisualStateManager.Setter<FrameworkElement, int>(
+                    targetName, WclGridProperties.ColumnSpanProperty, ParseSetterGridIndex(definition, allowZero: false)),
+                "RowDefinitions" when !isAttachedGridProperty => WclVisualStateManager.Setter<WclGrid, WclGridTrackLayout?>(
+                    targetName, WclGrid.RowDefinitionsProperty, ParseSetterGridTrackLayout(definition)),
+                "ColumnDefinitions" when !isAttachedGridProperty => WclVisualStateManager.Setter<WclGrid, WclGridTrackLayout?>(
+                    targetName, WclGrid.ColumnDefinitionsProperty, ParseSetterGridTrackLayout(definition)),
                 "Width" => WclVisualStateManager.Setter<FrameworkElement, double>(
                     targetName, FrameworkElement.WidthProperty, ParseSetterSize(definition)),
                 "Height" => WclVisualStateManager.Setter<FrameworkElement, double>(
@@ -1718,6 +1731,31 @@ public sealed class WclRenderBuilder
         var value = ParseSetterThickness(definition);
         return WclVisualStateManager.Setter<FrameworkElement, WclThickness>(
             targetName, FrameworkElement.PaddingProperty, value);
+    }
+
+    private static int ParseSetterGridIndex(WclVisualStateSetterDefinition definition, bool allowZero)
+    {
+        if (!int.TryParse(definition.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ||
+            value < (allowZero ? 0 : 1))
+            throw new FormatException(allowZero
+                ? "Grid row and column indices must be non-negative integers."
+                : "Grid row and column spans must be positive integers.");
+        return value;
+    }
+
+    private static WclGridTrackLayout ParseSetterGridTrackLayout(WclVisualStateSetterDefinition definition)
+    {
+        var value = definition.Value.Trim();
+        if (string.Equals(value, "None", StringComparison.OrdinalIgnoreCase))
+            return WclGridTrackLayout.Empty;
+        if (value.Length == 0)
+            throw new FormatException("Grid track layout must contain at least one track or the value 'None'.");
+
+        var tracks = value.Split(',', StringSplitOptions.TrimEntries);
+        if (tracks.Any(track => track.Length == 0))
+            throw new FormatException("Grid track layout contains an empty track entry.");
+        return new WclGridTrackLayout(tracks.Select(track =>
+            new WclGridTrackDefinition(ParseWclGridLength(track, definition.Source))));
     }
 
     private static double ParseSetterDouble(WclVisualStateSetterDefinition definition)
@@ -3188,6 +3226,13 @@ public sealed class WclRenderBuilder
                 grid.ColumnDefinitions.Add(column);
             }
         }
+
+        // Keep the declarative track set as the local DP value so adaptive overlays can
+        // replace it and reveal the exact original definitions (including Min/Max) later.
+        grid.SetValue(WclGrid.RowDefinitionsProperty,
+            WclGridTrackLayout.FromRows(grid.RowDefinitions));
+        grid.SetValue(WclGrid.ColumnDefinitionsProperty,
+            WclGridTrackLayout.FromColumns(grid.ColumnDefinitions));
     }
 
     private static WclGridLength ParseWclGridLength(string value, WclSourceLocation source)

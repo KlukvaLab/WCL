@@ -68,6 +68,19 @@ TextBlock retains WinUI's `NoWrap` default; wrapping must be requested explicitl
 The runtime layout tests also cover a narrow 80px viewport where a Grid column's
 `MinWidth="120"` intentionally overflows its viewport: the track keeps its
 minimum width and the root presenter clips the rendered content to the window.
+`Samples/ResponsiveReflow.xaml` is a separate adaptive-layout example. It uses a
+Window-root `AdaptiveTrigger` and the new Grid VisualState setters to switch two
+content sections between stacked rows and adjacent columns at 641 epx. The state
+replaces `RowDefinitions` / `ColumnDefinitions` and adjusts `Grid.Row`, `Grid.Column`
+and `Grid.ColumnSpan` without rebuilding the controls. Preview it with:
+
+    dotnet run --project wcl/Wcl.PreviewHost -- --xaml wcl/Wcl.PreviewHost/Samples/ResponsiveReflow.xaml
+
+The headless integration test opens this exact sample and resizes it through both
+states. The underlying track snapshot also follows ordinary definition-collection
+mutations made when no state overlay is active, so a later transition restores the
+updated local layout rather than an old build-time copy.
+
 The Avalonia headless integration suite also opens this exact sample in a real
 `Window`, resizes it through the window API, and checks nested presenter bounds,
 wrapped-text remeasurement, shared-coordinate non-overlap, and single application

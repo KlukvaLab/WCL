@@ -1,0 +1,83 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WCL adaptive Grid reflow" Width="760" Height="520">
+    <Grid x:Name="PageGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="WindowWidthStates">
+                <VisualState x:Name="Compact">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*,*" />
+                        <Setter Target="PageGrid.ColumnDefinitions" Value="*" />
+                        <Setter Target="PageHeader.Grid.Row" Value="0" />
+                        <Setter Target="PageHeader.Grid.Column" Value="0" />
+                        <Setter Target="PageHeader.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="OverviewCard.Grid.Row" Value="1" />
+                        <Setter Target="OverviewCard.Grid.Column" Value="0" />
+                        <Setter Target="OverviewCard.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="DetailsCard.Grid.Row" Value="2" />
+                        <Setter Target="DetailsCard.Grid.Column" Value="0" />
+                        <Setter Target="DetailsCard.Grid.ColumnSpan" Value="1" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Expanded">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="641" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageGrid.RowDefinitions" Value="Auto,*" />
+                        <Setter Target="PageGrid.ColumnDefinitions" Value="*,*" />
+                        <Setter Target="PageHeader.Grid.Row" Value="0" />
+                        <Setter Target="PageHeader.Grid.Column" Value="0" />
+                        <Setter Target="PageHeader.Grid.ColumnSpan" Value="2" />
+                        <Setter Target="OverviewCard.Grid.Row" Value="1" />
+                        <Setter Target="OverviewCard.Grid.Column" Value="0" />
+                        <Setter Target="OverviewCard.Grid.ColumnSpan" Value="1" />
+                        <Setter Target="DetailsCard.Grid.Row" Value="1" />
+                        <Setter Target="DetailsCard.Grid.Column" Value="1" />
+                        <Setter Target="DetailsCard.Grid.ColumnSpan" Value="1" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Border x:Name="PageHeader" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                Margin="16,16,16,8" Padding="16">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Adaptive Grid reflow" FontSize="26" />
+                <TextBlock TextWrapping="Wrap"
+                           Text="At narrow widths these sections stack vertically. From 641 epx, they move into two columns without rebuilding the visual tree." />
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="OverviewCard" Grid.Row="1" Grid.Column="0"
+                Margin="16,8,8,16" Padding="16">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Overview" FontSize="20" />
+                <TextBlock TextWrapping="Wrap"
+                           Text="The page keeps the same three visual elements. The Compact state changes the row and column track sets and the attached placement values." />
+                <TextBlock Text="Grid.Row / Grid.Column / Grid.ColumnSpan" />
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="DetailsCard" Grid.Row="2" Grid.Column="0"
+                Margin="8,8,16,16" Padding="16">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Details" FontSize="20" />
+                <TextBlock TextWrapping="Wrap"
+                           Text="The Expanded state moves this section next to Overview. Switching back restores the original declared Grid track definitions and local placement." />
+                <TextBlock Text="Resize the window to test both states." />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

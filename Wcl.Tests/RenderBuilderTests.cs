@@ -586,6 +586,211 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void RuntimeAdaptiveVisualStatesReflowGridTracksAndAttachedPlacement()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    Width="500" Height="400">
+                <Grid x:Name="PageGrid">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="42" MinHeight="20" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*" MinWidth="120" />
+                        <ColumnDefinition Width="2*" MinWidth="80" />
+                    </Grid.ColumnDefinitions>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="WindowWidthStates">
+                            <VisualState x:Name="Compact">
+                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="PageGrid.RowDefinitions" Value="Auto,Auto" />
+                                    <Setter Target="PageGrid.ColumnDefinitions" Value="*,*" />
+                                    <Setter Target="First.Grid.Row" Value="0" />
+                                    <Setter Target="First.Grid.Column" Value="0" />
+                                    <Setter Target="First.Grid.ColumnSpan" Value="2" />
+                                    <Setter Target="Second.Grid.Row" Value="1" />
+                                    <Setter Target="Second.Grid.Column" Value="0" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Expanded">
+                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="641" /></VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="PageGrid.RowDefinitions" Value="Auto" />
+                                    <Setter Target="PageGrid.ColumnDefinitions" Value="*,*" />
+                                    <Setter Target="First.Grid.Row" Value="0" />
+                                    <Setter Target="First.Grid.Column" Value="0" />
+                                    <Setter Target="First.Grid.ColumnSpan" Value="1" />
+                                    <Setter Target="Second.Grid.Row" Value="0" />
+                                    <Setter Target="Second.Grid.Column" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Original" />
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <Border x:Name="First" Grid.Row="0" Grid.Column="0" Padding="12">
+                        <TextBlock Text="First section" />
+                    </Border>
+                    <Border x:Name="Second" Grid.Row="1" Grid.Column="1" Padding="12">
+                        <TextBlock Text="Second section" />
+                    </Border>
+                </Grid>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+            var children = grid.VisualChildren.Cast<FrameworkElement>().ToArray();
+            var first = Assert.IsAssignableFrom<WclBorder>(children[0]);
+            var second = Assert.IsAssignableFrom<WclBorder>(children[1]);
+            var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(grid).Groups);
+
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal(2, grid.ColumnDefinitions.Count);
+            Assert.True(first.LayoutSlot.Width > second.LayoutSlot.Width);
+            Assert.True(second.LayoutSlot.Y > first.LayoutSlot.Y);
+            Assert.Equal(2, first.GetValue(WclGridProperties.ColumnSpanProperty));
+
+            window.Width = 900;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Single(grid.RowDefinitions);
+            Assert.Equal(2, grid.ColumnDefinitions.Count);
+            Assert.True(second.LayoutSlot.X > first.LayoutSlot.X);
+            Assert.Equal(first.LayoutSlot.Y, second.LayoutSlot.Y);
+            Assert.Equal(1, first.GetValue(WclGridProperties.ColumnSpanProperty));
+            Assert.Equal(1, second.GetValue(WclGridProperties.ColumnProperty));
+
+            Assert.True(WclVisualStateManager.GoToState(grid, "WindowWidthStates", "Original"));
+            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal(2, grid.ColumnDefinitions.Count);
+            Assert.Equal(WclGridLength.Pixel(42), grid.RowDefinitions[0].Height);
+            Assert.Equal(20, grid.RowDefinitions[0].MinHeight);
+            Assert.Equal(WclGridLength.Star(2), grid.ColumnDefinitions[1].Width);
+            Assert.Equal(80, grid.ColumnDefinitions[1].MinWidth);
+            Assert.Equal(1, first.GetValue(WclGridProperties.ColumnSpanProperty));
+            Assert.Equal(1, second.GetValue(WclGridProperties.RowProperty));
+
+            var addedRow = new WclRowDefinition(WclGridLength.Pixel(37)) { MinHeight = 18, MaxHeight = 90 };
+            grid.RowDefinitions.Add(addedRow);
+            Assert.Same(addedRow, grid.RowDefinitions[2]);
+            Assert.True(WclVisualStateManager.GoToState(grid, "WindowWidthStates", "Compact"));
+            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.True(WclVisualStateManager.GoToState(grid, "WindowWidthStates", "Original"));
+            Assert.Equal(3, grid.RowDefinitions.Count);
+            Assert.Equal(WclGridLength.Pixel(37), grid.RowDefinitions[2].Height);
+            Assert.Equal(18, grid.RowDefinitions[2].MinHeight);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public void ResponsiveReflowSampleStacksAndThenPlacesSectionsInColumns()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Samples", "ResponsiveReflow.xaml");
+        var xaml = File.ReadAllText(path);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+            var grid = Assert.IsType<WclGrid>(presenter.RuntimeRoot);
+            var children = grid.VisualChildren.Cast<FrameworkElement>().ToArray();
+            var header = Assert.IsAssignableFrom<WclBorder>(children[0]);
+            var overview = Assert.IsAssignableFrom<WclBorder>(children[1]);
+            var details = Assert.IsAssignableFrom<WclBorder>(children[2]);
+            var group = Assert.Single(WclVisualStateManager.GetVisualStateGroups(grid).Groups);
+
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal(2, grid.ColumnDefinitions.Count);
+            Assert.Equal(2, header.GetValue(WclGridProperties.ColumnSpanProperty));
+            Assert.True(details.LayoutSlot.X > overview.LayoutSlot.X);
+            Assert.Equal(overview.LayoutSlot.Y, details.LayoutSlot.Y);
+
+            window.Width = 500;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Compact", group.CurrentState?.Name);
+            Assert.Equal(3, grid.RowDefinitions.Count);
+            Assert.Single(grid.ColumnDefinitions);
+            Assert.Equal(1, header.GetValue(WclGridProperties.ColumnSpanProperty));
+            Assert.True(overview.LayoutSlot.Y > header.LayoutSlot.Y);
+            Assert.True(details.LayoutSlot.Y > overview.LayoutSlot.Y);
+
+            window.Width = 900;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Expanded", group.CurrentState?.Name);
+            Assert.Equal(2, grid.RowDefinitions.Count);
+            Assert.Equal(2, grid.ColumnDefinitions.Count);
+            Assert.True(details.LayoutSlot.X > overview.LayoutSlot.X);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Theory]
+    [InlineData("First.Grid.Row", "-1", "Invalid value")]
+    [InlineData("First.Grid.RowSpan", "0", "Invalid value")]
+    [InlineData("PageGrid.RowDefinitions", "Auto,,*", "Invalid value")]
+    [InlineData("PageGrid.ColumnDefinitions", "Auto,NaN", "Invalid Grid length")]
+    public void RuntimeBuilderRejectsInvalidAdaptiveGridSetterValuesWithSourceLocation(
+        string target, string value, string expectedMessage)
+    {
+        var xaml = $$"""
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid x:Name="PageGrid">
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="LayoutStates">
+                            <VisualState x:Name="Broken">
+                                <VisualState.Setters>
+                                    <Setter Target="{{target}}" Value="{{value}}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <Border x:Name="First" />
+                </Grid>
+            </Window>
+            """;
+
+        var exception = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(exception.Location.Line > 0);
+    }
+
+    [Fact]
     public void RuntimeBuilderRejectsAdaptiveTriggersOnNestedPageElementsInsteadOfIgnoringThem()
     {
         const string xaml = """

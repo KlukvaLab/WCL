@@ -821,11 +821,14 @@ public static class WclXamlParser
 
     private static void ValidateSetterTarget(string target, WclSourceLocation source)
     {
-        var separator = target.LastIndexOf('.');
-        if (separator <= 0 || separator == target.Length - 1 ||
-            target.IndexOf('.') != separator ||
-            !IsIdentifier(target[..separator]) || !IsIdentifier(target[(separator + 1)..]))
-            throw new WclException("Setter Target must use the form 'ElementName.PropertyName'.", source);
+        var parts = target.Split('.');
+        var isAttachedGridProperty = parts.Length == 3 && parts[1] == "Grid" &&
+            parts[2] is "Row" or "Column" or "RowSpan" or "ColumnSpan";
+        if ((!isAttachedGridProperty && parts.Length != 2) ||
+            !IsIdentifier(parts[0]) || !IsIdentifier(parts[^1]))
+            throw new WclException(
+                "Setter Target must use 'ElementName.PropertyName' or 'ElementName.Grid.Row/Column/RowSpan/ColumnSpan'.",
+                source);
     }
 
     private static bool IsIdentifier(string value) =>
