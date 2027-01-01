@@ -162,6 +162,7 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(12, 10, 28, 10), metrics.ScrollViewerPadding);
         Assert.Equal(new CornerRadius(4), metrics.ControlCornerRadius);
         Assert.Equal(new CornerRadius(3), metrics.ItemCornerRadius);
+        Assert.Equal(new CornerRadius(8), metrics.OverlayCornerRadius);
         Assert.Equal(new Thickness(1), metrics.BorderThickness);
         Assert.Equal(new Thickness(2), metrics.FocusBorderThickness);
     }
@@ -182,6 +183,7 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(4), Assert.IsType<Thickness>(application.Resources["Wcl.ListViewPadding"]));
         Assert.Equal(new Thickness(12, 10, 28, 10), Assert.IsType<Thickness>(application.Resources["Wcl.ScrollViewerPadding"]));
         Assert.Equal(new CornerRadius(4), Assert.IsType<CornerRadius>(application.Resources["Wcl.ControlCornerRadius"]));
+        Assert.Equal(new CornerRadius(8), Assert.IsType<CornerRadius>(application.Resources["Wcl.OverlayCornerRadius"]));
         Assert.Equal(new Thickness(1), Assert.IsType<Thickness>(application.Resources["Wcl.BorderThickness"]));
         Assert.Equal(new Thickness(2), Assert.IsType<Thickness>(application.Resources["Wcl.FocusBorderThickness"]));
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
@@ -272,7 +274,7 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(groupSurface.Background).Color);
         var groupLabel = Assert.IsType<TextBlock>(groupSurface.Child);
         Assert.Contains("wcl-list-view-group-label", groupLabel.Classes);
-        Assert.Equal(12d, groupLabel.FontSize);
+        Assert.Equal(14d, groupLabel.FontSize);
         Assert.Equal(FontWeight.SemiBold, groupLabel.FontWeight);
         var gridHeaderSurface = Assert.IsType<Border>(gridHeader.Content);
         Assert.Contains("wcl-grid-view-header", gridHeaderSurface.Classes);
@@ -281,13 +283,54 @@ public sealed class WclThemeTests
         var gridHeaderGrid = Assert.IsType<Grid>(gridHeaderSurface.Child);
         var gridHeaderLabel = Assert.IsType<TextBlock>(Assert.Single(gridHeaderGrid.Children));
         Assert.Contains("wcl-grid-view-column-header", gridHeaderLabel.Classes);
-        Assert.Equal(12d, gridHeaderLabel.FontSize);
+        Assert.Equal(14d, gridHeaderLabel.FontSize);
         Assert.Equal(FontWeight.SemiBold, gridHeaderLabel.FontWeight);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Foreground"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(gridHeaderLabel.Foreground).Color);
 
         window.Close();
+    }
+
+    [Fact]
+    public void WclFlyoutPresenterUsesAccentBorderOverlayRadiusAndBodyTypography()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
+
+        var presenter = new FlyoutPresenter();
+        presenter.Classes.Add("wcl-flyout-presenter");
+        var window = new Window
+        {
+            Width = 320,
+            Height = 180,
+            Content = presenter
+        };
+
+        window.Show();
+        presenter.ApplyTemplate();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            Assert.Same(application.Resources["Wcl.Accent"], presenter.BorderBrush);
+            Assert.Equal(new Thickness(1), presenter.BorderThickness);
+            Assert.Equal(new CornerRadius(8), presenter.CornerRadius);
+            Assert.Same(application.Resources["Wcl.Surface"], presenter.Background);
+            Assert.Equal(new Thickness(4), presenter.Padding);
+            Assert.Contains("Segoe UI Variable", presenter.FontFamily.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Noto Sans", presenter.FontFamily.ToString(), StringComparison.Ordinal);
+            Assert.Equal(14d, presenter.FontSize);
+            Assert.Equal(FontWeight.Normal, presenter.FontWeight);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Fact]
@@ -448,6 +491,8 @@ public sealed class WclThemeTests
             var flyoutButton = Assert.Single(window.GetVisualDescendants().OfType<WclButton>(),
                 button => button.Name == "FlyoutTrigger");
             Assert.NotNull(flyoutButton.Flyout);
+            var nativeFlyout = Assert.IsType<Flyout>(flyoutButton.Flyout);
+            Assert.Contains("wcl-flyout-presenter", nativeFlyout.FlyoutPresenterClasses);
 
             scrollViewer.ScrollToEnd();
             Dispatcher.UIThread.RunJobs();
@@ -519,6 +564,9 @@ public sealed class WclThemeTests
         Assert.Equal(36d, button.MinHeight);
         Assert.Equal(80d, button.MinWidth);
         Assert.Contains("Segoe UI Variable", button.FontFamily.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Noto Sans", button.FontFamily.ToString(), StringComparison.Ordinal);
+        Assert.Equal(14d, button.FontSize);
+        Assert.Equal(FontWeight.Normal, button.FontWeight);
         Assert.Equal(HorizontalAlignment.Center, button.HorizontalContentAlignment);
         Assert.Equal(VerticalAlignment.Center, button.VerticalContentAlignment);
         Assert.Equal(HorizontalAlignment.Center, presenter.HorizontalAlignment);

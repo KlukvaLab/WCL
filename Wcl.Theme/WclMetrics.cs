@@ -24,6 +24,7 @@ public sealed record WclMetrics(
     Thickness ScrollViewerPadding,
     CornerRadius ControlCornerRadius,
     CornerRadius ItemCornerRadius,
+    CornerRadius OverlayCornerRadius,
     Thickness BorderThickness,
     Thickness FocusBorderThickness)
 {
@@ -51,6 +52,7 @@ public sealed record WclMetrics(
         ScrollViewerPadding: new Thickness(12, 10, 28, 10),
         ControlCornerRadius: new CornerRadius(4),
         ItemCornerRadius: new CornerRadius(3),
+        OverlayCornerRadius: new CornerRadius(8),
         BorderThickness: new Thickness(1),
         FocusBorderThickness: new Thickness(2));
 }

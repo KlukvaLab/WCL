@@ -776,6 +776,7 @@ public sealed class WclRenderBuilder
         ConfigureRadioMenuGroups(menu.Children.OfType<MenuItem>(), button);
 
         var flyout = new Flyout { Content = menu };
+        flyout.FlyoutPresenterClasses.Add("wcl-flyout-presenter");
         button.NativeControl.Flyout = flyout;
         WclAvaloniaRuntimeLifetime.Track(button, () =>
         {
