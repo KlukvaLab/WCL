@@ -35,7 +35,10 @@ public sealed class GridViewSkiaTests
             </Window>
             """;
         var longCity = string.Concat(Enumerable.Repeat("OverflowCity ", 24));
-        var model = new GridModel([new GridItem("Ada", new GridAddress(longCity))]);
+        var model = new GridModel([
+            new GridItem("Ada", new GridAddress(longCity)),
+            new GridItem("Grace", new GridAddress("Oslo")),
+            new GridItem("A substantially longer name", new GridAddress("Berlin"))]);
         var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
         try
         {
@@ -53,12 +56,16 @@ public sealed class GridViewSkiaTests
             var cityHeader = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
             var nameCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Ada");
             var cityCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == longCity);
+            var graceCityCell = Assert.Single(listView.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Oslo");
             var nameHeaderGrid = Assert.IsType<Grid>(nameHeader.GetVisualAncestors().OfType<Grid>().First());
             var nameRowGrid = Assert.IsType<Grid>(nameCell.GetVisualAncestors().OfType<Grid>().First());
             var cityRowGrid = Assert.IsType<Grid>(cityCell.GetVisualAncestors().OfType<Grid>().First());
+            var secondRowGrid = Assert.IsType<Grid>(graceCityCell.GetVisualAncestors().OfType<Grid>().First());
             Assert.Equal(nameHeaderGrid.ColumnDefinitions[0].ActualWidth, nameRowGrid.ColumnDefinitions[0].ActualWidth, precision: 3);
             Assert.Equal(nameHeaderGrid.ColumnDefinitions[1].ActualWidth, nameRowGrid.ColumnDefinitions[1].ActualWidth, precision: 3);
             Assert.Equal(nameRowGrid.ColumnDefinitions[1].ActualWidth, cityRowGrid.ColumnDefinitions[1].ActualWidth, precision: 3);
+            Assert.Equal(nameRowGrid.ColumnDefinitions[0].ActualWidth, secondRowGrid.ColumnDefinitions[0].ActualWidth, precision: 3);
+            Assert.Equal(nameRowGrid.ColumnDefinitions[1].ActualWidth, secondRowGrid.ColumnDefinitions[1].ActualWidth, precision: 3);
 
             var headerScroll = Assert.Single(nameHeader.GetVisualAncestors().OfType<ScrollViewer>());
             var itemsScroll = Assert.Single(listView.GetVisualDescendants().OfType<ItemsPresenter>())
@@ -81,34 +88,45 @@ public sealed class GridViewSkiaTests
             Assert.Equal(firstHeaderOrigin!.Value.X, firstCellOrigin!.Value.X, precision: 2);
             Assert.Equal(secondHeaderOrigin!.Value.X, secondCellOrigin!.Value.X, precision: 2);
 
-            window.Width = 250;
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
-            Dispatcher.UIThread.RunJobs();
-            Assert.True(itemsScroll.Extent.Width > itemsScroll.Viewport.Width,
-                $"Expected horizontal overflow after resize: extent={itemsScroll.Extent}, viewport={itemsScroll.Viewport}.");
+            foreach (var width in new[] { 250d, 420d, 210d, 320d })
+            {
+                window.Width = width;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
 
-            itemsScroll.Offset = new Vector(60, 0);
-            Dispatcher.UIThread.RunJobs();
-            Assert.Equal(60, headerScroll.Offset.X, precision: 2);
-            var scrolledHeaderOrigin = cityHeader.TranslatePoint(new Point(0, 0), listView);
-            var scrolledCellOrigin = cityCell.TranslatePoint(new Point(0, 0), listView);
-            Assert.NotNull(scrolledHeaderOrigin);
-            Assert.NotNull(scrolledCellOrigin);
-            Assert.Equal(scrolledHeaderOrigin!.Value.X, scrolledCellOrigin!.Value.X, precision: 2);
+                Assert.True(itemsScroll.Extent.Width > itemsScroll.Viewport.Width,
+                    $"Expected horizontal overflow at width {width}: extent={itemsScroll.Extent}, viewport={itemsScroll.Viewport}.");
 
-            using var pixels = Render(listView, (int)listView.Bounds.Width, (int)listView.Bounds.Height);
-            var viewportOrigin = itemsViewport.TranslatePoint(new Point(0, 0), listView);
-            var cellOrigin = cityCell.TranslatePoint(new Point(0, 0), listView);
-            Assert.NotNull(viewportOrigin);
-            Assert.NotNull(cellOrigin);
-            var clipRight = (int)Math.Ceiling(viewportOrigin!.Value.X + itemsViewport.Bounds.Width);
-            var rowTop = Math.Clamp((int)Math.Floor(cellOrigin!.Value.Y), 0, pixels.Height);
-            var rowBottom = Math.Clamp((int)Math.Ceiling(cellOrigin.Value.Y + cityCell.Bounds.Height), 0, pixels.Height);
-            var visibleGlyphPixels = CountDarkPixels(pixels, 0, clipRight, rowTop, rowBottom);
-            var leakedGlyphPixels = CountDarkPixels(pixels, clipRight + 2, pixels.Width - 4, rowTop, rowBottom);
-            Assert.True(visibleGlyphPixels > 0, "The scrolled GridView cell should render visible glyph pixels inside its item viewport.");
-            Assert.Equal(0, leakedGlyphPixels);
+                var maximumOffset = Math.Max(0, itemsScroll.Extent.Width - itemsScroll.Viewport.Width);
+                var expectedOffset = Math.Min(width / 4, maximumOffset);
+                itemsScroll.Offset = new Vector(expectedOffset, 0);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(expectedOffset, headerScroll.Offset.X, precision: 2);
+
+                var resizedHeaderOrigin = cityHeader.TranslatePoint(new Point(0, 0), listView);
+                var resizedCellOrigin = cityCell.TranslatePoint(new Point(0, 0), listView);
+                Assert.NotNull(resizedHeaderOrigin);
+                Assert.NotNull(resizedCellOrigin);
+                Assert.Equal(resizedHeaderOrigin!.Value.X, resizedCellOrigin!.Value.X, precision: 2);
+
+                using var pixels = Render(listView, (int)listView.Bounds.Width, (int)listView.Bounds.Height);
+                var viewportOrigin = itemsViewport.TranslatePoint(new Point(0, 0), listView);
+                var cellOrigin = cityCell.TranslatePoint(new Point(0, 0), listView);
+                Assert.NotNull(viewportOrigin);
+                Assert.NotNull(cellOrigin);
+                var clipLeft = (int)Math.Floor(viewportOrigin!.Value.X);
+                var clipRight = (int)Math.Ceiling(viewportOrigin.Value.X + itemsViewport.Bounds.Width);
+                var rowTop = Math.Clamp((int)Math.Floor(cellOrigin!.Value.Y), 0, pixels.Height);
+                var rowBottom = Math.Clamp((int)Math.Ceiling(cellOrigin.Value.Y + cityCell.Bounds.Height), 0, pixels.Height);
+                var visibleGlyphPixels = CountDarkPixels(pixels, clipLeft, clipRight, rowTop, rowBottom);
+                var leakedLeftGlyphPixels = CountDarkPixels(pixels, 0, clipLeft - 2, rowTop, rowBottom);
+                var leakedRightGlyphPixels = CountDarkPixels(pixels, clipRight + 2, pixels.Width - 2, rowTop, rowBottom);
+                Assert.True(visibleGlyphPixels > 0,
+                    $"The scrolled GridView cell should render visible glyph pixels inside its item viewport at width {width}.");
+                Assert.Equal(0, leakedLeftGlyphPixels);
+                Assert.Equal(0, leakedRightGlyphPixels);
+            }
         }
         finally
         {
