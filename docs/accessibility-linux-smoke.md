@@ -9,15 +9,46 @@
 
 The running PreviewHost registered an `Avalonia Application` in the AT-SPI desktop tree. Its window was exposed as a `frame` named **WCL focus and accessibility**. The following WCL controls were exposed with native AT-SPI roles and accessible metadata:
 
-| XAML control | AT-SPI role | Accessible name | Additional metadata / action |
-|---|---|---|---|
-| Save Button | `button` | Save document | HelpText: “Saves the document currently being edited”; action `click` |
+| XAML control | AT-SPI role | Accessible name | AccessibleId | Additional metadata / action |
+|---|---|---|---|---|
+| Save Button | `button` | Save document | `save-document` | HelpText: “Saves the document currently being edited”; action `click` |
 | Disabled Button | `button` | Unavailable action | HelpText explains it is unavailable; `enabled=false`, `sensitive=false`; `click` action is rejected as “Element not enabled” |
 | CheckBox | `check box` | Remember this choice | action `toggle`; Checked state changed false → true → false via `Action.do_action` |
 | TextBox | `entry` | Document title input | HelpText: “Enter a title for the document”; EditableText interface available |
 | ComboBox | `combo box` | Document type | action `expand or collapse`; Expanded state changed false → true → false |
 
-The AT-SPI attributes included `toolkit=Avalonia` and `explicit-name=true` for controls with WCL-provided automation names. `AutomationProperties.AutomationId` is forwarded to Avalonia by WCL, but a corresponding AT-SPI attribute was not observed in this smoke; do not assume automation IDs are exposed to screen readers until that mapping is verified separately.
+The AT-SPI generic attribute dictionary included `toolkit=Avalonia` and `explicit-name=true` for controls with WCL-provided automation names. `AutomationProperties.AutomationId` is exposed separately through the AT-SPI `AccessibleId` property: PyAT-SPI's `get_accessible_id()` returned `save-document` for the Save Button. This value is not part of `get_attributes()` and is distinct from the AT-SPI object's integer `get_id()`; automation clients must query the AccessibleId field rather than search the generic attribute map.
+
+## Reproducing the AutomationId check
+
+With the `FocusAccessibility.xaml` PreviewHost window open on the same AT-SPI session, the following PyAT-SPI check finds the window and verifies the stable identifier:
+
+```python
+import pyatspi
+
+
+def descendants(node):
+    for index in range(node.childCount):
+        child = node.getChildAtIndex(index)
+        if child is None:
+            continue
+        yield child
+        yield from descendants(child)
+
+
+desktop = pyatspi.Registry.getDesktop(0)
+window = next(
+    node for node in descendants(desktop)
+    if node.getRoleName() == "frame" and node.name == "WCL focus and accessibility"
+)
+save_button = next(
+    node for node in descendants(window)
+    if node.getRoleName() == "button" and node.name == "Save document"
+)
+assert save_button.get_accessible_id() == "save-document"
+```
+
+The check was run against the live Cinnamon X11 AT-SPI2 registry on 2027-01-02. It verifies the native accessibility bridge, not only WCL's Runtime or Avalonia attached-property values.
 
 ## Keyboard focus
 
@@ -46,7 +77,6 @@ The CheckBox and ComboBox accessible actions were invoked through AT-SPI itself,
 ## Not yet accepted
 
 - Orca speech output and announcement quality were **not** tested. Orca 50.3 is installed but was not started.
-- Physical screen-reader navigation and speech interruption behavior remain open.
-- `AutomationProperties.AutomationId` exposure through AT-SPI needs separate investigation.
+- Physical screen-reader navigation, live focus announcements and speech interruption behavior remain open; the AccessibleId check does not verify how a screen reader announces or uses the ID.
 - This is a Cinnamon X11 smoke, not a cross-desktop GNOME/KDE/MATE or Wayland acceptance matrix.
 - Full roles/states for ListView selection, grouped rows, GridView headers, Flyout submenus and transient popup announcements still need review.
