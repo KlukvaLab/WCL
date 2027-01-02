@@ -128,7 +128,9 @@ public static class WclTheme
         application.Resources["Wcl.ListViewItemSelectedBackground"] = themeState.ListViewItemSelectedBackground;
         application.Resources["Wcl.ListViewItemSelectedForeground"] = themeState.ListViewItemSelectedForeground;
         application.Resources["Wcl.ListViewItemSelectedPointerOverBackground"] = themeState.ListViewItemSelectedPointerOverBackground;
+        application.Resources["Wcl.ListViewItemSelectedPointerOverForeground"] = themeState.ListViewItemSelectedPointerOverForeground;
         application.Resources["Wcl.ListViewItemSelectedPressedBackground"] = themeState.ListViewItemSelectedPressedBackground;
+        application.Resources["Wcl.ListViewItemSelectedPressedForeground"] = themeState.ListViewItemSelectedPressedForeground;
         application.Resources["Wcl.ScrollViewerPadding"] = metrics.ScrollViewerPadding;
         application.Resources["Wcl.ControlCornerRadius"] = metrics.ControlCornerRadius;
         application.Resources["Wcl.ItemCornerRadius"] = metrics.ItemCornerRadius;
@@ -715,13 +717,21 @@ public static class WclTheme
             themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item")
                 .Class(":selected").Class(":pointerover"))
             {
-                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedPointerOverBackground) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedPointerOverBackground),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.ListViewItemSelectedPointerOverForeground)
+                }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item")
                 .Class(":selected").Class(":pressed"))
             {
-                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedPressedBackground) }
+                Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedPressedBackground),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.ListViewItemSelectedPressedForeground)
+                }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":focus-visible"))
@@ -976,7 +986,9 @@ public static class WclTheme
         public SolidColorBrush ListViewItemSelectedBackground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush ListViewItemSelectedForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush ListViewItemSelectedPointerOverBackground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush ListViewItemSelectedPointerOverForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush ListViewItemSelectedPressedBackground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush ListViewItemSelectedPressedForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentFocusRing { get; } = new(Color.Parse("#00000000"));
 
         private WclThemeVariant _variant;
@@ -1106,6 +1118,10 @@ public static class WclTheme
             ListViewItemSelectedPressedBackground.Color = HighContrast
                 ? Color.Parse(palette.AccentPressed)
                 : Color.Parse(palette.HoverSurface);
+            ListViewItemSelectedPointerOverForeground.Color = WclPalette.GetContrastingForeground(
+                ListViewItemSelectedPointerOverBackground.Color);
+            ListViewItemSelectedPressedForeground.Color = WclPalette.GetContrastingForeground(
+                ListViewItemSelectedPressedBackground.Color);
         }
 
         public void SetAccentColor(Color? systemAccentColor)

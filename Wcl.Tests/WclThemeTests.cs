@@ -568,7 +568,12 @@ public sealed class WclThemeTests
             Assert.DoesNotContain(":pointerover", item.Classes);
             Assert.Same(selectedBackground, item.Background);
 
+            WclTheme.Apply(application, WclThemeVariant.Dark);
             WclTheme.SetHighContrast(application, true);
+            // This valid dark-mode accent is only just above 3:1 against black. Its
+            // lighter hover/pressed derivatives need their own foreground calculation.
+            WclTheme.SetAccentColor(application, Color.Parse("#FF5A5A5A"));
+            Assert.Equal(Color.Parse("#FF5A5A5A"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color);
             var highContrastListSelection = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedBackground"]);
             var highContrastListForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedForeground"]);
             Assert.Equal(Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color, highContrastListSelection.Color);
@@ -582,12 +587,25 @@ public sealed class WclThemeTests
             window.MouseMove(center.Value);
             Dispatcher.UIThread.RunJobs();
             Assert.Same(application.Resources["Wcl.ListViewItemSelectedPointerOverBackground"], item.Background);
+            Assert.Same(application.Resources["Wcl.ListViewItemSelectedPointerOverForeground"], item.Foreground);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color) >= 4.5d);
             window.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.Same(application.Resources["Wcl.ListViewItemSelectedPressedBackground"], item.Background);
+            Assert.Same(application.Resources["Wcl.ListViewItemSelectedPressedForeground"], item.Foreground);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color) >= 4.5d);
             window.MouseUp(center.Value, MouseButton.Left, RawInputModifiers.None);
             window.MouseMove(new Point(2, 2));
             Dispatcher.UIThread.RunJobs();
+            Assert.Same(highContrastListSelection, item.Background);
+            Assert.Same(highContrastListForeground, item.Foreground);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color) >= 4.5d);
 
             item.IsEnabled = false;
             Assert.Same(application.Resources["Wcl.DisabledSurface"], item.Background);
@@ -599,6 +617,7 @@ public sealed class WclThemeTests
             Dispatcher.UIThread.RunJobs();
             application.Styles.Remove(fluentTheme);
             WclTheme.SetHighContrast(application, false);
+            WclTheme.SetAccentColor(application, null);
             WclTheme.Apply(application, WclThemeVariant.Light);
         }
     }
