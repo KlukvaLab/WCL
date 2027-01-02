@@ -9,10 +9,8 @@ screen="${WCL_XEPHYR_SCREEN:-1440x1000}"
 theme="${WCL_THEME:-light}"
 layout_trace="${WCL_LAYOUT_TRACE:-0}"
 
-if [[ -z "${DISPLAY:-}" ]]; then
-    echo "No parent DISPLAY is available. Run this script from your Linux desktop session." >&2
-    exit 1
-fi
+parent_display="${WCL_PARENT_DISPLAY:-${DISPLAY:-:0}}"
+parent_xauthority="${WCL_PARENT_XAUTHORITY:-${XAUTHORITY:-$HOME/.Xauthority}}"
 
 for command_name in Xephyr xauth xdpyinfo dotnet; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
@@ -20,6 +18,21 @@ for command_name in Xephyr xauth xdpyinfo dotnet; do
         exit 1
     fi
 done
+
+if [[ ! "$parent_display" =~ ^:[0-9]+$ ]]; then
+    echo "WCL_PARENT_DISPLAY must use the form :0 (got '$parent_display')." >&2
+    exit 1
+fi
+
+if [[ ! -r "$parent_xauthority" ]]; then
+    echo "Parent Xauthority file is not readable: $parent_xauthority" >&2
+    exit 1
+fi
+
+if ! DISPLAY="$parent_display" XAUTHORITY="$parent_xauthority" xdpyinfo >/dev/null 2>&1; then
+    echo "Cannot connect to parent X display $parent_display using $parent_xauthority." >&2
+    exit 1
+fi
 
 if [[ ! "$display" =~ ^:[0-9]+$ ]]; then
     echo "WCL_XEPHYR_DISPLAY must use the form :93 (got '$display')." >&2
@@ -60,7 +73,8 @@ trap 'exit 143' TERM
 cookie="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 xauth -f "$auth_file" add "$display" MIT-MAGIC-COOKIE-1 "$cookie"
 
-Xephyr "$display" -auth "$auth_file" -screen "$screen" -resizeable -nolisten tcp -noreset \
+DISPLAY="$parent_display" XAUTHORITY="$parent_xauthority" \
+    Xephyr "$display" -auth "$auth_file" -screen "$screen" -resizeable -nolisten tcp -noreset \
     >"$xephyr_log" 2>&1 &
 xephyr_pid=$!
 
@@ -91,6 +105,7 @@ if [[ "$layout_trace" == "1" ]]; then
     preview_args+=(--layout-trace)
 fi
 
+echo "Parent X display: $parent_display"
 echo "Xephyr display: $display ($screen)"
 echo "Theme: $theme"
 echo "Xephyr log: $xephyr_log"
