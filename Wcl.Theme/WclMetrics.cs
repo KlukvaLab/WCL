@@ -77,6 +77,21 @@ public sealed record WclMetrics(
     /// <summary>Gets the WinUI focused TextBox border geometry (left, top, right, bottom).</summary>
     public Thickness TextBoxFocusedBorderThickness { get; init; } = new(1, 1, 1, 2);
 
+    /// <summary>Gets the WinUI ListViewItem minimum width.</summary>
+    public double ListViewItemMinWidth { get; init; } = WclListViewItem.DefaultMinWidth;
+
+    /// <summary>Gets the WinUI ListViewItem minimum height.</summary>
+    public double ListViewItemMinHeight { get; init; } = WclListViewItem.DefaultMinHeight;
+
+    /// <summary>Gets the WinUI ListViewItem content inset.</summary>
+    public Thickness ListViewItemPadding { get; init; } = WclListViewItem.DefaultPadding;
+
+    /// <summary>Gets the WinUI ListViewItem surface corner radius.</summary>
+    public CornerRadius ListViewItemCornerRadius { get; init; } = WclListViewItem.DefaultCornerRadius;
+
+    /// <summary>Gets the minimum height of the WCL tabular GridView header.</summary>
+    public double GridViewHeaderMinHeight { get; init; } = WclListViewItem.DefaultMinHeight;
+
     /// <summary>Gets the default inner spacing of a WCL Card surface.</summary>
     public Thickness CardPadding { get; init; } = WclCard.DefaultPadding;
 
@@ -110,6 +125,8 @@ public sealed record WclMetrics(
         MenuItemMinHeight: 32,
         MenuItemPadding: new Thickness(12, 6),
         ListGroupHeaderPadding: new Thickness(12, 8),
+        // The WCL tabular GridView header is a separate table primitive. Keep its
+        // established inset so it remains aligned with the existing data-cell grid.
         GridViewHeaderPadding: new Thickness(12, 8),
         ListViewPadding: new Thickness(4),
         // Reserve a stable right-side content gutter so overlay-style scrollbars do not

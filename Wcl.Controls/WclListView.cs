@@ -383,7 +383,10 @@ public sealed class WclListView : ListBox
 
         var headerBorder = new Border
         {
+            // The tabular header has its own existing inset, distinct from the
+            // WinUI ListViewItem container padding. Keep it aligned to row cells.
             Padding = new Thickness(12, 8),
+            MinHeight = WclListViewItem.DefaultMinHeight,
             BorderThickness = new Thickness(0, 0, 0, 1),
             [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
             Child = headerGrid

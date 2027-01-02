@@ -507,6 +507,103 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void WclListViewItemUsesWinUiGeometryAndStateBrushes()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var item = new WclListViewItem { Content = "WinUI ListView row", Focusable = true };
+        var listView = new WclListView { Width = 340, Items = { item }, SelectedIndex = 0 };
+        var window = new Window { Width = 380, Height = 140, Content = listView };
+        window.Show();
+        listView.ApplyTemplate();
+        item.ApplyTemplate();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var surface = Assert.Single(item.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Surface");
+            var contentPresenter = Assert.Single(item.GetVisualDescendants().OfType<ContentPresenter>(),
+                presenter => presenter.Name == "PART_ContentPresenter");
+            Assert.Equal(88d, item.MinWidth);
+            Assert.Equal(40d, item.MinHeight);
+            Assert.Equal(new Thickness(16, 0, 12, 0), item.Padding);
+            Assert.Equal(new CornerRadius(4), item.CornerRadius);
+            Assert.Equal(HorizontalAlignment.Stretch, item.HorizontalContentAlignment);
+            Assert.Equal(VerticalAlignment.Center, item.VerticalContentAlignment);
+            Assert.Equal(new Thickness(16, 0, 12, 0), surface.Padding);
+            var presenterOrigin = contentPresenter.TranslatePoint(new Point(0, 0), item);
+            Assert.NotNull(presenterOrigin);
+            Assert.Equal(item.Bounds.Height / 2d,
+                presenterOrigin!.Value.Y + (contentPresenter.Bounds.Height / 2d), precision: 1);
+
+            var selectedBackground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedBackground"]);
+            var selectedForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedForeground"]);
+            Assert.Same(selectedBackground, item.Background);
+            Assert.Same(selectedForeground, item.Foreground);
+            Assert.Same(selectedBackground, surface.Background);
+
+            var center = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window);
+            Assert.NotNull(center);
+            window.MouseMove(center!.Value);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":pointerover", item.Classes);
+            Assert.Same(application.Resources["Wcl.ListViewItemSelectedPointerOverBackground"], item.Background);
+
+            window.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":pressed", item.Classes);
+            Assert.Same(application.Resources["Wcl.ListViewItemSelectedPressedBackground"], item.Background);
+            window.MouseUp(center.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            item.IsSelected = false;
+            Assert.Same(application.Resources["Wcl.HoverSurface"], item.Background);
+            item.IsSelected = true;
+            window.MouseMove(new Point(2, 2));
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(":pointerover", item.Classes);
+            Assert.Same(selectedBackground, item.Background);
+
+            WclTheme.SetHighContrast(application, true);
+            var highContrastListSelection = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedBackground"]);
+            var highContrastListForeground = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedForeground"]);
+            Assert.Equal(Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color, highContrastListSelection.Color);
+            Assert.Equal(Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]).Color, highContrastListForeground.Color);
+            Assert.Same(highContrastListSelection, item.Background);
+            Assert.Same(highContrastListForeground, item.Foreground);
+            Assert.True(ContrastRatio(
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color) >= 4.5d);
+
+            window.MouseMove(center.Value);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(application.Resources["Wcl.ListViewItemSelectedPointerOverBackground"], item.Background);
+            window.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(application.Resources["Wcl.ListViewItemSelectedPressedBackground"], item.Background);
+            window.MouseUp(center.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(new Point(2, 2));
+            Dispatcher.UIThread.RunJobs();
+
+            item.IsEnabled = false;
+            Assert.Same(application.Resources["Wcl.DisabledSurface"], item.Background);
+            Assert.Same(application.Resources["Wcl.DisabledForeground"], item.Foreground);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+            WclTheme.SetHighContrast(application, false);
+            WclTheme.Apply(application, WclThemeVariant.Light);
+        }
+    }
+
+    [Fact]
     public void WclFlyoutMenuItemUsesFocusVisibleOnlyForKeyboardNavigation()
     {
         var application = Application.Current!;
@@ -715,12 +812,16 @@ public sealed class WclThemeTests
             Assert.Same(disabledForeground, indicator.Background);
             var selectionBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]);
             var selectionForegroundBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.SelectionForeground"]);
-            Assert.Equal(selectionBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Background).Color);
-            Assert.Equal(selectionForegroundBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Foreground).Color);
+            var listItemSelectionBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedBackground"]);
+            var listItemSelectionForegroundBrush = Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedForeground"]);
+            Assert.Equal(selectionBrush.Color, listItemSelectionBrush.Color);
+            Assert.Equal(selectionForegroundBrush.Color, listItemSelectionForegroundBrush.Color);
+            Assert.Equal(listItemSelectionBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Background).Color);
+            Assert.Equal(listItemSelectionForegroundBrush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(selectedListItem.Foreground).Color);
             var selectedSurface = Assert.Single(
                 selectedListItem.GetVisualDescendants().OfType<Border>(),
                 border => border.Name == "PART_Surface");
-            Assert.Same(selectionBrush, selectedSurface.Background);
+            Assert.Same(listItemSelectionBrush, selectedSurface.Background);
             Assert.Equal(1d, selectedSurface.Opacity);
             Assert.Same(selectionBrush, textBox.SelectionBrush);
             Assert.Same(selectionForegroundBrush, textBox.SelectionForegroundBrush);
@@ -883,6 +984,12 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(12, 8), metrics.ListGroupHeaderPadding);
         Assert.Equal(new Thickness(12, 8), metrics.GridViewHeaderPadding);
         Assert.Equal(new Thickness(4), metrics.ListViewPadding);
+        Assert.Equal(88d, metrics.ListViewItemMinWidth);
+        Assert.Equal(40d, metrics.ListViewItemMinHeight);
+        Assert.Equal(new Thickness(16, 0, 12, 0), metrics.ListViewItemPadding);
+        Assert.Equal(new CornerRadius(4), metrics.ListViewItemCornerRadius);
+        Assert.Equal(40d, metrics.GridViewHeaderMinHeight);
+        Assert.Equal(new Thickness(12, 8), metrics.GridViewHeaderPadding);
         Assert.Equal(new Thickness(12, 10, 28, 10), metrics.ScrollViewerPadding);
         Assert.Equal(new CornerRadius(4), metrics.ControlCornerRadius);
         Assert.Equal(new CornerRadius(3), metrics.ItemCornerRadius);
@@ -910,6 +1017,11 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.GridViewHeaderPadding"]));
         Assert.Equal(new Thickness(4), Assert.IsType<Thickness>(application.Resources["Wcl.ListViewPadding"]));
+        Assert.Equal(88d, Assert.IsType<double>(application.Resources["Wcl.ListViewItemMinWidth"]));
+        Assert.Equal(40d, Assert.IsType<double>(application.Resources["Wcl.ListViewItemMinHeight"]));
+        Assert.Equal(new Thickness(16, 0, 12, 0), Assert.IsType<Thickness>(application.Resources["Wcl.ListViewItemPadding"]));
+        Assert.Equal(new CornerRadius(4), Assert.IsType<CornerRadius>(application.Resources["Wcl.ListViewItemCornerRadius"]));
+        Assert.Equal(40d, Assert.IsType<double>(application.Resources["Wcl.GridViewHeaderMinHeight"]));
         Assert.Equal(new Thickness(12, 10, 28, 10), Assert.IsType<Thickness>(application.Resources["Wcl.ScrollViewerPadding"]));
         Assert.Equal(new CornerRadius(4), Assert.IsType<CornerRadius>(application.Resources["Wcl.ControlCornerRadius"]));
         Assert.Equal(new CornerRadius(8), Assert.IsType<CornerRadius>(application.Resources["Wcl.OverlayCornerRadius"]));
@@ -1151,6 +1263,7 @@ public sealed class WclThemeTests
         var gridHeaderSurface = Assert.IsType<Border>(gridHeader.Content);
         Assert.Contains("wcl-grid-view-header", gridHeaderSurface.Classes);
         Assert.Equal(new Thickness(12, 8), gridHeaderSurface.Padding);
+        Assert.Equal(40d, gridHeaderSurface.MinHeight);
         Assert.Equal(new Thickness(0, 0, 0, 1), gridHeaderSurface.BorderThickness);
         var gridHeaderGrid = Assert.IsType<Grid>(gridHeaderSurface.Child);
         var gridHeaderLabel = Assert.IsType<TextBlock>(Assert.Single(gridHeaderGrid.Children));
@@ -1811,7 +1924,7 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Accent"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(item.BorderBrush).Color);
         Assert.Equal(
-            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedBackground"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color);
         Assert.True(button.Focus(NavigationMethod.Tab));
         Assert.Equal(
@@ -1838,7 +1951,7 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color,
             Assert.IsType<SolidColorBrush>(buttonSurface.BorderBrush).Color);
         Assert.Equal(
-            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,
+            Assert.IsType<SolidColorBrush>(application.Resources["Wcl.ListViewItemSelectedBackground"]).Color,
             Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color);
 
         window.Close();

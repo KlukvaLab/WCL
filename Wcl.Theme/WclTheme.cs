@@ -119,7 +119,16 @@ public static class WclTheme
         application.Resources["Wcl.MenuItemPadding"] = metrics.MenuItemPadding;
         application.Resources["Wcl.ListGroupHeaderPadding"] = metrics.ListGroupHeaderPadding;
         application.Resources["Wcl.GridViewHeaderPadding"] = metrics.GridViewHeaderPadding;
+        application.Resources["Wcl.GridViewHeaderMinHeight"] = metrics.GridViewHeaderMinHeight;
         application.Resources["Wcl.ListViewPadding"] = metrics.ListViewPadding;
+        application.Resources["Wcl.ListViewItemMinWidth"] = metrics.ListViewItemMinWidth;
+        application.Resources["Wcl.ListViewItemMinHeight"] = metrics.ListViewItemMinHeight;
+        application.Resources["Wcl.ListViewItemPadding"] = metrics.ListViewItemPadding;
+        application.Resources["Wcl.ListViewItemCornerRadius"] = metrics.ListViewItemCornerRadius;
+        application.Resources["Wcl.ListViewItemSelectedBackground"] = themeState.ListViewItemSelectedBackground;
+        application.Resources["Wcl.ListViewItemSelectedForeground"] = themeState.ListViewItemSelectedForeground;
+        application.Resources["Wcl.ListViewItemSelectedPointerOverBackground"] = themeState.ListViewItemSelectedPointerOverBackground;
+        application.Resources["Wcl.ListViewItemSelectedPressedBackground"] = themeState.ListViewItemSelectedPressedBackground;
         application.Resources["Wcl.ScrollViewerPadding"] = metrics.ScrollViewerPadding;
         application.Resources["Wcl.ControlCornerRadius"] = metrics.ControlCornerRadius;
         application.Resources["Wcl.ItemCornerRadius"] = metrics.ItemCornerRadius;
@@ -574,6 +583,7 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(Border.PaddingProperty, metrics.GridViewHeaderPadding),
+                new Setter(Layoutable.MinHeightProperty, metrics.GridViewHeaderMinHeight),
                 new Setter(Border.BackgroundProperty, themeState.WindowBackground),
                 new Setter(Border.BorderBrushProperty, themeState.Border),
                 new Setter(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 1))
@@ -670,13 +680,16 @@ public static class WclTheme
                 new Setter(TemplatedControl.FontFamilyProperty, DefaultFontFamily),
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
-                new Setter(Layoutable.MinHeightProperty, metrics.ComboBoxItemMinHeight),
-                new Setter(TemplatedControl.PaddingProperty, metrics.ComboBoxItemPadding),
+                new Setter(Layoutable.MinWidthProperty, metrics.ListViewItemMinWidth),
+                new Setter(Layoutable.MinHeightProperty, metrics.ListViewItemMinHeight),
+                new Setter(TemplatedControl.PaddingProperty, metrics.ListViewItemPadding),
+                new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch),
+                new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
-                new Setter(TemplatedControl.CornerRadiusProperty, metrics.ItemCornerRadius)
+                new Setter(TemplatedControl.CornerRadiusProperty, metrics.ListViewItemCornerRadius)
             }
             });
 
@@ -685,13 +698,30 @@ public static class WclTheme
                 Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.HoverSurface) }
             });
 
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":pressed"))
+            {
+                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.PressedSurface) }
+            });
+
             themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":selected"))
             {
                 Setters =
+                {
+                    new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedBackground),
+                    new Setter(TemplatedControl.ForegroundProperty, themeState.ListViewItemSelectedForeground)
+                }
+            });
+
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item")
+                .Class(":selected").Class(":pointerover"))
             {
-                new Setter(TemplatedControl.BackgroundProperty, themeState.Selection),
-                new Setter(TemplatedControl.ForegroundProperty, themeState.SelectionForeground)
-            }
+                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedPointerOverBackground) }
+            });
+
+            themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item")
+                .Class(":selected").Class(":pressed"))
+            {
+                Setters = { new Setter(TemplatedControl.BackgroundProperty, themeState.ListViewItemSelectedPressedBackground) }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<WclListViewItem>().Class("wcl-list-view-item").Class(":focus-visible"))
@@ -943,6 +973,10 @@ public static class WclTheme
         public SolidColorBrush DisabledIndicatorForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Selection { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush SelectionForeground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush ListViewItemSelectedBackground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush ListViewItemSelectedForeground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush ListViewItemSelectedPointerOverBackground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush ListViewItemSelectedPressedBackground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentFocusRing { get; } = new(Color.Parse("#00000000"));
 
         private WclThemeVariant _variant;
@@ -1060,6 +1094,18 @@ public static class WclTheme
             DisabledForeground.Color = Color.Parse(palette.DisabledForeground);
             DisabledIndicatorForeground.Color = WclPalette.GetContrastingForeground(DisabledForeground.Color);
             UpdateAccentBrushes(palette);
+            ListViewItemSelectedBackground.Color = HighContrast
+                ? Color.Parse(palette.Selection)
+                : Color.Parse(palette.HoverSurface);
+            ListViewItemSelectedForeground.Color = HighContrast
+                ? SelectionForeground.Color
+                : Color.Parse(palette.Foreground);
+            ListViewItemSelectedPointerOverBackground.Color = HighContrast
+                ? Color.Parse(palette.AccentHover)
+                : Color.Parse(palette.PressedSurface);
+            ListViewItemSelectedPressedBackground.Color = HighContrast
+                ? Color.Parse(palette.AccentPressed)
+                : Color.Parse(palette.HoverSurface);
         }
 
         public void SetAccentColor(Color? systemAccentColor)
