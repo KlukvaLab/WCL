@@ -2,7 +2,7 @@ using Wcl.Theme;
 
 namespace Wcl.PreviewHost;
 
-internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents, bool ForceHighContrast, bool LayoutTrace)
+internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bool AllowDocumentEvents, bool ForceHighContrast, bool LayoutTrace, bool DemoData)
 {
     public static PreviewOptions Parse(IReadOnlyList<string> args)
     {
@@ -11,6 +11,7 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
         var allowDocumentEvents = false;
         var forceHighContrast = false;
         var layoutTrace = false;
+        var demoData = false;
 
         for (var index = 0; index < args.Count; index++)
         {
@@ -34,6 +35,10 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
                     layoutTrace = true;
                     break;
 
+                case "--demo-data":
+                    demoData = true;
+                    break;
+
                 case "--theme":
                     if (++index >= args.Count)
                         throw new ArgumentException("Expected light or dark after --theme.");
@@ -48,7 +53,7 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
                 case "--help":
                 case "-h":
                     throw new ArgumentException(
-                        "Usage: Wcl.PreviewHost [--xaml file.xaml] [--theme light|dark] [--allow-document-events] [--high-contrast] [--layout-trace]");
+                        "Usage: Wcl.PreviewHost [--xaml file.xaml] [--theme light|dark] [--allow-document-events] [--high-contrast] [--layout-trace] [--demo-data]");
 
                 default:
                     if (args[index].StartsWith("-", StringComparison.Ordinal))
@@ -61,6 +66,13 @@ internal sealed record PreviewOptions(string XamlPath, WclThemeVariant Theme, bo
         }
 
         path ??= Path.Combine(AppContext.BaseDirectory, "Samples", "Hello.xaml");
-        return new PreviewOptions(Path.GetFullPath(path), theme, allowDocumentEvents, forceHighContrast, layoutTrace);
+        var fullPath = Path.GetFullPath(path);
+        if (demoData && (allowDocumentEvents ||
+            !string.Equals(Path.GetFileName(fullPath), "XephyrVisualBench.xaml", StringComparison.Ordinal)))
+        {
+            throw new ArgumentException("--demo-data is limited to the built-in XephyrVisualBench.xaml sample and cannot enable document events.");
+        }
+
+        return new PreviewOptions(fullPath, theme, allowDocumentEvents, forceHighContrast, layoutTrace, demoData);
     }
 }

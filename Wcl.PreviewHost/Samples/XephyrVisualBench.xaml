@@ -126,26 +126,20 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Tabular GridView: sticky header and horizontal scrolling"
                            FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="The deliberately wide columns should scroll horizontally on compact and comfortable window widths. The header must stay aligned with its cells."
+                <TextBlock Text="The rows come from the opt-in fixed demo model. The deliberately wide columns should scroll horizontally on compact and comfortable window widths; scroll over a row to verify the sticky header tracks the same offset."
                            TextWrapping="Wrap" />
-                <ListView Name="GridViewProbe" Height="240" SelectedIndex="1"
-                          Focusable="True" TabIndex="12"
+                <ListView Name="GridViewProbe" ItemsSource="{Binding GridRows}"
+                          Height="240" SelectedIndex="1" Focusable="True" TabIndex="12"
                           AutomationProperties.Name="GridView header alignment probe">
                     <ListView.View>
                         <GridView>
                             <GridView.Columns>
-                                <GridViewColumn Header="Item" DisplayMemberBinding="{Binding Content}" Width="360" />
-                                <GridViewColumn Header="Enabled" DisplayMemberBinding="{Binding IsEnabled}" Width="220" />
-                                <GridViewColumn Header="Content repeat" DisplayMemberBinding="{Binding Content}" Width="340" />
+                                <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="360" />
+                                <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="220" />
+                                <GridViewColumn Header="Details" DisplayMemberBinding="{Binding Details}" Width="340" />
                             </GridView.Columns>
                         </GridView>
                     </ListView.View>
-                    <ListViewItem Content="First grid row" />
-                    <ListViewItem Content="Selected grid row" />
-                    <ListViewItem Content="Disabled grid row" IsEnabled="False" />
-                    <ListViewItem Content="Fourth grid row with longer text" />
-                    <ListViewItem Content="Fifth grid row" />
-                    <ListViewItem Content="Sixth grid row" />
                 </ListView>
             </StackPanel>
 

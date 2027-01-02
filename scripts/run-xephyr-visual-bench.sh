@@ -100,6 +100,7 @@ fi
 preview_args=(
     --xaml "$sample"
     --theme "$theme"
+    --demo-data
 )
 if [[ "$layout_trace" == "1" ]]; then
     preview_args+=(--layout-trace)

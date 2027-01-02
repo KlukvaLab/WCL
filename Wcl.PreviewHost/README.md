@@ -20,7 +20,7 @@ Run the dedicated visual acceptance screen in a nested X11 server without replac
 ./scripts/run-xephyr-visual-bench.sh
 ```
 
-The script starts Xephyr on `:93`, creates a temporary MIT-MAGIC-COOKIE-1 authority file, waits for the nested display, launches `Wcl.PreviewHost/Samples/XephyrVisualBench.xaml`, and shuts down only that Xephyr process when PreviewHost exits. It does not use `-ac` or listen for TCP X11 connections.
+The script starts Xephyr on `:93`, creates a temporary MIT-MAGIC-COOKIE-1 authority file, waits for the nested display, launches `Wcl.PreviewHost/Samples/XephyrVisualBench.xaml` with the explicit `--demo-data` flag, and shuts down only that Xephyr process when PreviewHost exits. It resolves the parent display from `WCL_PARENT_DISPLAY` (default `:0`) and its Xauthority file from `WCL_PARENT_XAUTHORITY` (default `~/.Xauthority`). It does not use `-ac` or listen for TCP X11 connections.
 
 Useful overrides:
 
@@ -30,14 +30,18 @@ WCL_XEPHYR_SCREEN=1280x900 WCL_XEPHYR_DISPLAY=:94 ./scripts/run-xephyr-visual-be
 WCL_LAYOUT_TRACE=1 ./scripts/run-xephyr-visual-bench.sh
 ```
 
-The screen is intended for first-paint Card checks (including a nested Card), Margin/Padding and scrollbar-inset inspection, control pointer/focus/disabled states, ListView row geometry, and tabular GridView sticky-header alignment under horizontal scrolling. Resize the nested window to compact, comfortable and spacious widths; launch Light and Dark separately.
+The screen is intended for first-paint Card checks (including a nested Card), Margin/Padding and scrollbar-inset inspection, control pointer/focus/disabled states, ListView row geometry, and a data-bound tabular GridView with sticky-header synchronization under horizontal scrolling. `--demo-data` attaches only a fixed, side-effect-free model to this built-in sample; it does not enable document events or expose application resources. Resize the nested window to compact, comfortable and spacious widths; launch Light and Dark separately.
 
 ## Trust boundary for custom XAML
 
 PreviewHost treats a supplied XAML file as untrusted by default. Document event
 handlers are not resolved or attached; the builder also uses its restricted
 Binding-property allow-list and supplies neither an application DataContext nor
-a WCL application resource dictionary. This applies to the default bundled sample as well.
+a WCL application resource dictionary. The sole exception is the built-in
+`XephyrVisualBench.xaml` when launched with the explicit `--demo-data` flag: it
+receives a fixed side-effect-free sample model whose collection property is
+marked with `WclBindingAccessible`. The flag is rejected for other XAML files
+and cannot be combined with document event wiring.
 
 To explicitly opt in to document event wiring, pass
 `--allow-document-events`:

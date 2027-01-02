@@ -18,6 +18,7 @@ internal static class Program
             App.AllowDocumentEvents = options.AllowDocumentEvents;
             App.ForceHighContrast = options.ForceHighContrast;
             App.LayoutTrace = options.LayoutTrace;
+            App.DemoData = options.DemoData;
             log.Write("INFO", options.LayoutTrace
                 ? "Detailed WCL layout tracing is enabled. Expect high-volume Measure/Arrange/Grid records."
                 : "WCL layout diagnostics mode: failures and suspicious results only.");

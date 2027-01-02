@@ -20,6 +20,7 @@ internal sealed class App : Application
     public static bool AllowDocumentEvents { get; set; }
     public static bool ForceHighContrast { get; set; }
     public static bool LayoutTrace { get; set; }
+    public static bool DemoData { get; set; }
     public static PreviewSessionLog? SessionLog { get; set; }
     private readonly PreviewHostFailureState _failureState = new();
     private readonly CancellationTokenSource _accentLifetime = new();
@@ -83,7 +84,15 @@ internal sealed class App : Application
             {
                 SessionLog?.Write("INFO", $"Loading XAML: {XamlPath}");
                 var document = WclXamlParser.ParseFile(XamlPath);
-                desktop.MainWindow = BuildPreviewWindow(document, Theme, AllowDocumentEvents, SessionLog);
+                if (DemoData && AllowDocumentEvents)
+                    throw new ArgumentException("--demo-data cannot be combined with --allow-document-events.");
+
+                var previewDataContext = DemoData ? new XephyrVisualBenchDataContext() : null;
+                if (DemoData)
+                    SessionLog?.Write("INFO", "Using the fixed Xephyr visual-bench data model with the restricted binding allow-list.");
+
+                desktop.MainWindow = BuildPreviewWindow(
+                    document, Theme, AllowDocumentEvents, SessionLog, previewDataContext);
                 _ = PreviewLayoutInspector.Attach(desktop.MainWindow);
                 _failureState.TryMarkRunning();
                 _ = StartSystemAccentMonitoringAsync();
@@ -188,7 +197,8 @@ internal sealed class App : Application
         Wcl.IR.WclDocument document,
         WclThemeVariant theme,
         bool allowDocumentEvents,
-        Wcl.Runtime.IWclRuntimeDiagnosticSink? diagnosticSink = null)
+        Wcl.Runtime.IWclRuntimeDiagnosticSink? diagnosticSink = null,
+        object? previewDataContext = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (!Enum.IsDefined(theme))
@@ -200,11 +210,35 @@ internal sealed class App : Application
 
         if (!allowDocumentEvents)
         {
-            return new WclRenderBuilder(
+            if (previewDataContext is null)
+            {
+                return new WclRenderBuilder(
+                        diagnosticSink: diagnosticSink,
+                        layoutDiagnosticMode: LayoutTrace ? WclLayoutDiagnosticMode.Trace : WclLayoutDiagnosticMode.FailuresOnly)
+                    .BuildUntrustedRuntimeWindow(document, runtimeTheme, diagnosticSink);
+            }
+
+            var demoWindow = new WclRenderBuilder(
+                    eventHandlerResolver: null,
+                    applicationResources: null,
+                    allowDocumentEvents: false,
+                    restrictBindingProperties: true,
                     diagnosticSink: diagnosticSink,
                     layoutDiagnosticMode: LayoutTrace ? WclLayoutDiagnosticMode.Trace : WclLayoutDiagnosticMode.FailuresOnly)
-                .BuildUntrustedRuntimeWindow(document, runtimeTheme, diagnosticSink);
+                .BuildRuntimeWindow(document, dataContext: previewDataContext, applicationTheme: runtimeTheme);
+            demoWindow.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+            {
+                var pageScrollViewer = demoWindow.GetVisualDescendants()
+                    .OfType<ScrollViewer>()
+                    .FirstOrDefault(viewer => viewer.Name == "BenchScrollViewer");
+                if (pageScrollViewer is not null)
+                    pageScrollViewer.Offset = new Vector(0, 0);
+            });
+            return demoWindow;
         }
+
+        if (previewDataContext is not null)
+            throw new ArgumentException("A PreviewHost DataContext is only supported with document events disabled.", nameof(previewDataContext));
 
         // The opt-in only enables PreviewHost's fixed, allowlisted demo resolver.
         // Binding access remains restricted and no application DataContext is supplied.
