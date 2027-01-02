@@ -25,6 +25,9 @@
     <None Include="../Wcl.PreviewHost/Samples/ContainerAdaptiveLayout.xaml"
           Link="Samples/ContainerAdaptiveLayout.xaml"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Wcl.PreviewHost/Samples/XephyrVisualBench.xaml"
+          Link="Samples/XephyrVisualBench.xaml"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Wcl.Parser/Wcl.Parser.csproj" />
