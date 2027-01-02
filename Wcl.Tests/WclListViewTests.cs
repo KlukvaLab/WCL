@@ -961,7 +961,7 @@ public sealed class WclListViewTests
         const string xaml = """
             <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
                 <StackPanel>
-                    <ListView ItemsSource="{Binding Entries}">
+                    <ListView ItemsSource="{Binding Entries}" IsVirtualizing="False">
                         <ListView.View>
                             <GridView>
                                 <GridView.Columns>
@@ -984,10 +984,16 @@ public sealed class WclListViewTests
         var native = Assert.IsType<Wcl.Controls.WclListView>(Assert.Single(presenter.Children));
         window.Show();
         native.ApplyTemplate();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
         var nativeScrollViewers = native.GetVisualDescendants().OfType<ScrollViewer>().ToArray();
         Assert.Equal(2, nativeScrollViewers.Length);
         Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Name");
         Assert.Contains(native.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "City");
+        var firstContainer = Assert.IsAssignableFrom<ListBoxItem>(native.ContainerFromIndex(0));
+        Assert.Equal("Ada", Avalonia.Automation.AutomationProperties.GetName(firstContainer));
+        Assert.Equal(1, Avalonia.Automation.AutomationProperties.GetPositionInSet(firstContainer));
+        Assert.Equal(1, Avalonia.Automation.AutomationProperties.GetSizeOfSet(firstContainer));
 
         Assert.Collection(runtime.GridView!,
             column => { Assert.Equal("Name", column.Header); Assert.Equal("Name", column.DisplayMemberPath); Assert.Equal(280, column.Width); },
@@ -1005,9 +1011,20 @@ public sealed class WclListViewTests
         model.Entries.Add(added);
         Assert.Equal(2, native.Items.Count);
         Assert.Same(added, native.Items[1]);
+        native.ScrollIntoView(1);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
         var addedRow = Assert.IsType<Grid>(native.ItemTemplate!.Build(added));
         Assert.Equal(2, addedRow.ColumnDefinitions.Count);
         Assert.Equal("WclListViewColumn1", addedRow.ColumnDefinitions[1].SharedSizeGroup);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var addedContainer = Assert.IsAssignableFrom<ListBoxItem>(native.ContainerFromIndex(1));
+        Assert.Equal("Grace", Avalonia.Automation.AutomationProperties.GetName(addedContainer));
+        Assert.Equal(2, Avalonia.Automation.AutomationProperties.GetPositionInSet(addedContainer));
+        Assert.Equal(2, Avalonia.Automation.AutomationProperties.GetSizeOfSet(addedContainer));
         window.Close();
     }
 

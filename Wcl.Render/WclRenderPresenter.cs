@@ -1263,6 +1263,8 @@ internal sealed class WclAvaloniaListViewProxy : Wcl.Runtime.WclListView, IWclAv
         try
         {
             NativeControl.GroupMemberPath = GroupMemberPath;
+            NativeControl.SetItemAutomationNamePath(
+                GridView is { Count: > 0 } ? GridView[0].DisplayMemberPath : DisplayMemberPath);
             NativeControl.IsVirtualizing = IsVirtualizing;
             if (FindTemplateName("PART_ItemsPresenter") is { } presenterElement &&
                 WclAvaloniaControlSync.GetNativeContent(presenterElement) is global::Avalonia.Controls.Presenters.ItemsPresenter itemsPresenter)

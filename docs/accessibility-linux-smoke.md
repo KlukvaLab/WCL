@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-02
 **Host:** Linux desktop, Cinnamon on X11 (X.Org)
-**Preview:** `Wcl.PreviewHost/Samples/FocusAccessibility.xaml`
+**Previews:** `Wcl.PreviewHost/Samples/FocusAccessibility.xaml`; `Wcl.PreviewHost/Samples/XephyrVisualBench.xaml`
 **Accessibility stack:** AT-SPI2 registry 2.60.4; Orca 50.3 installed (not started for this smoke).
 
 ## Observed AT-SPI tree
@@ -79,4 +79,13 @@ The CheckBox and ComboBox accessible actions were invoked through AT-SPI itself,
 - Orca speech output and announcement quality were **not** tested. Orca 50.3 is installed but was not started.
 - Physical screen-reader navigation, live focus announcements and speech interruption behavior remain open; the AccessibleId check does not verify how a screen reader announces or uses the ID.
 - This is a Cinnamon X11 smoke, not a cross-desktop GNOME/KDE/MATE or Wayland acceptance matrix.
-- Full roles/states for ListView selection, grouped rows, GridView headers, Flyout submenus and transient popup announcements still need review.
+- Grouped ListView rows, GridView header semantics, Flyout submenus and transient popup announcements still need review. The ungrouped ListView row name and set-position metadata are now verified below; selected/disabled row state announcements and Orca speech remain unaccepted.
+
+
+## ListView and tabular GridView rows
+
+A second live PreviewHost run used `XephyrVisualBench.xaml` with its fixed demo data on the same Cinnamon X11 desktop. The AT-SPI tree exposed the static ListView as a `list` named `ListView geometry probe`; realized rows were `list item` nodes with their visible content as the accessible name. The sample's selected row was exposed as **Selected row**. The tabular GridView was exposed as a `list` named `GridView header alignment probe`; its rows were `list item` nodes named from the first GridView column's `DisplayMemberPath`. The first two were **Ada Lovelace** and **Grace Hopper**.
+
+AT-SPI generic attributes exposed `posinset` and `setsize` for both lists. The static ListView reported source positions 1, 2, 3, 4, 5, 6 with `setsize:8` for the realized rows; the tabular GridView reported positions 1–6 with `setsize:6`. The live sample therefore verifies generated row names and source-list position metadata through the native bridge, not only attached-property values. It does not establish semantic table/header roles: the GridView header remains a separate WCL visual list and its column-header role is not currently exposed as a native table header. Grouped lists are also not covered by this run.
+
+The runtime regression `RuntimeListViewGridViewBuildsColumnBoundRows` additionally checks the initial GridView row (`Ada`, position 1 of 1) and a later observable collection item (`Grace`, position 2 of 2). The native smoke sample uses its fixed six-row data model, so its live `setsize` values are 6.

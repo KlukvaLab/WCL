@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Controls.Presenters;
@@ -11,6 +12,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Wcl.Controls;
 
@@ -51,6 +53,8 @@ public sealed class WclListView : ListBox
     private bool _isSelectionEnabled = true;
     private bool _clearingDisabledSelection;
     private bool _isVirtualizing = true;
+    private string? _itemAutomationNamePath;
+    private readonly ConditionalWeakTable<ListBoxItem, DerivedAutomationName> _derivedAutomationNames = new();
     private string _groupMemberPath = string.Empty;
     private object?[] _sourceItems = Array.Empty<object?>();
     private IReadOnlyList<int> _nativeIndexToSourceIndex = Array.AsReadOnly(Array.Empty<int>());
@@ -61,6 +65,7 @@ public sealed class WclListView : ListBox
     {
         Classes.Add("wcl-list-view");
         SelectionChanged += OnSelectionChanged;
+        ContainerIndexChanged += OnContainerIndexChanged;
         UpdateItemsPanel();
     }
 
@@ -118,6 +123,119 @@ public sealed class WclListView : ListBox
             ApplyItemProjection(projection, selected);
         }
     }
+
+    /// <summary>
+    /// Sets the public item property path used for generated ListBoxItem automation names.
+    /// WCL's Runtime adapter supplies the DisplayMemberPath or first GridView column path.
+    /// </summary>
+    internal void SetItemAutomationNamePath(string? propertyPath)
+    {
+        VerifyAccess();
+        propertyPath = string.IsNullOrWhiteSpace(propertyPath) ? null : propertyPath.Trim();
+        if (propertyPath is not null)
+            ValidatePropertyPath(propertyPath, nameof(propertyPath));
+        if (string.Equals(_itemAutomationNamePath, propertyPath, StringComparison.Ordinal))
+            return;
+
+        _itemAutomationNamePath = propertyPath;
+        foreach (var container in GetRealizedContainers())
+        {
+            var index = IndexFromContainer(container);
+            if (index >= 0)
+                UpdateContainerAutomationProperties(container, index);
+        }
+    }
+
+    protected override void PrepareContainerForItemOverride(Control container, object? item, int index)
+    {
+        base.PrepareContainerForItemOverride(container, item, index);
+        UpdateContainerAutomationProperties(container, index);
+    }
+
+    private void OnContainerIndexChanged(object? sender, ContainerIndexChangedEventArgs args) =>
+        UpdateContainerAutomationProperties(args.Container, args.NewIndex);
+
+    private void UpdateContainerAutomationProperties(Control container, int nativeIndex)
+    {
+        if (container is not ListBoxItem listItem || nativeIndex < 0 || nativeIndex >= Items.Count)
+            return;
+
+        var item = Items[nativeIndex];
+        var sourceIndex = SourceIndexFromNativeIndex(nativeIndex);
+        var wasDerived = _derivedAutomationNames.TryGetValue(listItem, out var previousDerived);
+        var currentName = AutomationProperties.GetName(listItem);
+        var stillOwnsName = wasDerived && string.Equals(currentName, previousDerived!.Value, StringComparison.Ordinal);
+
+        if (item is WclListViewGroupHeader || sourceIndex < 0)
+        {
+            ClearDerivedAutomationName(listItem, stillOwnsName);
+            listItem.ClearValue(AutomationProperties.PositionInSetProperty);
+            listItem.ClearValue(AutomationProperties.SizeOfSetProperty);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(_groupMemberPath) && sourceIndex < _sourceItems.Length)
+        {
+            AutomationProperties.SetPositionInSet(listItem, sourceIndex + 1);
+            AutomationProperties.SetSizeOfSet(listItem, _sourceItems.Length);
+        }
+        else
+        {
+            listItem.ClearValue(AutomationProperties.PositionInSetProperty);
+            listItem.ClearValue(AutomationProperties.SizeOfSetProperty);
+        }
+
+        // Explicit WCL ListViewItem containers own their content and automation properties.
+        if (item is ListBoxItem || string.IsNullOrWhiteSpace(_itemAutomationNamePath))
+        {
+            ClearDerivedAutomationName(listItem, stillOwnsName);
+            return;
+        }
+
+        // Preserve an explicit AutomationProperties.Name supplied by the application.
+        if (!stillOwnsName && !string.IsNullOrWhiteSpace(currentName))
+        {
+            _derivedAutomationNames.Remove(listItem);
+            return;
+        }
+
+        var accessibleName = ResolveAccessibleItemName(item, _itemAutomationNamePath);
+        if (string.IsNullOrWhiteSpace(accessibleName))
+        {
+            ClearDerivedAutomationName(listItem, stillOwnsName);
+            return;
+        }
+
+        _derivedAutomationNames.Remove(listItem);
+        _derivedAutomationNames.Add(listItem, new DerivedAutomationName(accessibleName));
+        AutomationProperties.SetName(listItem, accessibleName);
+    }
+
+    private static string ResolveAccessibleItemName(object? item, string propertyPath)
+    {
+        try
+        {
+            var value = ResolvePropertyPath(item, propertyPath);
+            var text = Convert.ToString(value, CultureInfo.CurrentCulture);
+            if (!string.IsNullOrWhiteSpace(text))
+                return text;
+        }
+        catch (Exception)
+        {
+            // A failed display binding should not make container realization fail as well.
+        }
+
+        return item?.ToString() ?? string.Empty;
+    }
+
+    private void ClearDerivedAutomationName(ListBoxItem item, bool stillOwnsName)
+    {
+        if (stillOwnsName)
+            item.ClearValue(AutomationProperties.NameProperty);
+        _derivedAutomationNames.Remove(item);
+    }
+
+    private sealed record DerivedAutomationName(string Value);
 
     /// <summary>Maps current native item indices to original, flat source indices. Group headers map to -1.</summary>
     public IReadOnlyList<int> NativeIndexToSourceIndex
@@ -232,6 +350,10 @@ public sealed class WclListView : ListBox
                 if (sourceIndex >= 0 && sourceIndex < _sourceIndexToNativeIndex.Length)
                     _sourceIndexToNativeIndex[sourceIndex] = nativeIndex;
             }
+
+            // Item containers are prepared during Items.Add, before the projection maps above exist.
+            // Revisit realized containers once source/native indices have been rebuilt.
+            RefreshRealizedContainerAutomationProperties();
             if (previouslySelected.Count == 0) return;
 
             var nativeSelection = previouslySelected
@@ -251,6 +373,16 @@ public sealed class WclListView : ListBox
         finally
         {
             _rebuildingItems = false;
+        }
+    }
+
+    private void RefreshRealizedContainerAutomationProperties()
+    {
+        foreach (var container in GetRealizedContainers())
+        {
+            var index = IndexFromContainer(container);
+            if (index >= 0)
+                UpdateContainerAutomationProperties(container, index);
         }
     }
 

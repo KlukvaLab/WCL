@@ -1068,3 +1068,11 @@ Verification after this change: focused Fluent overlay/gutter test 1/1; full `Wc
 ### Native AT-SPI AutomationId confirmation (2027-01-02)
 
 Corrected the Linux accessibility smoke record after testing the dedicated AT-SPI `AccessibleId` interface on a live Cinnamon X11 PreviewHost. For the sample Save Button, PyAT-SPI `get_accessible_id()` returned `save-document`, matching `AutomationProperties.AutomationId` in XAML. The same node's generic `get_attributes()` contained `toolkit=Avalonia` and `explicit-name=true`, but not the ID; `get_id()` is a separate integer object identifier and returned -1. The reproducible query is now included in `docs/accessibility-linux-smoke.md`. This confirms the native ID mapping; it does not test Orca speech output or assistive-technology announcement quality.
+
+### Native ListView row-name and set-position accessibility (2027-01-02)
+
+WCL's native Avalonia ListView adapter now derives generated row `AutomationProperties.Name` from `DisplayMemberPath`, or from the first tabular GridView column's display path. It preserves application-supplied names and explicit `ListViewItem` container ownership. Ungrouped source rows receive 1-based `PositionInSet` and the source collection's `SizeOfSet`; group headers do not receive item-position metadata. Realized containers are refreshed after rebuilding the source/native projection so initial container preparation cannot observe stale index mappings, and recycled containers are updated on index changes.
+
+The native Cinnamon X11 PreviewHost AT-SPI tree exposed static ListView rows as named `list item` nodes and tabular GridView rows as named `list item` nodes (`Ada Lovelace`, `Grace Hopper`, etc.). AT-SPI attributes reported `posinset` / `setsize` (the static sample's realized rows were positions 1–6 of 8; GridView rows 1–6 of 6). A Runtime regression checks both the initial GridView row and a later observable collection addition. This verifies row names and set-position metadata through AT-SPI; it does not claim semantic table/header roles, grouped-row semantics, selected/disabled announcements or Orca speech acceptance.
+
+Verification: full `Wcl.Tests` 964/964; `Wcl.SkiaTests` 34/34; Release solution build 0 warnings / 0 errors; Debug PreviewHost build 0 warnings / 0 errors; live Cinnamon X11 AT-SPI row-name/position inspection; `git diff --check` passes.

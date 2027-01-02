@@ -155,7 +155,7 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="ListView item geometry and selection"
                            FontSize="18" FontWeight="SemiBold" />
-                <ListView Name="ListViewProbe" Height="220" SelectedIndex="0"
+                <ListView Name="ListViewProbe" Height="220" SelectedIndex="2"
                           Focusable="True" TabIndex="11"
                           AutomationProperties.Name="ListView geometry probe">
                     <ListViewItem Content="First row" />
