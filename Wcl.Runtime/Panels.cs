@@ -79,7 +79,12 @@ public sealed class WclStackPanel : WclPanel
             }
 
             var mainSize = Orientation == WclOrientation.Vertical ? child.DesiredSize.Height : child.DesiredSize.Width;
-            var crossSize = Orientation == WclOrientation.Vertical ? finalSize.Width : finalSize.Height;
+            // Adapted from WinUI CStackPanel::ArrangeOverride: do not shrink a child's
+            // cross-axis slot below its measured desire when the panel was measured
+            // with an unbounded cross-axis constraint (for example, in a ScrollViewer).
+            var crossSize = Orientation == WclOrientation.Vertical
+                ? Math.Max(origin.Width, child.DesiredSize.Width)
+                : Math.Max(origin.Height, child.DesiredSize.Height);
             var slot = Orientation == WclOrientation.Vertical
                 ? new WclRect(origin.X, origin.Y + offset, crossSize, mainSize)
                 : new WclRect(origin.X + offset, origin.Y, mainSize, crossSize);

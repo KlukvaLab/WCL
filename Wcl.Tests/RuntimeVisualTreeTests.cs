@@ -660,6 +660,31 @@ public sealed class RuntimeVisualTreeTests
     }
 
     [Fact]
+    public void StackPanelArrangesCrossAxisToLargerOfPanelAndChildDesiredSize()
+    {
+        var vertical = new WclStackPanel();
+        var wideChild = new FixedElement(90, 10);
+        vertical.AddChild(wideChild);
+
+        // A ScrollViewer can measure its content with an unbounded cross-axis size,
+        // then arrange the panel into a narrower viewport.
+        vertical.Measure(new WclSize(double.PositiveInfinity, 100));
+        vertical.Arrange(new WclRect(0, 0, 40, 100));
+
+        Assert.Equal(90, wideChild.LayoutSlot.Width);
+        Assert.Equal(new WclSize(90, 10), wideChild.LastArrangeSize);
+
+        var horizontal = new WclStackPanel { Orientation = WclOrientation.Horizontal };
+        var tallChild = new FixedElement(10, 90);
+        horizontal.AddChild(tallChild);
+        horizontal.Measure(new WclSize(100, double.PositiveInfinity));
+        horizontal.Arrange(new WclRect(0, 0, 100, 40));
+
+        Assert.Equal(90, tallChild.LayoutSlot.Height);
+        Assert.Equal(new WclSize(10, 90), tallChild.LastArrangeSize);
+    }
+
+    [Fact]
     public void StackPanelIgnoresCollapsedChildrenAndSupportsHorizontalOrientation()
     {
         var panel = new WclStackPanel { Orientation = WclOrientation.Horizontal, Spacing = 4 };

@@ -50,12 +50,12 @@ Compatibility reference: <https://github.com/microsoft/microsoft-ui-xaml>
 License: MIT
 Copyright (c) Microsoft Corporation. All rights reserved.
 
-WCL currently treats WinUI as a behavioral and XAML compatibility reference. It does **not** link `Microsoft.UI.Xaml`, bundle the WinUI runtime, or copy/adapt source files from the Microsoft WinUI repository. Therefore this entry is an attribution of the upstream compatibility reference, not a claim that Microsoft source code is incorporated into WCL. If code or other copyrightable material is later copied or adapted from WinUI, retain the original file-level copyright/license notices and include the applicable upstream license and notices with the distribution.
+WCL does **not** link `Microsoft.UI.Xaml` or bundle the WinUI runtime. It does adapt selected, platform-independent layout behavior from upstream WinUI source while keeping WCL's own framework-neutral layout pipeline. The first adapted behavior is the cross-axis child sizing rule in `WclStackPanel.ArrangeOverride`, based on `CStackPanel::ArrangeOverride` in `dxaml/xcp/core/core/elements/StackPanel.cpp` (`CStackPanel::ArrangeOverride`, lines 83–132) at upstream commit `5864dd487cbbdad78e664bd109df0617b40651a0`; source: <https://github.com/microsoft/microsoft-ui-xaml/blob/5864dd487cbbdad78e664bd109df0617b40651a0/dxaml/xcp/core/core/elements/StackPanel.cpp#L83-L132>. The WCL implementation is independently expressed against WCL layout primitives; the upstream source file is not copied into the repository. Preserve this attribution and the MIT license notice when distributing WCL.
 
 Upstream license: <https://github.com/microsoft/microsoft-ui-xaml/blob/main/LICENSE>
 Upstream third-party notices: <https://github.com/microsoft/microsoft-ui-xaml/blob/main/NOTICE.md>
 
-For clarity, the upstream WinUI repository's MIT license notice is reproduced here as a reference to the compatibility target. It does not mean that WinUI implementation code is bundled in WCL.
+The upstream WinUI repository's MIT license notice is reproduced here and applies to the adapted WinUI-derived behavior identified above.
 
 ```text
 MIT License
