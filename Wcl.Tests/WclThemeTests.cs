@@ -1161,6 +1161,13 @@ public sealed class WclThemeTests
         Assert.Equal(32, metrics.CheckBoxMinHeight);
         Assert.Equal(new Thickness(8, 0), metrics.CheckBoxMargin);
         Assert.Equal(default, metrics.CheckBoxOutlineInset);
+        Assert.Equal(24d, metrics.PageInset);
+        Assert.Equal(16d, metrics.PageSectionSpacing);
+        Assert.Equal(12d, metrics.ControlGroupSpacing);
+        Assert.Equal(8d, metrics.ControlSpacing);
+        Assert.Equal(4d, metrics.LabelSpacing);
+        Assert.Equal(10d, metrics.InlineSpacing);
+        Assert.Equal(6d, metrics.CardContentSpacing);
         Assert.Equal(120, metrics.CheckBoxMinWidth);
         Assert.Equal(new Thickness(8, 0, 0, 0), metrics.CheckBoxPadding);
         Assert.Equal(20, metrics.CheckBoxIndicatorSize);
@@ -1196,12 +1203,20 @@ public sealed class WclThemeTests
     {
         var application = Application.Current!;
         WclTheme.Apply(application, WclThemeVariant.Light);
+        WclTheme.SetTextScale(application, 1.0);
 
         Assert.Equal(32d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
         Assert.Equal(80d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinWidth"]));
         Assert.Equal(new Thickness(11, 5, 11, 6), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
         Assert.Equal(new Thickness(8, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
         Assert.Equal(default, Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxOutlineInset"]));
+        Assert.Equal(24d, Assert.IsType<double>(application.Resources["Wcl.Spacing.PageInset"]));
+        Assert.Equal(16d, Assert.IsType<double>(application.Resources["Wcl.Spacing.PageSection"]));
+        Assert.Equal(12d, Assert.IsType<double>(application.Resources["Wcl.Spacing.ControlGroup"]));
+        Assert.Equal(8d, Assert.IsType<double>(application.Resources["Wcl.Spacing.Control"]));
+        Assert.Equal(4d, Assert.IsType<double>(application.Resources["Wcl.Spacing.Label"]));
+        Assert.Equal(10d, Assert.IsType<double>(application.Resources["Wcl.Spacing.Inline"]));
+        Assert.Equal(6d, Assert.IsType<double>(application.Resources["Wcl.Spacing.CardContent"]));
         Assert.Equal(120d, Assert.IsType<double>(application.Resources["Wcl.CheckBoxMinWidth"]));
         Assert.Equal(new Thickness(8, 0, 0, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
@@ -1610,6 +1625,10 @@ public sealed class WclThemeTests
             Assert.Equal(42, Assert.IsType<double>(scaledTitleSize));
             Assert.True(WclTheme.RuntimeResources.TryGetValue("Wcl.TypeRamp.Title.FontSize", out var defaultTitleSize));
             Assert.Equal(28, Assert.IsType<double>(defaultTitleSize));
+            Assert.True(scaledRuntimeResources.TryGetValue("Wcl.Spacing.PageInset", out var scaledPageInset));
+            Assert.Equal(24d, Assert.IsType<double>(scaledPageInset));
+            Assert.True(scaledRuntimeResources.TryGetValue("Wcl.Spacing.Control", out var scaledControlSpacing));
+            Assert.Equal(8d, Assert.IsType<double>(scaledControlSpacing));
 
             WclTheme.SetTextScale(application, 1.25);
             Dispatcher.UIThread.RunJobs();
@@ -2249,6 +2268,20 @@ public sealed class WclThemeTests
             var scrollViewer = Assert.Single(window.GetVisualDescendants().OfType<WclScrollViewer>());
             Assert.Equal("Compact", responsiveGroup.CurrentState?.Name);
             Assert.Equal(new Thickness(12, 10, 28, 10), scrollViewer.Padding);
+            var gallerySectionsPresenter = Assert.IsType<WclRenderPresenter>(scrollViewer.Content);
+            var gallerySections = Assert.IsType<Wcl.Runtime.WclStackPanel>(gallerySectionsPresenter.RuntimeRoot);
+            Assert.Equal(16d, gallerySections.Spacing);
+            var galleryTitleGroup = Assert.IsType<Wcl.Runtime.WclStackPanel>(gallerySections.Children[0]);
+            Assert.Equal(4d, galleryTitleGroup.Spacing);
+            var typographyGroup = Assert.IsType<Wcl.Runtime.WclStackPanel>(gallerySections.Children[1]);
+            Assert.Equal(8d, typographyGroup.Spacing);
+            var buttonGroup = Assert.IsType<Wcl.Runtime.WclStackPanel>(gallerySections.Children[2]);
+            var inlineButtons = Assert.IsType<Wcl.Runtime.WclStackPanel>(buttonGroup.Children[1]);
+            Assert.Equal(10d, inlineButtons.Spacing);
+            var card = Assert.Single(window.GetVisualDescendants().OfType<WclCard>());
+            var cardContentPresenter = Assert.IsType<WclRenderPresenter>(card.Child);
+            var cardContentStack = Assert.IsType<Wcl.Runtime.WclStackPanel>(cardContentPresenter.RuntimeRoot);
+            Assert.Equal(6d, cardContentStack.Spacing);
             scrollViewer.ApplyTemplate();
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();

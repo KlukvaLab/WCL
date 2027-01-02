@@ -182,6 +182,37 @@ public sealed class PreviewHostTrustBoundaryTests
     }
 
     [Fact]
+    public void PreviewHostOptInExposesPublicThemeTokensButDefaultPreviewDoesNot()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
+                    <TextBlock Text="First" />
+                    <TextBlock Text="Second" />
+                </StackPanel>
+            </Window>
+            """;
+        var document = WclXamlParser.Parse(xaml);
+
+        var defaultException = Assert.Throws<WclException>(() =>
+            App.BuildPreviewWindow(document, WclThemeVariant.Light, allowDocumentEvents: false));
+        Assert.Contains("Wcl.Spacing.Control", defaultException.Message, StringComparison.Ordinal);
+
+        var optedInWindow = App.BuildPreviewWindow(
+            document, WclThemeVariant.Light, allowDocumentEvents: true);
+        try
+        {
+            var presenter = Assert.IsType<WclRenderPresenter>(optedInWindow.Content);
+            var stack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+            Assert.Equal(8d, stack.Spacing);
+        }
+        finally
+        {
+            optedInWindow.Close();
+        }
+    }
+
+    [Fact]
     public void PreviewHostOptInKeepsNullDataContextAndRestrictedBindingAllowList()
     {
         const string xaml = """

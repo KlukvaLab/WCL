@@ -3977,7 +3977,9 @@ public sealed class WclRenderBuilder
                         stackPanel.Orientation = Enum.Parse<Orientation>(value, ignoreCase: true);
                         break;
                     case "Spacing" when control is StackPanel stackPanel:
-                        stackPanel.Spacing = ParseNonNegativeFiniteMetric(value);
+                        stackPanel.Spacing = property.StaticResourceReference is null
+                            ? ParseNonNegativeFiniteMetric(value)
+                            : ParseDoubleProperty(property);
                         break;
                     case "RowSpacing" when control is Grid grid:
                         grid.RowSpacing = ParseNonNegativeFiniteMetric(value);
@@ -3989,7 +3991,9 @@ public sealed class WclRenderBuilder
                         runtimeStack.Orientation = Enum.Parse<WclOrientation>(value, ignoreCase: true);
                         break;
                     case "Spacing" when control is WclRenderPresenter presenter && presenter.RuntimeRoot is WclStackPanel runtimeStack:
-                        runtimeStack.Spacing = ParseNonNegativeFiniteMetric(value);
+                        runtimeStack.Spacing = property.StaticResourceReference is null
+                            ? ParseNonNegativeFiniteMetric(value)
+                            : ParseDoubleProperty(property);
                         break;
                     case "RowSpacing" when control is WclRenderPresenter presenter && presenter.RuntimeRoot is WclGrid runtimeGrid:
                         runtimeGrid.RowSpacing = ParseNonNegativeFiniteMetric(value);
@@ -5262,7 +5266,7 @@ public sealed class WclRenderBuilder
             throw new WclException(
                 $"Resource value for '{property.Name}' must contain a finite Double value.",
                 property.Source);
-        if ((property.Name is "Width" or "Height") && number < 0)
+        if ((property.Name is "Width" or "Height" or "Spacing") && number < 0)
             throw new WclException(
                 $"Resource value for '{property.Name}' must be non-negative.",
                 property.Source);
@@ -5409,10 +5413,10 @@ public sealed class WclRenderBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "AllowAutoHide" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "FontSize" or "FontWeight" or "LineHeight" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "AllowAutoHide" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "Spacing" or "FontSize" or "FontWeight" or "LineHeight" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, AllowAutoHide, Margin, Width, Height, Opacity, FontSize, FontWeight and LineHeight, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, AllowAutoHide, Margin, Width, Height, Opacity, Spacing, FontSize, FontWeight and LineHeight, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }

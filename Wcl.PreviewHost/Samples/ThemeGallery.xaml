@@ -4,8 +4,8 @@
     <Grid>
     <ScrollViewer x:Name="PageScrollViewer" Margin="0" Padding="12,10,28,10"
                   HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="16">
-            <StackPanel Spacing="4">
+        <StackPanel Spacing="{StaticResource Wcl.Spacing.PageSection}">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Label}">
                 <TextBlock Text="WCL theme gallery" TextWrapping="Wrap"
                            FontSize="{StaticResource Wcl.TypeRamp.Title.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.Title.LineHeight}"
@@ -14,7 +14,7 @@
                            TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="Typography"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
@@ -40,24 +40,24 @@
                            TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="Buttons"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
                            FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
-                <StackPanel Orientation="Horizontal" Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Wcl.Spacing.Inline}">
                     <Button Name="PrimaryAction" Content="Primary action" Width="136" />
                     <Button Content="Disabled" Width="112" IsEnabled="False" />
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="Card surfaces"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
                            FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <Card Name="SurfaceCard">
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="{StaticResource Wcl.Spacing.CardContent}">
                         <TextBlock Text="A WCL surface card"
                                    FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                                    LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
@@ -68,7 +68,7 @@
                 </Card>
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="Selection controls"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
@@ -83,7 +83,7 @@
                 </ComboBox>
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="Text input"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
@@ -96,7 +96,7 @@
                          Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="List selection"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
@@ -113,7 +113,7 @@
                 </ListView>
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource Wcl.Spacing.Control}">
                 <TextBlock Text="Flyout menu"
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"

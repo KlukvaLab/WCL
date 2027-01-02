@@ -33,14 +33,14 @@ public static class WclTheme
 
     /// <summary>
     /// Backend-neutral public WCL theme resources. Pass this dictionary through the
-    /// <c>applicationResources</c> argument of <c>WclRenderBuilder</c> when building trusted Runtime XAML.
-    /// It contains semantic type-ramp resources, not application services or private state.
+    /// <c>applicationResources</c> argument of <c>WclRenderBuilder</c> when building Runtime XAML.
+    /// It contains public semantic typography and spacing tokens, not application services or private state.
     /// </summary>
     public static WclResourceDictionary RuntimeResources { get; } = CreateRuntimeResources();
 
     /// <summary>
-    /// Creates backend-neutral semantic type-ramp resources for trusted Runtime XAML at the requested text scale.
-    /// Explicit local XAML font values remain explicit and are not rewritten.
+    /// Creates backend-neutral semantic typography and spacing resources for Runtime XAML at the requested text scale.
+    /// Explicit local XAML font values remain explicit and are not rewritten; spacing tokens stay in epx.
     /// </summary>
     public static WclResourceDictionary CreateRuntimeResources(double textScale = 1.0)
     {
@@ -52,6 +52,15 @@ public static class WclTheme
             resources.Add($"{resourcePrefix}.LineHeight", typography.LineHeight);
             resources.Add($"{resourcePrefix}.FontWeight", typography.FontWeight.ToString());
         }
+
+        var metrics = WclMetrics.Default;
+        resources.Add("Wcl.Spacing.PageInset", metrics.PageInset);
+        resources.Add("Wcl.Spacing.PageSection", metrics.PageSectionSpacing);
+        resources.Add("Wcl.Spacing.ControlGroup", metrics.ControlGroupSpacing);
+        resources.Add("Wcl.Spacing.Control", metrics.ControlSpacing);
+        resources.Add("Wcl.Spacing.Label", metrics.LabelSpacing);
+        resources.Add("Wcl.Spacing.Inline", metrics.InlineSpacing);
+        resources.Add("Wcl.Spacing.CardContent", metrics.CardContentSpacing);
         return resources;
     }
 
@@ -104,6 +113,13 @@ public static class WclTheme
         application.Resources["Wcl.CheckBoxMinHeight"] = metrics.CheckBoxMinHeight;
         application.Resources["Wcl.CheckBoxMargin"] = metrics.CheckBoxMargin;
         application.Resources["Wcl.CheckBoxOutlineInset"] = metrics.CheckBoxOutlineInset;
+        application.Resources["Wcl.Spacing.PageInset"] = metrics.PageInset;
+        application.Resources["Wcl.Spacing.PageSection"] = metrics.PageSectionSpacing;
+        application.Resources["Wcl.Spacing.ControlGroup"] = metrics.ControlGroupSpacing;
+        application.Resources["Wcl.Spacing.Control"] = metrics.ControlSpacing;
+        application.Resources["Wcl.Spacing.Label"] = metrics.LabelSpacing;
+        application.Resources["Wcl.Spacing.Inline"] = metrics.InlineSpacing;
+        application.Resources["Wcl.Spacing.CardContent"] = metrics.CardContentSpacing;
         application.Resources["Wcl.CheckBoxMinWidth"] = metrics.CheckBoxMinWidth;
         application.Resources["Wcl.CheckBoxPadding"] = metrics.CheckBoxPadding;
         application.Resources["Wcl.CheckBoxIndicatorSize"] = metrics.CheckBoxIndicatorSize;

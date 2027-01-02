@@ -2198,6 +2198,59 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void RuntimeBuilderResolvesDoubleStaticResourcesForStackPanelSpacing()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel Spacing="{StaticResource SectionSpacing}">
+                    <TextBlock Text="First" />
+                    <TextBlock Text="Second" />
+                </StackPanel>
+            </Window>
+            """;
+        var resources = new WclResourceDictionary();
+        resources.Add("SectionSpacing", 16d);
+
+        var runtimeWindow = new WclRenderBuilder(applicationResources: resources)
+            .BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            var presenter = Assert.IsType<WclRenderPresenter>(runtimeWindow.Content);
+            var runtimeStack = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+            Assert.Equal(16d, runtimeStack.Spacing);
+        }
+        finally
+        {
+            runtimeWindow.Close();
+        }
+
+    }
+
+    [Fact]
+    public void RuntimeBuilderRejectsInvalidStaticResourceStackPanelSpacing()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel Spacing="{StaticResource SectionSpacing}" />
+            </Window>
+            """;
+
+        var wrongTypeResources = new WclResourceDictionary();
+        wrongTypeResources.Add("SectionSpacing", "16");
+        var wrongTypeException = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder(applicationResources: wrongTypeResources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("not Double", wrongTypeException.Message, StringComparison.Ordinal);
+
+        var negativeResources = new WclResourceDictionary();
+        negativeResources.Add("SectionSpacing", -1d);
+        var negativeException = Assert.Throws<WclException>(() =>
+            new WclRenderBuilder(applicationResources: negativeResources)
+                .BuildRuntimeWindow(WclXamlParser.Parse(xaml)));
+        Assert.Contains("must be non-negative", negativeException.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RuntimeAndLegacyBuildersRejectInvalidThicknessAndNonFiniteSpacing()
     {
         static WclException BuildRuntimeFailure(string element, string property, string value)

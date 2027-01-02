@@ -39,6 +39,27 @@ public sealed record WclMetrics(
     /// <summary>Gets any additional inset applied inside the CheckBox's own visual surface.</summary>
     public Thickness CheckBoxOutlineInset { get; init; } = default;
 
+    /// <summary>Gets the standard inset for a simple page's main content.</summary>
+    public double PageInset { get; init; } = 24;
+
+    /// <summary>Gets the gap between major sections on a page.</summary>
+    public double PageSectionSpacing { get; init; } = 16;
+
+    /// <summary>Gets the gap between groups of related controls.</summary>
+    public double ControlGroupSpacing { get; init; } = 12;
+
+    /// <summary>Gets the standard gap between controls in a group.</summary>
+    public double ControlSpacing { get; init; } = 8;
+
+    /// <summary>Gets the compact gap between a label and its associated content.</summary>
+    public double LabelSpacing { get; init; } = 4;
+
+    /// <summary>Gets the gap between adjacent controls in a horizontal row.</summary>
+    public double InlineSpacing { get; init; } = 10;
+
+    /// <summary>Gets the gap between elements inside a Card content surface.</summary>
+    public double CardContentSpacing { get; init; } = 6;
+
     /// <summary>Gets the minimum width of a CheckBox row, matching the WinUI Fluent baseline.</summary>
     public double CheckBoxMinWidth { get; init; } = 120;
 
