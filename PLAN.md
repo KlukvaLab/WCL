@@ -1031,3 +1031,8 @@ Added the first shared spacing scale to `WclMetrics`: PageInset 24, PageSectionS
 Closed a Runtime builder gap discovered during the audit: `StackPanel.Spacing` now accepts a typed `Double` `StaticResource`, with finite/non-negative validation. Runtime literal spacing keeps the existing parser and bounds checks; resource references are resolved at build time. DynamicResource spacing is not added by this change.
 
 Verification: full `Wcl.Tests` 960/960; `Wcl.SkiaTests` 34/34; Release solution build 0 warnings / 0 errors; Debug PreviewHost build 0 warnings / 0 errors; six focused metrics/gallery/resource tests passed. ThemeGallery was rendered in a separate Xephyr :94 PreviewHost session to visually check the spacing token substitution; the original :93 WCL workbench was left untouched. The broader spacing-density audit across the remaining PreviewHost samples and trusted host surfaces remains open.
+
+
+### XDG Portal optional appearance-key isolation (2027-01-02)
+
+Fixed the Settings-provider fallback so one unsupported appearance key does not discard the entire provider. `accent-color` and `contrast` are now read independently: a missing, rejected or malformed key resolves to null while the other key remains usable. `OperationCanceledException` is never swallowed, so caller cancellation and the provider's shared two-second setup deadline still terminate initialization and dispose the connection. Added focused async regressions for missing accent, missing contrast, an available sibling key, and cancellation propagation. A full portal daemon integration test and live graphical `SettingChanged` transition are not claimed by this change.

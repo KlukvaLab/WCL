@@ -79,9 +79,7 @@ public sealed class WclSystemAccentColorProvider : IDisposable
                 provider.PublishAccentColor(initialColor);
 
             var contrastGeneration = Volatile.Read(ref provider._contrastSignalGeneration);
-            var initialContrast = await provider.ReadHighContrastPreferenceAsync(
-                timeout.Token,
-                cancellationToken).ConfigureAwait(false);
+            var initialContrast = await provider.ReadHighContrastPreferenceAsync(timeout.Token).ConfigureAwait(false);
             if (contrastGeneration == Volatile.Read(ref provider._contrastSignalGeneration))
                 provider.PublishHighContrastPreference(initialContrast);
 
@@ -128,30 +126,39 @@ public sealed class WclSystemAccentColorProvider : IDisposable
         return true;
     }
 
-    private async Task<Color?> ReadAccentColorAsync(CancellationToken cancellationToken)
-    {
-        var value = await ReadPortalSettingAsync(AccentColorKey, cancellationToken).ConfigureAwait(false);
-        return TryReadAccentColor(value);
-    }
+    private Task<Color?> ReadAccentColorAsync(CancellationToken cancellationToken) =>
+        ReadOptionalSettingAsync<Color?>(
+            async token => TryReadAccentColor(await ReadPortalSettingAsync(AccentColorKey, token).ConfigureAwait(false)),
+            fallback: null,
+            cancellationToken);
 
-    private async Task<bool?> ReadHighContrastPreferenceAsync(
-        CancellationToken timeoutToken,
-        CancellationToken callerToken)
+    private Task<bool?> ReadHighContrastPreferenceAsync(CancellationToken cancellationToken) =>
+        ReadOptionalSettingAsync<bool?>(
+            async token => TryReadHighContrastPreference(await ReadPortalSettingAsync(ContrastKey, token).ConfigureAwait(false)),
+            fallback: null,
+            cancellationToken);
+
+    /// <summary>
+    /// Reads one independently optional portal key. A missing or malformed key falls back to
+    /// null, but cancellation (including the shared connection timeout) always propagates.
+    /// </summary>
+    internal static async Task<T> ReadOptionalSettingAsync<T>(
+        Func<CancellationToken, Task<T>> read,
+        T fallback,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(read);
         try
         {
-            var value = await ReadPortalSettingAsync(ContrastKey, timeoutToken).ConfigureAwait(false);
-            return TryReadHighContrastPreference(value);
+            return await read(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (callerToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             throw;
         }
         catch
         {
-            // The contrast key is newer than the original Settings portal contract.
-            // Older portal backends must not disable otherwise-working accent support.
-            return null;
+            return fallback;
         }
     }
 

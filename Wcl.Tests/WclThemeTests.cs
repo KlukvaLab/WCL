@@ -935,6 +935,42 @@ public sealed class WclThemeTests
         Assert.Equal(expected, WclSystemAccentColorProvider.IsHighContrastPreference(value));
     }
 
+    [Fact]
+    public async Task OptionalSystemAppearanceSettingFailureDoesNotDisableOtherKeys()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        var missingAccent = await WclSystemAccentColorProvider.ReadOptionalSettingAsync<Color?>(
+            _ => Task.FromException<Color?>(new InvalidOperationException("accent-color is unsupported")),
+            fallback: null,
+            cancellation.Token);
+        var missingContrast = await WclSystemAccentColorProvider.ReadOptionalSettingAsync<bool?>(
+            _ => Task.FromException<bool?>(new InvalidOperationException("contrast is unsupported")),
+            fallback: null,
+            cancellation.Token);
+        var availableContrast = await WclSystemAccentColorProvider.ReadOptionalSettingAsync<bool?>(
+            _ => Task.FromResult<bool?>(true),
+            fallback: null,
+            cancellation.Token);
+
+        Assert.Null(missingAccent);
+        Assert.Null(missingContrast);
+        Assert.True(availableContrast);
+    }
+
+    [Fact]
+    public async Task OptionalSystemAppearanceSettingDoesNotSwallowCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            WclSystemAccentColorProvider.ReadOptionalSettingAsync<bool?>(
+                token => Task.FromCanceled<bool?>(token),
+                fallback: null,
+                cancellation.Token));
+    }
+
     [Theory]
     [InlineData(WclThemeVariant.Light)]
     [InlineData(WclThemeVariant.Dark)]
