@@ -28,7 +28,7 @@ public sealed class XephyrVisualBenchTests
             document, WclThemeVariant.Light, allowDocumentEvents: false, previewDataContext: dataContext);
         try
         {
-            window.Width = 960;
+            window.Width = 760;
             window.Height = 920;
             window.Show();
             Dispatcher.UIThread.RunJobs();
