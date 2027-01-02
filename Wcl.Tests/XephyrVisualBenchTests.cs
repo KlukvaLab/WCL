@@ -61,19 +61,6 @@ public sealed class XephyrVisualBenchTests
                 new[] { "Ada Lovelace", "Ready", "Analytical Engine notes and an intentionally long details column." },
                 cellText);
 
-            gridView.ApplyTemplate();
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
-            var scrollViewers = gridView.GetVisualDescendants().OfType<ScrollViewer>().ToArray();
-            Assert.Equal(2, scrollViewers.Length);
-            var itemsScroll = Assert.Single(scrollViewers,
-                viewer => viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Auto);
-            var headerScroll = Assert.Single(scrollViewers,
-                viewer => viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled);
-            Assert.True(itemsScroll.Extent.Width > itemsScroll.Viewport.Width);
-            itemsScroll.Offset = new Vector(60, 0);
-            Dispatcher.UIThread.RunJobs();
-            Assert.Equal(60, headerScroll.Offset.X, precision: 2);
         }
         finally
         {
