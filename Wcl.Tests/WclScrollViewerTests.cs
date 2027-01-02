@@ -1,10 +1,16 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
+using Avalonia.Layout;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Wcl.Render;
 using Wcl.IR;
 using Wcl.Parser;
 using Wcl.Runtime;
+using Wcl.Theme;
 using Xunit;
 
 namespace Wcl.Tests;
@@ -46,6 +52,76 @@ public sealed class WclScrollViewerTests
         Assert.False(ScrollViewer.GetAllowAutoHide(native));
         Assert.IsType<TextBlock>(native.Content);
         Assert.Equal("Scrollable content", ((TextBlock)native.Content!).Text);
+    }
+
+    [Fact]
+    public void RuntimeScrollViewerAllowAutoHideControlsOverlayVersusReservedGutterGeometry()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="500" Height="220">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ScrollViewer Width="220" Height="160"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Visible"
+                                  AllowAutoHide="True">
+                        <Border Height="420" />
+                    </ScrollViewer>
+                    <ScrollViewer Width="220" Height="160"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Visible"
+                                  AllowAutoHide="False">
+                        <Border Height="420" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Window>
+            """;
+
+        var application = Application.Current!;
+        var fluentTheme = new FluentTheme();
+        application.Styles.Add(fluentTheme);
+        Wcl.Theme.WclTheme.Apply(application, WclThemeVariant.Light);
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var scrollViewers = window.GetVisualDescendants()
+                .OfType<Wcl.Controls.WclScrollViewer>()
+                .OrderBy(viewer => viewer.Bounds.X)
+                .ToArray();
+            Assert.Equal(2, scrollViewers.Length);
+
+            foreach (var scrollViewer in scrollViewers)
+                scrollViewer.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var overlayPresenter = Assert.Single(scrollViewers[0].GetVisualDescendants()
+                .OfType<ScrollContentPresenter>(), presenter => presenter.Name == "PART_ContentPresenter");
+            var overlayBar = Assert.Single(scrollViewers[0].GetVisualDescendants()
+                .OfType<ScrollBar>(), bar => bar.Orientation == Orientation.Vertical);
+            var reservedPresenter = Assert.Single(scrollViewers[1].GetVisualDescendants()
+                .OfType<ScrollContentPresenter>(), presenter => presenter.Name == "PART_ContentPresenter");
+            var reservedBar = Assert.Single(scrollViewers[1].GetVisualDescendants()
+                .OfType<ScrollBar>(), bar => bar.Orientation == Orientation.Vertical);
+
+            Assert.True(overlayBar.Bounds.Width > 0);
+            Assert.True(reservedBar.Bounds.Width > 0);
+            Assert.Equal(scrollViewers[0].Bounds.Width, overlayPresenter.Bounds.Width, precision: 2);
+            Assert.Equal(scrollViewers[0].Bounds.Height, overlayPresenter.Bounds.Height, precision: 2);
+            Assert.Equal(scrollViewers[1].Bounds.Width - reservedBar.Bounds.Width, reservedPresenter.Bounds.Width, precision: 2);
+            Assert.Equal(scrollViewers[1].Bounds.Height, reservedPresenter.Bounds.Height, precision: 2);
+            Assert.True(overlayPresenter.Bounds.Width > reservedPresenter.Bounds.Width);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
     }
 
     [Fact]
