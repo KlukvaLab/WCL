@@ -13,6 +13,9 @@
         <Button Content="Save document" Style="{StaticResource AccessibleAction}"
                 AutomationProperties.Name="Save document"
                 AutomationProperties.AutomationId="save-document" />
+        <Button Content="Unavailable action" IsEnabled="False"
+                AutomationProperties.Name="Unavailable action"
+                AutomationProperties.HelpText="This action is unavailable in the current state" />
         <CheckBox Content="Remember this choice" Focusable="True" TabIndex="0"
                   AutomationProperties.Name="Remember this choice" />
         <TextBox Text="Document title" Focusable="True" TabIndex="1"

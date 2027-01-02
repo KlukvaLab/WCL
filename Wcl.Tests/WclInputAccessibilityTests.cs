@@ -71,6 +71,73 @@ public sealed class WclInputAccessibilityTests
     }
 
     [Fact]
+    public void NativeTabTraversalSkipsDisabledControlsAndDisabledAncestors()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Disabled button" IsEnabled="False" Focusable="True" TabIndex="0"
+                            AutomationProperties.Name="Unavailable action" />
+                    <Button Content="Enabled action" Focusable="True" TabIndex="1"
+                            AutomationProperties.Name="Enabled action" />
+                    <StackPanel IsEnabled="False">
+                        <CheckBox Content="Disabled group choice" Focusable="True" TabIndex="2"
+                                  AutomationProperties.Name="Unavailable preference" />
+                    </StackPanel>
+                    <TextBox Text="Editable" Focusable="True" TabIndex="3"
+                             AutomationProperties.Name="Editable field" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var nativeDisabledButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var nativeEnabledButton = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[1]);
+        var disabledGroup = Assert.IsType<WclRenderPresenter>(presenter.Children[2]);
+        var nativeDisabledCheckBox = Assert.IsType<Wcl.Controls.WclCheckBox>(disabledGroup.Children[0]);
+        var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[3]);
+        var runtimeDisabledButton = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[0]);
+        var runtimeEnabledButton = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[1]);
+        var runtimeDisabledGroup = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[2]);
+        var runtimeDisabledCheckBox = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(runtimeDisabledGroup.VisualChildren[0]);
+        var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.FrameworkElement>(presenter.RuntimeRoot.VisualChildren[3]);
+
+        Assert.False(nativeDisabledButton.IsEnabled);
+        Assert.False(nativeDisabledCheckBox.IsEffectivelyEnabled);
+        Assert.False(runtimeDisabledCheckBox.IsEffectivelyEnabled);
+        Assert.Equal("Unavailable action", AutomationProperties.GetName(nativeDisabledButton));
+        Assert.Equal("Unavailable preference", AutomationProperties.GetName(nativeDisabledCheckBox));
+
+        window.Show();
+        try
+        {
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(nativeEnabledButton.IsFocused);
+            Assert.Same(runtimeEnabledButton, presenter.RuntimeFocusManager!.FocusedElement);
+            Assert.False(nativeDisabledButton.IsFocused);
+            Assert.False(nativeDisabledCheckBox.IsFocused);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(nativeTextBox.IsFocused);
+            Assert.Same(runtimeTextBox, presenter.RuntimeFocusManager!.FocusedElement);
+            Assert.False(nativeDisabledButton.IsFocused);
+            Assert.False(nativeDisabledCheckBox.IsFocused);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Assert.True(nativeEnabledButton.IsFocused);
+            Assert.Same(runtimeEnabledButton, presenter.RuntimeFocusManager!.FocusedElement);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            Assert.True(nativeTextBox.IsFocused);
+            Assert.Same(runtimeTextBox, presenter.RuntimeFocusManager!.FocusedElement);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void RuntimeBuilderSupportsNestedFocusScopeAttributesAndRestoration()
     {
         const string xaml = """
