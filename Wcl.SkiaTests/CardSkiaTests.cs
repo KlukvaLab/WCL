@@ -97,12 +97,20 @@ public sealed class CardSkiaTests
             Assert.NotNull(bodyOrigin);
             Assert.NotNull(cardOrigin);
 
-            using var frame = new RenderTargetBitmap(new PixelSize((int)window.ClientSize.Width, (int)window.ClientSize.Height));
-            frame.Render(presenter);
-            using var encoded = new MemoryStream();
-            frame.Save(encoded, new PngBitmapEncoderOptions());
-            encoded.Position = 0;
-            using var pixels = SKBitmap.Decode(encoded) ?? throw new InvalidOperationException("Skia could not decode the responsive Card frame.");
+            var frameSize = new PixelSize((int)window.ClientSize.Width, (int)window.ClientSize.Height);
+            var configuredShadow = card.BoxShadow;
+            card.BoxShadow = default;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            using var noShadowPixels = RenderSkiaFrame(presenter, frameSize);
+            Assert.Equal(default(BoxShadows), card.BoxShadow);
+
+            card.BoxShadow = configuredShadow;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            using var pixels = RenderSkiaFrame(presenter, frameSize);
 
             var foreground = Color.Parse(expectedPalette.Foreground);
             var headingPixels = CountPixelsNearColor(pixels, headingOrigin!.Value, heading.Bounds.Size, foreground, 48);
@@ -124,16 +132,13 @@ public sealed class CardSkiaTests
             Assert.True(borderPixels > 0,
                 $"The Card outline should remain visible at width {width}, theme {variant}, highContrast={highContrast}.");
 
-            var pageBackground = pixels.GetPixel(
-                Math.Clamp(cardX + cardWidth + 18, 0, pixels.Width - 1),
-                Math.Clamp(cardY - 4, 0, pixels.Height - 1));
-            var shadowPixels = CountShadowPixels(pixels, cardX + 12, cardX + cardWidth - 12,
-                Math.Max(0, cardY - 7), cardY, pageBackground);
+            var changedOuterShadowPixels = CountShadowPixelChanges(
+                noShadowPixels, pixels, cardX, cardY, cardWidth, (int)Math.Round(card.Bounds.Height), margin: 12);
             // High-contrast Dark uses black for both the window and Card surfaces;
             // the 1 epx contrasting outline is the visible boundary in this mode.
             if (!(highContrast && variant == WclThemeVariant.Dark))
-                Assert.True(shadowPixels > 0,
-                    $"The Card should cast a visible subtle shadow at width {width}, theme {variant}, highContrast={highContrast}.");
+                Assert.True(changedOuterShadowPixels > 0,
+                    $"The Card shadow must change pixels outside the surface at width {width}, theme {variant}, highContrast={highContrast}; observed {changedOuterShadowPixels}.");
         }
         finally
         {
@@ -243,20 +248,53 @@ public sealed class CardSkiaTests
         return count;
     }
 
-    private static int CountShadowPixels(SKBitmap pixels, int left, int right, int top, int bottom, SKColor background)
+    private static SKBitmap RenderSkiaFrame(Control presenter, PixelSize size)
     {
-        left = Math.Clamp(left, 0, pixels.Width);
-        right = Math.Clamp(right, left, pixels.Width);
-        top = Math.Clamp(top, 0, pixels.Height);
-        bottom = Math.Clamp(bottom, top, pixels.Height);
+        using var frame = new RenderTargetBitmap(size);
+        frame.Render(presenter);
+        using var encoded = new MemoryStream();
+        frame.Save(encoded, new PngBitmapEncoderOptions());
+        encoded.Position = 0;
+        return SKBitmap.Decode(encoded)
+            ?? throw new InvalidOperationException("Skia could not decode the rendered Card frame.");
+    }
+
+    private static int CountShadowPixelChanges(
+        SKBitmap withoutShadow,
+        SKBitmap withShadow,
+        int cardX,
+        int cardY,
+        int cardWidth,
+        int cardHeight,
+        int margin)
+    {
+        Assert.Equal(withoutShadow.Width, withShadow.Width);
+        Assert.Equal(withoutShadow.Height, withShadow.Height);
+        var left = Math.Clamp(cardX - margin, 0, withShadow.Width);
+        var top = Math.Clamp(cardY - margin, 0, withShadow.Height);
+        var right = Math.Clamp(cardX + cardWidth + margin, left, withShadow.Width);
+        var bottom = Math.Clamp(cardY + cardHeight + margin, top, withShadow.Height);
+        var cardRight = cardX + cardWidth;
+        var cardBottom = cardY + cardHeight;
         var count = 0;
+
         for (var y = top; y < bottom; y++)
         for (var x = left; x < right; x++)
         {
-            var pixel = pixels.GetPixel(x, y);
-            if (Math.Abs(pixel.Red - background.Red) + Math.Abs(pixel.Green - background.Green) + Math.Abs(pixel.Blue - background.Blue) > 4)
+            // The test is specifically about the outer shadow, not pixels painted by the Card itself.
+            if (x >= cardX && x < cardRight && y >= cardY && y < cardBottom)
+                continue;
+
+            var before = withoutShadow.GetPixel(x, y);
+            var after = withShadow.GetPixel(x, y);
+            var difference = Math.Abs(after.Red - before.Red) +
+                             Math.Abs(after.Green - before.Green) +
+                             Math.Abs(after.Blue - before.Blue) +
+                             Math.Abs(after.Alpha - before.Alpha);
+            if (difference > 4)
                 count++;
         }
+
         return count;
     }
 
