@@ -90,6 +90,8 @@
                            FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <TextBox HorizontalAlignment="Stretch" PlaceholderText="Enter a value" />
                 <TextBox HorizontalAlignment="Stretch" Text="Editable WCL text" />
+                <TextBlock Text="Focus the filled single-line field to reveal its clear button; it collapses for narrow, read-only or multiline input."
+                           TextWrapping="Wrap" />
                 <TextBox HorizontalAlignment="Stretch" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
                          Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
             </StackPanel>

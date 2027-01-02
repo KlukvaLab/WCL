@@ -650,6 +650,178 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void WclTextBoxClearButtonMatchesWinUiVisibilityRulesAndClearsText()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var textBox = new WclTextBox
+        {
+            Width = 240,
+            FontSize = 16,
+            Text = "Clear this value",
+            Focusable = true
+        };
+        var other = new Button { Content = "Other" };
+        var window = new Window
+        {
+            Width = 320,
+            Height = 120,
+            Content = new StackPanel { Children = { textBox, other } }
+        };
+        window.Show();
+        textBox.ApplyTemplate();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            Assert.Equal(240, textBox.Bounds.Width);
+            Assert.Contains("clearButton", textBox.Classes);
+            Assert.DoesNotContain(textBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+            Assert.True(textBox.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+
+            var clearButton = Assert.Single(textBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+            Assert.True(clearButton.IsVisible);
+            Assert.False(clearButton.Focusable);
+            Assert.True(other.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(textBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+            Assert.True(textBox.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(textBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+
+            textBox.IsReadOnly = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("clearButton", textBox.Classes);
+            textBox.IsReadOnly = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("clearButton", textBox.Classes);
+
+            textBox.AcceptsReturn = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("clearButton", textBox.Classes);
+            textBox.AcceptsReturn = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("clearButton", textBox.Classes);
+
+            textBox.TextWrapping = global::Avalonia.Media.TextWrapping.Wrap;
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("clearButton", textBox.Classes);
+            textBox.TextWrapping = global::Avalonia.Media.TextWrapping.NoWrap;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("clearButton", textBox.Classes);
+
+            textBox.Width = 79;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(textBox.Bounds.Width <= textBox.FontSize * WclTextBox.ClearButtonMinimumWidthEm);
+            Assert.DoesNotContain("clearButton", textBox.Classes);
+
+            textBox.Width = 240;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("clearButton", textBox.Classes);
+
+            textBox.Width = 96;
+            textBox.FontSize = 20;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("clearButton", textBox.Classes);
+            textBox.FontSize = 16;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("clearButton", textBox.Classes);
+
+            var restoredButton = Assert.Single(textBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+            Assert.True(restoredButton.IsVisible);
+
+            var clearPoint = restoredButton.TranslatePoint(
+                new Point(restoredButton.Bounds.Width / 2, restoredButton.Bounds.Height / 2), window);
+            Assert.NotNull(clearPoint);
+            window.MouseMove(clearPoint!.Value);
+            Dispatcher.UIThread.RunJobs();
+            window.MouseDown(clearPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            window.MouseUp(clearPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(string.Empty, textBox.Text);
+            Assert.DoesNotContain(textBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
+    public void RuntimeTextBoxClearButtonWritesTheEmptyValueBackToWclRuntime()
+    {
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    Width="320" Height="120">
+                <StackPanel>
+                    <TextBox Width="240" Text="Runtime clear action" />
+                </StackPanel>
+            </Window>
+            """;
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var root = Assert.IsType<Wcl.Runtime.WclStackPanel>(presenter.RuntimeRoot);
+        var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(Assert.Single(root.VisualChildren));
+        var nativeTextBox = Assert.IsType<WclTextBox>(
+            runtimeTextBox.GetType().GetProperty("NativeControl")!.GetValue(runtimeTextBox));
+
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("clearButton", nativeTextBox.Classes);
+            Assert.Equal("Runtime clear action", runtimeTextBox.Text);
+            Assert.True(nativeTextBox.Focus(NavigationMethod.Pointer));
+            Dispatcher.UIThread.RunJobs();
+
+            var clearButton = Assert.Single(nativeTextBox.GetVisualDescendants().OfType<Button>(),
+                button => button.GetType() == typeof(Button));
+            Assert.True(clearButton.IsVisible);
+            var point = clearButton.TranslatePoint(
+                new Point(clearButton.Bounds.Width / 2, clearButton.Bounds.Height / 2), window);
+            Assert.NotNull(point);
+            window.MouseMove(point!.Value);
+            window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(string.Empty, nativeTextBox.Text);
+            Assert.Equal(string.Empty, runtimeTextBox.Text);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
     public void WclTextBoxUsesFocusVisibleOnlyForKeyboardNavigation()
     {
         var application = Application.Current!;
