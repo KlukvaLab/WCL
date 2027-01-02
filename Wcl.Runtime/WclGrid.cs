@@ -1,7 +1,7 @@
 namespace Wcl.Runtime;
 
 /// <summary>Framework-independent Grid with WinUI-oriented cell grouping and track sizing.</summary>
-public sealed class WclGrid : WclPanel
+public sealed partial class WclGrid : WclPanel
 {
     private List<Track> _measuredRows = new();
     private List<Track> _measuredColumns = new();
@@ -338,8 +338,7 @@ public sealed class WclGrid : WclPanel
                 .Select(g => (g.Key.Column, g.Key.ColumnSpan, Desired: g.Max(x => x.Child.DesiredSize.Width)))
                 .OrderBy(x => x.ColumnSpan).ThenBy(x => x.Column);
             foreach (var span in spans)
-                DistributeSpan(columns, span.Column, span.ColumnSpan,
-                    Math.Max(0, span.Desired - columnSpacing * (span.ColumnSpan - 1)));
+                DistributeSpan(columns, span.Column, span.ColumnSpan, columnSpacing, span.Desired);
         }
         if (!ignoreRows)
         {
@@ -348,49 +347,8 @@ public sealed class WclGrid : WclPanel
                 .Select(g => (g.Key.Row, g.Key.RowSpan, Desired: g.Max(x => x.Child.DesiredSize.Height)))
                 .OrderBy(x => x.RowSpan).ThenBy(x => x.Row);
             foreach (var span in spans)
-                DistributeSpan(rows, span.Row, span.RowSpan,
-                    Math.Max(0, span.Desired - rowSpacing * (span.RowSpan - 1)));
+                DistributeSpan(rows, span.Row, span.RowSpan, rowSpacing, span.Desired);
         }
-    }
-
-    private static void DistributeSpan(List<Track> tracks, int start, int span, double desired)
-    {
-        var range = tracks.Skip(start).Take(span).ToArray();
-        var deficit = desired - range.Sum(x => x.Size);
-        if (deficit <= 0) return;
-
-        // WinUI prefers non-Auto definitions for span deficits. The current WCL subset
-        // models this with available Max capacity; exact preferred-size ordering is deferred.
-        var nonAuto = range.Where(x => x.EffectiveType != WclGridUnitType.Auto).ToArray();
-        deficit = GrowTracks(nonAuto, deficit);
-        if (deficit <= 0) return;
-
-        var autos = range.Where(x => x.EffectiveType == WclGridUnitType.Auto).ToArray();
-        GrowTracks(autos, deficit);
-    }
-
-    private static double GrowTracks(Track[] candidates, double deficit)
-    {
-        var active = candidates.Where(x => x.Maximum > x.Size).ToList();
-        while (deficit > 1e-9 && active.Count > 0)
-        {
-            var share = deficit / active.Count;
-            var consumed = 0d;
-            foreach (var track in active.ToArray())
-            {
-                var increase = Math.Min(share, track.Maximum - track.Size);
-                if (double.IsPositiveInfinity(increase)) increase = share;
-                track.Size += increase;
-                if (track.EffectiveType == WclGridUnitType.Star ||
-                    (track.EffectiveType == WclGridUnitType.Auto && track.Length.UnitType == WclGridUnitType.Star))
-                    track.Minimum = Math.Max(track.Minimum, track.Size);
-                consumed += increase;
-                if (track.Size >= track.Maximum - 1e-9) active.Remove(track);
-            }
-            if (consumed <= 1e-9) break;
-            deficit -= consumed;
-        }
-        return Math.Max(0, deficit);
     }
 
     private static void AccumulateSingleTrack(Track track, double desired)
@@ -398,8 +356,7 @@ public sealed class WclGrid : WclPanel
         if (track.EffectiveType == WclGridUnitType.Auto)
         {
             track.Size = Math.Clamp(Math.Max(track.Size, desired), track.Minimum, track.Maximum);
-            if (track.Length.UnitType == WclGridUnitType.Star)
-                track.Minimum = Math.Max(track.Minimum, track.Size);
+            track.EffectiveMinimum = Math.Max(track.EffectiveMinimum, track.Size);
         }
     }
 
@@ -448,7 +405,8 @@ public sealed class WclGrid : WclPanel
         if (range.Any(x => x.EffectiveType == WclGridUnitType.Auto) &&
             range.All(x => x.EffectiveType != WclGridUnitType.Star))
             return double.PositiveInfinity;
-        return range.Sum(x => x.Size) + spacing * Math.Max(0, span - 1);
+        return range.Sum(x => x.EffectiveType == WclGridUnitType.Auto ? x.EffectiveMinimum : x.Size)
+            + spacing * Math.Max(0, span - 1);
     }
 
     private static List<Track> CreateTracks(IEnumerable<WclGridDefinition> definitions, double available)
@@ -477,7 +435,8 @@ public sealed class WclGrid : WclPanel
         if (double.IsPositiveInfinity(available)) return;
         var stars = tracks.Where(x => x.EffectiveType == WclGridUnitType.Star).ToArray();
         if (stars.Length == 0) return;
-        var fixedSize = tracks.Where(x => x.EffectiveType != WclGridUnitType.Star).Sum(x => x.Size);
+        var fixedSize = tracks.Where(x => x.EffectiveType != WclGridUnitType.Star)
+            .Sum(x => x.EffectiveType == WclGridUnitType.Auto ? x.EffectiveMinimum : x.Size);
         var remaining = Math.Max(0, available - fixedSize);
         var active = stars.ToList();
         var assigned = new Dictionary<Track, double>();
@@ -487,7 +446,7 @@ public sealed class WclGrid : WclPanel
             var weight = active.Sum(x => x.Length.Value);
             if (weight <= 0)
             {
-                foreach (var track in active) assigned[track] = track.Minimum;
+                foreach (var track in active) assigned[track] = track.EffectiveMinimum;
                 break;
             }
 
@@ -495,40 +454,44 @@ public sealed class WclGrid : WclPanel
             foreach (var track in active.ToArray())
             {
                 var proposed = remaining * track.Length.Value / weight;
-                if (proposed < track.Minimum)
+                var effectiveMaximum = Math.Max(track.Maximum, track.EffectiveMinimum);
+                if (proposed < track.EffectiveMinimum)
                 {
-                    assigned[track] = track.Minimum;
-                    remaining = Math.Max(0, remaining - track.Minimum);
+                    assigned[track] = track.EffectiveMinimum;
+                    remaining = Math.Max(0, remaining - track.EffectiveMinimum);
                     active.Remove(track);
                     changed = true;
                 }
-                else if (proposed > track.Maximum)
+                else if (proposed > effectiveMaximum)
                 {
-                    assigned[track] = track.Maximum;
-                    remaining = Math.Max(0, remaining - track.Maximum);
+                    assigned[track] = effectiveMaximum;
+                    remaining = Math.Max(0, remaining - effectiveMaximum);
                     active.Remove(track);
                     changed = true;
                 }
             }
             if (changed) continue;
             foreach (var track in active)
-                assigned[track] = Math.Clamp(remaining * track.Length.Value / weight, track.Minimum, track.Maximum);
+            {
+                var effectiveMaximum = Math.Max(track.Maximum, track.EffectiveMinimum);
+                assigned[track] = Math.Clamp(remaining * track.Length.Value / weight,
+                    track.EffectiveMinimum, effectiveMaximum);
+            }
             break;
         }
 
         foreach (var track in stars)
-            track.Size = assigned.GetValueOrDefault(track, track.Minimum);
+            track.Size = assigned.GetValueOrDefault(track, track.EffectiveMinimum);
     }
 
     private static void RestoreMeasuredTrackState(List<Track> arranged, List<Track> measured)
     {
         for (var i = 0; i < Math.Min(arranged.Count, measured.Count); i++)
         {
+            arranged[i].EffectiveMinimum = measured[i].EffectiveMinimum;
             if (arranged[i].EffectiveType == WclGridUnitType.Auto ||
                 arranged[i].EffectiveType == WclGridUnitType.Pixel)
-                arranged[i].Size = measured[i].Size;
-            if (arranged[i].EffectiveType == WclGridUnitType.Star)
-                arranged[i].Minimum = measured[i].Minimum;
+                arranged[i].Size = Math.Max(measured[i].Size, measured[i].EffectiveMinimum);
         }
     }
 
@@ -539,7 +502,7 @@ public sealed class WclGrid : WclPanel
     }
 
     private static double TotalSize(List<Track> tracks, double spacing) =>
-        tracks.Sum(x => x.Size) + spacing * Math.Max(0, tracks.Count - 1);
+        tracks.Sum(x => Math.Max(x.Size, x.EffectiveMinimum)) + spacing * Math.Max(0, tracks.Count - 1);
 
     private static double RangeSize(List<Track> tracks, int start, int span) =>
         tracks.Skip(start).Take(span).Sum(x => x.Size);
@@ -566,6 +529,7 @@ public sealed class WclGrid : WclPanel
         $"{axis}=[{string.Join("; ", tracks.Select((track, index) =>
             $"{index}:{track.EffectiveType}({track.Length.UnitType} {WclLayoutDiagnostics.FormatNumber(track.Length.Value)}) " +
             $"size={WclLayoutDiagnostics.FormatNumber(track.Size)} min={WclLayoutDiagnostics.FormatNumber(track.Minimum)} " +
+            $"effectiveMin={WclLayoutDiagnostics.FormatNumber(track.EffectiveMinimum)} " +
             $"max={WclLayoutDiagnostics.FormatNumber(track.Maximum)}"))}]";
 
     private void EnsureDefinitionsMutable()
@@ -593,7 +557,13 @@ public sealed class WclGrid : WclPanel
         public WclGridLength Length { get; } = length;
         public WclGridUnitType EffectiveType { get; } = effectiveType;
         public double Size { get; set; } = size;
-        public double Minimum { get; set; } = minimum;
+        public double Minimum { get; } = minimum;
+        public double EffectiveMinimum { get; set; } = minimum;
         public double Maximum { get; } = maximum;
+        public double SizeCache { get; set; }
+        public bool IsUserAuto => Length.UnitType == WclGridUnitType.Auto;
+        public double PreferredSize => EffectiveType == WclGridUnitType.Auto
+            ? EffectiveMinimum
+            : Math.Max(EffectiveMinimum, Size);
     }
 }

@@ -197,6 +197,86 @@ public sealed class WclGridTests
     }
 
     [Fact]
+    public void SpanDistributionBelowPreferredStarSizeSurvivesSmallerArrangeViewport()
+    {
+        var grid = new WclGrid();
+        var first = new WclColumnDefinition(WclGridLength.Star());
+        var second = new WclColumnDefinition(WclGridLength.Star());
+        grid.ColumnDefinitions.Add(first);
+        grid.ColumnDefinitions.Add(second);
+        var spanning = new ProbeElement(130, 10);
+        spanning.SetValue(WclGridProperties.ColumnSpanProperty, 2);
+        grid.AddChild(spanning);
+
+        grid.Measure(new WclSize(200, 50));
+        grid.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.Equal(65, first.ActualWidth);
+        Assert.Equal(65, second.ActualWidth);
+        Assert.Equal(130, spanning.LayoutSlot.Width);
+    }
+
+    [Fact]
+    public void SpanDistributionBeyondAllTrackMaximumsPreservesChildMinimumProportionally()
+    {
+        var grid = new WclGrid();
+        var smallerMaximum = new WclColumnDefinition(WclGridLength.Auto) { MaxWidth = 30 };
+        var largerMaximum = new WclColumnDefinition(WclGridLength.Auto) { MaxWidth = 80 };
+        grid.ColumnDefinitions.Add(smallerMaximum);
+        grid.ColumnDefinitions.Add(largerMaximum);
+        var spanning = new ProbeElement(120, 10);
+        spanning.SetValue(WclGridProperties.ColumnSpanProperty, 2);
+        grid.AddChild(spanning);
+
+        grid.Measure(new WclSize(200, 50));
+        grid.Arrange(new WclRect(0, 0, 200, 50));
+
+        Assert.Equal(40, smallerMaximum.ActualWidth);
+        Assert.Equal(80, largerMaximum.ActualWidth);
+        Assert.Equal(120, spanning.LayoutSlot.Width);
+    }
+
+    [Fact]
+    public void SpanDistributionBeyondEqualMaximumUsesEqualMinimums()
+    {
+        var grid = new WclGrid();
+        var first = new WclColumnDefinition(WclGridLength.Auto) { MaxWidth = 40 };
+        var second = new WclColumnDefinition(WclGridLength.Auto) { MaxWidth = 40 };
+        grid.ColumnDefinitions.Add(first);
+        grid.ColumnDefinitions.Add(second);
+        var spanning = new ProbeElement(150, 10);
+        spanning.SetValue(WclGridProperties.ColumnSpanProperty, 2);
+        grid.AddChild(spanning);
+
+        grid.Measure(new WclSize(200, 50));
+        grid.Arrange(new WclRect(0, 0, 200, 50));
+
+        Assert.Equal(75, first.ActualWidth);
+        Assert.Equal(75, second.ActualWidth);
+        Assert.Equal(150, spanning.LayoutSlot.Width);
+    }
+
+    [Fact]
+    public void SpanDistributionRespectsMaxWhileMovingFromPreferredToMaximum()
+    {
+        var grid = new WclGrid();
+        var fixedTrack = new WclColumnDefinition(WclGridLength.Pixel(40)) { MaxWidth = 80 };
+        var autoTrack = new WclColumnDefinition(WclGridLength.Auto) { MaxWidth = 100 };
+        grid.ColumnDefinitions.Add(fixedTrack);
+        grid.ColumnDefinitions.Add(autoTrack);
+        var spanning = new ProbeElement(130, 10);
+        spanning.SetValue(WclGridProperties.ColumnSpanProperty, 2);
+        grid.AddChild(spanning);
+
+        grid.Measure(new WclSize(200, 50));
+        grid.Arrange(new WclRect(0, 0, 200, 50));
+
+        Assert.Equal(80, fixedTrack.ActualWidth);
+        Assert.Equal(50, autoTrack.ActualWidth);
+        Assert.Equal(130, spanning.LayoutSlot.Width);
+    }
+
+    [Fact]
     public void SpacingContributesToDesiredSizeAndChildOffsets()
     {
         var grid = new WclGrid { ColumnSpacing = 10 };
