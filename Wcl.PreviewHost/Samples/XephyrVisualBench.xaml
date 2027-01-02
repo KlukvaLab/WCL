@@ -1,0 +1,172 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WCL Xephyr Visual Bench" Width="960" Height="920"
+        MinWidth="360" MinHeight="480">
+    <ScrollViewer x:Name="BenchScrollViewer" Margin="0" Padding="12,10,28,10"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock Text="WCL visual test bench" FontSize="26" FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="Isolated Xephyr session for first-paint, layout geometry, control states and input checks."
+                           TextWrapping="Wrap" />
+                <TextBlock Text="Resize this window to 360, 760 and 1100 epx. Repeat with --theme light and --theme dark."
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Card: first paint and nested presenters"
+                           FontSize="18" FontWeight="SemiBold" />
+                <Card Name="FirstPaintCard">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="First-paint card" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="This heading, body and action should all be visible immediately after the window opens. No font change, resize or Alt+Tab should be needed."
+                                   TextWrapping="Wrap" />
+                        <Button Content="Card action" Width="112" HorizontalAlignment="Left"
+                                Focusable="True" TabIndex="0"
+                                AutomationProperties.Name="First paint card action" />
+                    </StackPanel>
+                </Card>
+
+                <Card Name="NestedCardOuter">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Outer Card with an independently nested Card"
+                                   FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="The nested surface checks presenter attachment and non-zero layout offsets."
+                                   TextWrapping="Wrap" />
+                        <Card Name="NestedCardInner" Width="320" HorizontalAlignment="Left">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Nested card heading" FontWeight="SemiBold" />
+                                <TextBlock Text="Nested text must render on the first frame and remain inside the inner surface."
+                                           TextWrapping="Wrap" />
+                                <CheckBox Content="Nested checkbox" IsChecked="True"
+                                          Focusable="True" TabIndex="1"
+                                          AutomationProperties.Name="Nested checkbox" />
+                            </StackPanel>
+                        </Card>
+                    </StackPanel>
+                </Card>
+
+                <Card Name="CompactCard" Width="280" HorizontalAlignment="Left">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="280 epx compact Card" FontWeight="SemiBold" />
+                        <TextBlock Text="A fixed-width card verifies that its content wraps without stretching the surface."
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Card>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Margin, Padding and page insets"
+                           FontSize="18" FontWeight="SemiBold" />
+                <Border Margin="8" Padding="12" BorderThickness="1" CornerRadius="4">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="LEFT EDGE" />
+                        <TextBlock Grid.Column="1" Text="CONTENT AREA" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="RIGHT EDGE" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="The outer Border margin is 8 epx and its inner padding is 12 epx. The page ScrollViewer keeps a larger right inset for the vertical scrollbar."
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Control state and focus matrix"
+                           FontSize="18" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="Normal button" Width="136" Focusable="True" TabIndex="2"
+                            AutomationProperties.Name="Normal button" />
+                    <Button Content="Disabled" Width="112" IsEnabled="False" Focusable="True"
+                            TabIndex="3" AutomationProperties.Name="Disabled button" />
+                </StackPanel>
+                <CheckBox Content="Checked option" IsChecked="True" Focusable="True"
+                          TabIndex="4" AutomationProperties.Name="Checked option" />
+                <CheckBox Content="Three-state option" IsThreeState="True" IsChecked="True"
+                          Focusable="True" TabIndex="5" AutomationProperties.Name="Three-state option" />
+                <CheckBox Content="Disabled option" IsEnabled="False" Focusable="True"
+                          TabIndex="6" AutomationProperties.Name="Disabled option" />
+                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="1" Focusable="True"
+                          TabIndex="7" AutomationProperties.Name="Density selector">
+                    <ComboBoxItem Content="Compact density" />
+                    <ComboBoxItem Content="Comfortable density" />
+                    <ComboBoxItem Content="Unavailable density" IsEnabled="False" />
+                </ComboBox>
+                <TextBox HorizontalAlignment="Stretch" PlaceholderText="Empty TextBox placeholder"
+                         Focusable="True" TabIndex="8" AutomationProperties.Name="Empty text input" />
+                <TextBox HorizontalAlignment="Stretch" Text="Filled TextBox with clear button"
+                         Focusable="True" TabIndex="9" AutomationProperties.Name="Filled text input" />
+                <TextBox HorizontalAlignment="Stretch" Height="88" AcceptsReturn="True"
+                         TextWrapping="Wrap" Text="Multiline editor. Check wrapping, caret, selection, padding and focus."
+                         Focusable="True" TabIndex="10" AutomationProperties.Name="Multiline text input" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="ListView item geometry and selection"
+                           FontSize="18" FontWeight="SemiBold" />
+                <ListView Name="ListViewProbe" Height="220" SelectedIndex="2"
+                          Focusable="True" TabIndex="11"
+                          AutomationProperties.Name="ListView geometry probe">
+                    <ListViewItem Content="First row" />
+                    <ListViewItem Content="Second row" />
+                    <ListViewItem Content="Selected row" />
+                    <ListViewItem Content="Disabled row" IsEnabled="False" />
+                    <ListViewItem Content="Fifth row" />
+                    <ListViewItem Content="Sixth row" />
+                    <ListViewItem Content="Seventh row" />
+                    <ListViewItem Content="Eighth row" />
+                </ListView>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Tabular GridView: sticky header and horizontal scrolling"
+                           FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="The deliberately wide columns should scroll horizontally on compact and comfortable window widths. The header must stay aligned with its cells."
+                           TextWrapping="Wrap" />
+                <ListView Name="GridViewProbe" Height="240" SelectedIndex="1"
+                          Focusable="True" TabIndex="12"
+                          AutomationProperties.Name="GridView header alignment probe">
+                    <ListView.View>
+                        <GridView>
+                            <GridView.Columns>
+                                <GridViewColumn Header="Item" DisplayMemberBinding="{Binding Content}" Width="360" />
+                                <GridViewColumn Header="Enabled" DisplayMemberBinding="{Binding IsEnabled}" Width="220" />
+                                <GridViewColumn Header="Content repeat" DisplayMemberBinding="{Binding Content}" Width="340" />
+                            </GridView.Columns>
+                        </GridView>
+                    </ListView.View>
+                    <ListViewItem Content="First grid row" />
+                    <ListViewItem Content="Selected grid row" />
+                    <ListViewItem Content="Disabled grid row" IsEnabled="False" />
+                    <ListViewItem Content="Fourth grid row with longer text" />
+                    <ListViewItem Content="Fifth grid row" />
+                    <ListViewItem Content="Sixth grid row" />
+                </ListView>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Flyout and keyboard interaction"
+                           FontSize="18" FontWeight="SemiBold" />
+                <Button Name="BenchFlyoutTrigger" Content="Open test menu" Width="156"
+                        HorizontalAlignment="Left" Focusable="True" TabIndex="13"
+                        AutomationProperties.Name="Open test menu">
+                    <Button.Flyout>
+                        <MenuFlyoutItem Text="First action" />
+                        <ToggleMenuFlyoutItem Text="Toggle option" IsChecked="True" />
+                        <RadioMenuFlyoutItem Text="First view" GroupName="bench-view" IsChecked="True" />
+                        <RadioMenuFlyoutItem Text="Second view" GroupName="bench-view" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Disabled action" IsEnabled="False" />
+                    </Button.Flyout>
+                </Button>
+                <TextBlock Text="Check pointer hover/pressed states, then Tab and Shift+Tab order. Disabled controls should be skipped. Use Escape to dismiss the Flyout."
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

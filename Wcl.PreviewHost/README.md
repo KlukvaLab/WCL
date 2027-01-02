@@ -12,6 +12,26 @@ Or, from this project directory:
 dotnet run -- --xaml Samples/VisualStates.xaml
 ```
 
+## Isolated Xephyr visual bench
+
+Run the dedicated visual acceptance screen in a nested X11 server without replacing or restarting the current desktop session:
+
+```bash
+./scripts/run-xephyr-visual-bench.sh
+```
+
+The script starts Xephyr on `:93`, creates a temporary MIT-MAGIC-COOKIE-1 authority file, waits for the nested display, launches `Wcl.PreviewHost/Samples/XephyrVisualBench.xaml`, and shuts down only that Xephyr process when PreviewHost exits. It does not use `-ac` or listen for TCP X11 connections.
+
+Useful overrides:
+
+```bash
+WCL_THEME=dark ./scripts/run-xephyr-visual-bench.sh
+WCL_XEPHYR_SCREEN=1280x900 WCL_XEPHYR_DISPLAY=:94 ./scripts/run-xephyr-visual-bench.sh
+WCL_LAYOUT_TRACE=1 ./scripts/run-xephyr-visual-bench.sh
+```
+
+The screen is intended for first-paint Card checks (including a nested Card), Margin/Padding and scrollbar-inset inspection, control pointer/focus/disabled states, ListView row geometry, and tabular GridView sticky-header alignment under horizontal scrolling. Resize the nested window to compact, comfortable and spacious widths; launch Light and Dark separately.
+
 ## Trust boundary for custom XAML
 
 PreviewHost treats a supplied XAML file as untrusted by default. Document event
