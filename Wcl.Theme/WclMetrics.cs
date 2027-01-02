@@ -39,6 +39,9 @@ public sealed record WclMetrics(
     /// <summary>Gets any additional inset applied inside the CheckBox's own visual surface.</summary>
     public Thickness CheckBoxOutlineInset { get; init; } = default;
 
+    /// <summary>Gets the minimum width of a CheckBox row, matching the WinUI Fluent baseline.</summary>
+    public double CheckBoxMinWidth { get; init; } = 120;
+
     /// <summary>Gets the inner spacing for short transient tooltip content.</summary>
     public Thickness ToolTipPadding { get; init; } = new(8, 4);
 
@@ -84,8 +87,8 @@ public sealed record WclMetrics(
         ButtonMinWidth: 80,
         ButtonPadding: new Thickness(16, 8),
         CheckBoxMinHeight: 32,
-        CheckBoxPadding: new Thickness(8, 4),
-        CheckBoxIndicatorSize: 18,
+        CheckBoxPadding: new Thickness(8, 5, 0, 0),
+        CheckBoxIndicatorSize: 20,
         CheckBoxIndicatorCornerRadius: new CornerRadius(3),
         InputMinHeight: 32,
         ComboBoxMinWidth: 120,

@@ -50,7 +50,14 @@ Compatibility reference: <https://github.com/microsoft/microsoft-ui-xaml>
 License: MIT
 Copyright (c) Microsoft Corporation. All rights reserved.
 
-WCL does **not** link `Microsoft.UI.Xaml` or bundle the WinUI runtime. It does adapt selected, platform-independent layout behavior from upstream WinUI source while keeping WCL's own framework-neutral layout pipeline. The first adapted behavior is the cross-axis child sizing rule in `WclStackPanel.ArrangeOverride`, based on `CStackPanel::ArrangeOverride` in `dxaml/xcp/core/core/elements/StackPanel.cpp` (`CStackPanel::ArrangeOverride`, lines 83–132) at upstream commit `5864dd487cbbdad78e664bd109df0617b40651a0`; source: <https://github.com/microsoft/microsoft-ui-xaml/blob/5864dd487cbbdad78e664bd109df0617b40651a0/dxaml/xcp/core/core/elements/StackPanel.cpp#L83-L132>. The WCL implementation is independently expressed against WCL layout primitives; the upstream source file is not copied into the repository. Preserve this attribution and the MIT license notice when distributing WCL.
+WCL does **not** link `Microsoft.UI.Xaml` or bundle the WinUI runtime. It adapts selected, platform-independent layout and template behavior from upstream WinUI source while keeping WCL's own framework-neutral runtime and Avalonia rendering backend. The upstream implementation files are not copied into the repository; the relevant behavior is independently expressed against WCL/Avalonia primitives.
+
+Adapted source references (upstream commit `5864dd487cbbdad78e664bd109df0617b40651a0`):
+
+- `WclStackPanel.ArrangeOverride` cross-axis child sizing, based on `CStackPanel::ArrangeOverride` in `dxaml/xcp/core/core/elements/StackPanel.cpp`, lines 83–132: <https://github.com/microsoft/microsoft-ui-xaml/blob/5864dd487cbbdad78e664bd109df0617b40651a0/dxaml/xcp/core/core/elements/StackPanel.cpp#L83-L132.
+- `WclCheckBox` template geometry (20 px indicator, 120 px minimum width, 32 px minimum height, 8/5 px content inset and two-column layout), based on `CheckBox_themeresources.xaml`: [layout constants and setters, lines 270–293](https://github.com/microsoft/microsoft-ui-xaml/blob/5864dd487cbbdad78e664bd109df0617b40651a0/controls/dev/CommonStyles/CheckBox_themeresources.xaml#L270-L293); [indicator and content columns, lines 604–612](https://github.com/microsoft/microsoft-ui-xaml/blob/5864dd487cbbdad78e664bd109df0617b40651a0/controls/dev/CommonStyles/CheckBox_themeresources.xaml#L604-L612).
+
+Preserve this attribution and the MIT license notice when distributing WCL.
 
 Upstream license: <https://github.com/microsoft/microsoft-ui-xaml/blob/main/LICENSE>
 Upstream third-party notices: <https://github.com/microsoft/microsoft-ui-xaml/blob/main/NOTICE.md>

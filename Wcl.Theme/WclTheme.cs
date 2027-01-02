@@ -103,6 +103,7 @@ public static class WclTheme
         application.Resources["Wcl.CheckBoxMinHeight"] = metrics.CheckBoxMinHeight;
         application.Resources["Wcl.CheckBoxMargin"] = metrics.CheckBoxMargin;
         application.Resources["Wcl.CheckBoxOutlineInset"] = metrics.CheckBoxOutlineInset;
+        application.Resources["Wcl.CheckBoxMinWidth"] = metrics.CheckBoxMinWidth;
         application.Resources["Wcl.CheckBoxPadding"] = metrics.CheckBoxPadding;
         application.Resources["Wcl.CheckBoxIndicatorSize"] = metrics.CheckBoxIndicatorSize;
         application.Resources["Wcl.CheckBoxIndicatorCornerRadius"] = metrics.CheckBoxIndicatorCornerRadius;
@@ -307,6 +308,7 @@ public static class WclTheme
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.CheckBoxMinHeight),
+                new Setter(Layoutable.MinWidthProperty, metrics.CheckBoxMinWidth),
                 new Setter(Layoutable.MarginProperty, metrics.CheckBoxMargin),
                 new Setter(TemplatedControl.PaddingProperty, metrics.CheckBoxPadding),
                 new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
@@ -1166,14 +1168,25 @@ public static class WclTheme
                 [!ContentPresenter.ContentProperty] = new TemplateBinding(ContentControl.ContentProperty),
                 [!ContentPresenter.ContentTemplateProperty] = new TemplateBinding(ContentControl.ContentTemplateProperty),
                 [!ContentPresenter.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty),
+                [!ContentPresenter.MarginProperty] = new TemplateBinding(TemplatedControl.PaddingProperty),
                 [!ContentPresenter.HorizontalAlignmentProperty] = new TemplateBinding(ContentControl.HorizontalContentAlignmentProperty),
                 [!ContentPresenter.VerticalAlignmentProperty] = new TemplateBinding(ContentControl.VerticalContentAlignmentProperty)
             };
+
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            layout.Children.Add(indicator);
+            layout.Children.Add(contentPresenter);
+            Grid.SetColumn(contentPresenter, 1);
 
             nameScope.Register("PART_Indicator", indicator);
             nameScope.Register("PART_Checkmark", checkmark);
             nameScope.Register("PART_ContentPresenter", contentPresenter);
 
+            // Mirrors WinUI's two-column CheckBox template: a fixed-size indicator
+            // in the first column and independently inset text in the second.
+            // Padding belongs to the ContentPresenter, not to the whole surface.
             return new Border
             {
                 Name = "PART_Surface",
@@ -1182,14 +1195,7 @@ public static class WclTheme
                 [!Border.BorderBrushProperty] = new TemplateBinding(TemplatedControl.BorderBrushProperty),
                 [!Border.BorderThicknessProperty] = new TemplateBinding(TemplatedControl.BorderThicknessProperty),
                 [!Border.CornerRadiusProperty] = new TemplateBinding(TemplatedControl.CornerRadiusProperty),
-                [!Border.PaddingProperty] = new TemplateBinding(TemplatedControl.PaddingProperty),
-                Child = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children = { indicator, contentPresenter }
-                }
+                Child = layout
             };
         });
 
