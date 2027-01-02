@@ -275,6 +275,84 @@ public sealed class WclThemeTests
     }
 
     [Fact]
+    public void NativeTabTraversalShowsFocusVisibleAcrossPrimaryControls()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Save" Focusable="True" TabIndex="0" />
+                    <CheckBox Content="Remember" Focusable="True" TabIndex="1" />
+                    <ComboBox Focusable="True" TabIndex="2" />
+                    <TextBox Text="Name" Focusable="True" TabIndex="3" />
+                </StackPanel>
+            </Window>
+            """;
+        var application = Application.Current!;
+        var fluentTheme = new global::Avalonia.Themes.Fluent.FluentTheme();
+        application.Styles.Add(fluentTheme);
+        WclTheme.Apply(application, WclThemeVariant.Light);
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var button = Assert.IsType<Wcl.Controls.WclButton>(presenter.Children[0]);
+        var checkBox = Assert.IsType<Wcl.Controls.WclCheckBox>(presenter.Children[1]);
+        var comboBox = Assert.IsType<Wcl.Controls.WclComboBox>(presenter.Children[2]);
+        var textBox = Assert.IsType<Wcl.Controls.WclTextBox>(presenter.Children[3]);
+        window.Show();
+        try
+        {
+            button.ApplyTemplate();
+            checkBox.ApplyTemplate();
+            comboBox.ApplyTemplate();
+            textBox.ApplyTemplate();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var indicator = Assert.Single(checkBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_Indicator");
+            var textBoxBorder = Assert.Single(textBox.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_BorderElement");
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(button.IsFocused);
+            Assert.Contains(":focus-visible", button.Classes);
+            Assert.Equal(new Thickness(2), button.BorderThickness);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(checkBox.IsFocused);
+            Assert.Contains(":focus-visible", checkBox.Classes);
+            Assert.Equal(new Thickness(2), indicator.BorderThickness);
+            Assert.DoesNotContain(":focus-visible", button.Classes);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(comboBox.IsFocused);
+            Assert.Contains(":focus-visible", comboBox.Classes);
+            Assert.Equal(new Thickness(2), comboBox.BorderThickness);
+            Assert.DoesNotContain(":focus-visible", checkBox.Classes);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(textBox.IsFocused);
+            Assert.Contains(":focus-visible", textBox.Classes);
+            Assert.Equal(new Thickness(2), textBoxBorder.BorderThickness);
+            Assert.DoesNotContain(":focus-visible", comboBox.Classes);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(comboBox.IsFocused);
+            Assert.Contains(":focus-visible", comboBox.Classes);
+            Assert.Equal(new Thickness(2), comboBox.BorderThickness);
+            Assert.DoesNotContain(":focus-visible", textBox.Classes);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            application.Styles.Remove(fluentTheme);
+        }
+    }
+
+    [Fact]
     public void WclCheckBoxIndicatorFocusRingIsKeyboardOnly()
     {
         var application = Application.Current!;
