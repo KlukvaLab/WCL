@@ -24,5 +24,6 @@
   <ItemGroup>
     <ProjectReference Include="../Wcl.Parser/Wcl.Parser.csproj" />
     <ProjectReference Include="../Wcl.Render/Wcl.Render.csproj" />
+    <ProjectReference Include="../Wcl.Theme/Wcl.Theme.csproj" />
   </ItemGroup>
 </Project>
