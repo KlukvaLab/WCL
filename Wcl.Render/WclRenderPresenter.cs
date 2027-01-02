@@ -1552,6 +1552,13 @@ internal sealed class WclAvaloniaBorderProxy : WclBorder, IWclAvaloniaRuntimeCon
     {
         base.ArrangeOverride(finalSize);
         NativeControl.Arrange(new Rect(ContentRect.X, ContentRect.Y, finalSize.Width, finalSize.Height));
+
+        // The native Border can arrange a nested presenter before the presenter's
+        // parent chain has published its final bounds. If it receives the same size
+        // again, Avalonia may skip ArrangeOverride and retain that early clipped state.
+        // Request one final arrange after the Border has completed its own arrange.
+        if (NativeControl.Child is WclRenderPresenter nestedPresenter)
+            nestedPresenter.InvalidateArrange();
     }
 
     private void SyncToNative()
