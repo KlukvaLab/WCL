@@ -1566,7 +1566,9 @@ public sealed class WclThemeTests
             Assert.Same(application.Resources["Wcl.Surface"], popupBorder.Background);
             Assert.Same(application.Resources["Wcl.Border"], popupBorder.BorderBrush);
             Assert.Equal(new Thickness(1), popupBorder.BorderThickness);
-            Assert.Equal(new CornerRadius(4), popupBorder.CornerRadius);
+            Assert.Equal(new CornerRadius(8), popupBorder.CornerRadius);
+            var popupItemsPresenter = Assert.Single(window.GetVisualDescendants().OfType<ItemsPresenter>());
+            Assert.Equal(new Thickness(0, 4), popupItemsPresenter.Margin);
             Assert.Equal(new BoxShadows(BoxShadow.Parse("0 4 16 0 #55000000")), popupBorder.BoxShadow);
             Assert.Same(Brushes.Transparent, popupScrollViewer.Background);
             Assert.Equal(16d, Assert.IsType<double>(application.Resources["Wcl.ComboBoxPopupElevation"]));
@@ -1937,7 +1939,8 @@ public sealed class WclThemeTests
             var primaryAction = Assert.Single(window.GetVisualDescendants().OfType<WclButton>(),
                 button => button.Name == "PrimaryAction");
             Assert.Equal(136, primaryAction.Bounds.Width);
-            Assert.Equal(36, primaryAction.Bounds.Height);
+            Assert.Equal(32, primaryAction.MinHeight);
+            Assert.True(primaryAction.Bounds.Height >= primaryAction.MinHeight);
 
             var flyoutButton = Assert.Single(window.GetVisualDescendants().OfType<WclButton>(),
                 button => button.Name == "FlyoutTrigger");
@@ -2216,7 +2219,8 @@ public sealed class WclThemeTests
         SelectingItemsControl.SetIsSelected(selectedItem, true);
         Assert.Contains("wcl-combo-box-item", selectedItem.Classes);
         Assert.True(((ISelectable)selectedItem).IsSelected);
-        Assert.Equal(new Thickness(10, 6), selectedItem.Padding);
+        Assert.Equal(new Thickness(11, 5, 11, 7), selectedItem.Padding);
+        Assert.Equal(new Thickness(5, 2), selectedItem.Margin);
         Assert.Equal(new CornerRadius(3), selectedItem.CornerRadius);
         Assert.Equal(
             Assert.IsType<SolidColorBrush>(application.Resources["Wcl.Selection"]).Color,

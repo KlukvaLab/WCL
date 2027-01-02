@@ -56,7 +56,13 @@ public sealed record WclMetrics(
         new(BoxShadow.Parse("0 2 8 0 #40000000"));
 
     /// <summary>Gets the corner radius used by the native ComboBox drop-down surface.</summary>
-    public CornerRadius ComboBoxPopupCornerRadius { get; init; } = new(4);
+    public CornerRadius ComboBoxPopupCornerRadius { get; init; } = new(8);
+
+    /// <summary>Gets the outer spacing around each ComboBox popup item, matching WinUI's item template.</summary>
+    public Thickness ComboBoxItemMargin { get; init; } = new(5, 2);
+
+    /// <summary>Gets the vertical inset around the ComboBox popup item collection.</summary>
+    public Thickness ComboBoxPopupContentMargin { get; init; } = new(0, 4);
 
     /// <summary>Gets the nominal design elevation for the ComboBox drop-down surface, in epx.</summary>
     public double ComboBoxPopupElevation { get; init; } = 16;
@@ -94,7 +100,7 @@ public sealed record WclMetrics(
         ComboBoxMinWidth: 120,
         InputPadding: new Thickness(12, 8),
         ComboBoxItemMinHeight: 32,
-        ComboBoxItemPadding: new Thickness(10, 6),
+        ComboBoxItemPadding: new Thickness(11, 5, 11, 7),
         MenuItemMinHeight: 32,
         MenuItemPadding: new Thickness(12, 6),
         ListGroupHeaderPadding: new Thickness(12, 8),

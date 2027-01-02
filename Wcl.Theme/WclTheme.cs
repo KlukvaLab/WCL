@@ -432,6 +432,15 @@ public static class WclTheme
                 }
             });
 
+            // WinUI's ComboBox template gives the item collection a small vertical
+            // inset inside the popup border. Preserve that spacing on Avalonia's
+            // native ItemsPresenter without replacing the popup or scroll mechanics.
+            themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box")
+                .Template().Descendant().OfType<ItemsPresenter>())
+            {
+                Setters = { new Setter(Layoutable.MarginProperty, metrics.ComboBoxPopupContentMargin) }
+            });
+
             // Keep the popup ScrollViewer transparent so the rounded PopupBorder
             // remains the single painted surface at the drop-down's corners.
             themeStyles.Add(new Style(selector => selector.OfType<ComboBox>().Class("wcl-combo-box")
@@ -588,6 +597,7 @@ public static class WclTheme
                 new Setter(TemplatedControl.FontSizeProperty, bodyTypography.FontSize),
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.ComboBoxItemMinHeight),
+                new Setter(Layoutable.MarginProperty, metrics.ComboBoxItemMargin),
                 new Setter(TemplatedControl.PaddingProperty, metrics.ComboBoxItemPadding),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
                 new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
