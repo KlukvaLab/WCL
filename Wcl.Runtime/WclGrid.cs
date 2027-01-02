@@ -228,8 +228,12 @@ public sealed partial class WclGrid : WclPanel
 
         RestoreMeasuredTrackState(columns, _measuredColumns);
         RestoreMeasuredTrackState(rows, _measuredRows);
-        ResolveStars(columns, finalSize.Width - ColumnSpacing * Math.Max(0, columns.Count - 1));
-        ResolveStars(rows, finalSize.Height - RowSpacing * Math.Max(0, rows.Count - 1));
+        var columnAvailable = finalSize.Width - ColumnSpacing * Math.Max(0, columns.Count - 1);
+        var rowAvailable = finalSize.Height - RowSpacing * Math.Max(0, rows.Count - 1);
+        ResolveStars(columns, columnAvailable);
+        ResolveStars(rows, rowAvailable);
+        RedistributeArrangeOverflow(columns, columnAvailable);
+        RedistributeArrangeOverflow(rows, rowAvailable);
         SetActualSizes(rows, columns);
         if (traceEnabled)
             TraceGrid("Arrange track resolution. " + DescribeTracks("rows", rows) + "; " + DescribeTracks("columns", columns));
@@ -426,7 +430,10 @@ public sealed partial class WclGrid : WclPanel
             var initialSize = length.UnitType == WclGridUnitType.Pixel
                 ? Math.Clamp(length.Value, definition.Minimum, effectiveMaximum)
                 : definition.Minimum;
-            return new Track(length, effectiveType, initialSize, definition.Minimum, effectiveMaximum);
+            var effectiveMinimum = length.UnitType == WclGridUnitType.Pixel
+                ? initialSize
+                : definition.Minimum;
+            return new Track(length, effectiveType, initialSize, definition.Minimum, effectiveMaximum, effectiveMinimum);
         }).ToList();
     }
 
@@ -498,13 +505,13 @@ public sealed partial class WclGrid : WclPanel
     private sealed record Cell(FrameworkElement Child, int Row, int Column, int RowSpan, int ColumnSpan, CellGroup Group);
 
     private sealed class Track(WclGridLength length, WclGridUnitType effectiveType, double size,
-        double minimum, double maximum)
+        double minimum, double maximum, double? effectiveMinimum = null)
     {
         public WclGridLength Length { get; } = length;
         public WclGridUnitType EffectiveType { get; } = effectiveType;
         public double Size { get; set; } = size;
         public double Minimum { get; } = minimum;
-        public double EffectiveMinimum { get; set; } = minimum;
+        public double EffectiveMinimum { get; set; } = effectiveMinimum ?? minimum;
         public double Maximum { get; } = maximum;
         public double SizeCache { get; set; }
         public bool IsUserAuto => Length.UnitType == WclGridUnitType.Auto;

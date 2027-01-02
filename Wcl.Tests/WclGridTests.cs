@@ -592,6 +592,66 @@ public sealed class WclGridTests
     }
 
     [Fact]
+    public void ArrangeOverflowCannotShrinkTracksBelowTheirEffectiveMinimums()
+    {
+        var grid = new WclGrid();
+        var pixel = new WclColumnDefinition(WclGridLength.Pixel(90)) { MinWidth = 80 };
+        var minimumStar = new WclColumnDefinition(WclGridLength.Star()) { MinWidth = 40 };
+        grid.ColumnDefinitions.Add(pixel);
+        grid.ColumnDefinitions.Add(minimumStar);
+
+        grid.Measure(new WclSize(100, 30));
+        grid.Arrange(new WclRect(0, 0, 100, 30));
+
+        Assert.Equal(90, pixel.ActualWidth);
+        Assert.Equal(40, minimumStar.ActualWidth);
+        Assert.Equal(130, pixel.ActualWidth + minimumStar.ActualWidth);
+    }
+
+    [Fact]
+    public void ArrangeOverflowSubtractsInterTrackSpacingBeforePositioningChildren()
+    {
+        var grid = new WclGrid { ColumnSpacing = 10 };
+        var pixel = new WclColumnDefinition(WclGridLength.Pixel(90));
+        var minimumStar = new WclColumnDefinition(WclGridLength.Star()) { MinWidth = 40 };
+        grid.ColumnDefinitions.Add(pixel);
+        grid.ColumnDefinitions.Add(minimumStar);
+        var child = new ProbeElement(10, 10);
+        child.SetValue(WclGridProperties.ColumnProperty, 1);
+        grid.AddChild(child);
+
+        grid.Measure(new WclSize(100, 30));
+        grid.Arrange(new WclRect(0, 0, 100, 30));
+
+        Assert.Equal(90, pixel.ActualWidth);
+        Assert.Equal(40, minimumStar.ActualWidth);
+        Assert.Equal(100, child.LayoutSlot.X);
+        Assert.Equal(40, child.LayoutSlot.Width);
+        Assert.Equal(140, pixel.ActualWidth + minimumStar.ActualWidth + grid.ColumnSpacing);
+    }
+
+    [Fact]
+    public void ArrangeOverflowPreservesFixedPixelAndMinimumStarRows()
+    {
+        var grid = new WclGrid();
+        var pixel = new WclRowDefinition(WclGridLength.Pixel(30));
+        var minimumStar = new WclRowDefinition(WclGridLength.Star()) { MinHeight = 20 };
+        grid.RowDefinitions.Add(pixel);
+        grid.RowDefinitions.Add(minimumStar);
+        var child = new ProbeElement(10, 10);
+        child.SetValue(WclGridProperties.RowProperty, 1);
+        grid.AddChild(child);
+
+        grid.Measure(new WclSize(50, 40));
+        grid.Arrange(new WclRect(0, 0, 50, 40));
+
+        Assert.Equal(30, pixel.ActualHeight);
+        Assert.Equal(20, minimumStar.ActualHeight);
+        Assert.Equal(30, child.LayoutSlot.Y);
+        Assert.Equal(20, child.LayoutSlot.Height);
+    }
+
+    [Fact]
     public void DefinitionMinMaxRejectInvalidValues()
     {
         var row = new WclRowDefinition();
