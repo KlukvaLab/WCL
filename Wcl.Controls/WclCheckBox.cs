@@ -8,5 +8,8 @@ public sealed class WclCheckBox : CheckBox
     /// <summary>Default horizontal layout gap between a CheckBox row and its parent content edges.</summary>
     public const double DefaultHorizontalInset = 8;
 
+    /// <summary>Default horizontal space between the indicator and CheckBox content.</summary>
+    public const double DefaultContentSpacing = 8;
+
     protected override Type StyleKeyOverride => typeof(WclCheckBox);
 }

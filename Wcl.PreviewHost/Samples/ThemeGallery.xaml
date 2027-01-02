@@ -46,8 +46,8 @@
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
                            FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Button Name="PrimaryAction" Content="Primary action" Width="136" Height="36" />
-                    <Button Content="Disabled" Width="112" Height="36" IsEnabled="False" />
+                    <Button Name="PrimaryAction" Content="Primary action" Width="136" />
+                    <Button Content="Disabled" Width="112" IsEnabled="False" />
                 </StackPanel>
             </StackPanel>
 
@@ -63,7 +63,7 @@
                                    LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
                                    FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
                         <TextBlock Text="Cards use the semantic surface and border palette, with a quiet outline and restrained elevation." TextWrapping="Wrap" />
-                        <Button Content="Card action" Width="112" Height="36" HorizontalAlignment="Left" />
+                        <Button Content="Card action" Width="112" HorizontalAlignment="Left" />
                     </StackPanel>
                 </Card>
             </StackPanel>

@@ -240,6 +240,8 @@ public static class WclTheme
                 }
             });
 
+            // WclButton keeps the WinUI AccentButton state model while using the
+            // shared WinUI Button content geometry from Button_themeresources.xaml.
             themeStyles.Add(new Style(selector => selector.OfType<WclButton>())
             {
                 Setters =
@@ -310,6 +312,7 @@ public static class WclTheme
                 new Setter(Layoutable.MinHeightProperty, metrics.CheckBoxMinHeight),
                 new Setter(Layoutable.MinWidthProperty, metrics.CheckBoxMinWidth),
                 new Setter(Layoutable.MarginProperty, metrics.CheckBoxMargin),
+                new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center),
                 new Setter(TemplatedControl.PaddingProperty, metrics.CheckBoxPadding),
                 new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
@@ -1125,6 +1128,7 @@ public static class WclTheme
                 BorderThickness = metrics.BorderThickness,
                 BorderBrush = uncheckedBorder,
                 Background = Brushes.Transparent,
+                VerticalAlignment = VerticalAlignment.Center,
                 Child = checkmark
             };
 
@@ -1168,25 +1172,44 @@ public static class WclTheme
                 [!ContentPresenter.ContentProperty] = new TemplateBinding(ContentControl.ContentProperty),
                 [!ContentPresenter.ContentTemplateProperty] = new TemplateBinding(ContentControl.ContentTemplateProperty),
                 [!ContentPresenter.ForegroundProperty] = new TemplateBinding(TemplatedControl.ForegroundProperty),
-                [!ContentPresenter.MarginProperty] = new TemplateBinding(TemplatedControl.PaddingProperty),
                 [!ContentPresenter.HorizontalAlignmentProperty] = new TemplateBinding(ContentControl.HorizontalContentAlignmentProperty),
                 [!ContentPresenter.VerticalAlignmentProperty] = new TemplateBinding(ContentControl.VerticalContentAlignmentProperty)
             };
 
-            var layout = new Grid();
+            var layout = new Grid
+            {
+                ColumnSpacing = Math.Max(0, checkBox.Padding.Left)
+            };
             layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             layout.Children.Add(indicator);
             layout.Children.Add(contentPresenter);
             Grid.SetColumn(contentPresenter, 1);
 
+            void UpdateContentSpacing()
+            {
+                // The horizontal gap is a Grid track gap, not a margin on the
+                // presenter. This keeps the text visibly separated from the
+                // indicator while centering its line box vertically in the row.
+                layout.ColumnSpacing = Math.Max(0, checkBox.Padding.Left);
+                contentPresenter.Margin = new Thickness(0, checkBox.Padding.Top,
+                    checkBox.Padding.Right, checkBox.Padding.Bottom);
+            }
+
+            checkBox.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == TemplatedControl.PaddingProperty)
+                    UpdateContentSpacing();
+            };
+            UpdateContentSpacing();
+
             nameScope.Register("PART_Indicator", indicator);
             nameScope.Register("PART_Checkmark", checkmark);
             nameScope.Register("PART_ContentPresenter", contentPresenter);
 
-            // Mirrors WinUI's two-column CheckBox template: a fixed-size indicator
-            // in the first column and independently inset text in the second.
-            // Padding belongs to the ContentPresenter, not to the whole surface.
+            // Mirrors WinUI's two-column CheckBox template. WCL places the horizontal
+            // inset in Grid.ColumnSpacing so Avalonia cannot collapse it into the
+            // indicator column; the text remains vertically centered for this row.
             return new Border
             {
                 Name = "PART_Surface",

@@ -2385,6 +2385,52 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void RuntimeCheckBoxProxyPreservesTheDefaultContentGap()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <CheckBox Content="Notifications enabled" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var runtimeCheckBox = Assert.IsAssignableFrom<Wcl.Runtime.WclCheckBox>(Assert.Single(root.VisualChildren));
+        var nativeCheckBox = Assert.IsType<Wcl.Controls.WclCheckBox>(
+            runtimeCheckBox.GetType().GetProperty("NativeControl")!.GetValue(runtimeCheckBox));
+
+        Assert.Equal(new WclThickness(Wcl.Controls.WclCheckBox.DefaultContentSpacing, 0, 0, 0), runtimeCheckBox.Padding);
+        Assert.Equal(new Thickness(Wcl.Controls.WclCheckBox.DefaultContentSpacing, 0, 0, 0), nativeCheckBox.Padding);
+    }
+
+    [Fact]
+    public void RuntimeButtonProxyPreservesTheWinUiDefaultPadding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <Button Content="Primary action" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var runtimeButton = Assert.IsAssignableFrom<Wcl.Runtime.WclButton>(Assert.Single(root.VisualChildren));
+        var nativeButton = Assert.IsType<Wcl.Controls.WclButton>(
+            runtimeButton.GetType().GetProperty("NativeControl")!.GetValue(runtimeButton));
+        var expectedPadding = Wcl.Controls.WclButton.DefaultPadding;
+
+        Assert.Equal(new WclThickness(expectedPadding.Left, expectedPadding.Top,
+            expectedPadding.Right, expectedPadding.Bottom), runtimeButton.Padding);
+        Assert.Equal(expectedPadding, nativeButton.Padding);
+    }
+
+    [Fact]
     public void RuntimeBuilderForwardsPaddingToNativeTemplatedControlsWithoutDoubleInsets()
     {
         const string xaml = """

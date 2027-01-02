@@ -83,11 +83,11 @@ public sealed record WclMetrics(
 
     /// <summary>The initial Fluent-inspired geometry shared by light and dark themes.</summary>
     public static WclMetrics Default { get; } = new(
-        ButtonMinHeight: 36,
+        ButtonMinHeight: 32,
         ButtonMinWidth: 80,
-        ButtonPadding: new Thickness(16, 8),
+        ButtonPadding: WclButton.DefaultPadding,
         CheckBoxMinHeight: 32,
-        CheckBoxPadding: new Thickness(8, 5, 0, 0),
+        CheckBoxPadding: new Thickness(WclCheckBox.DefaultContentSpacing, 0, 0, 0),
         CheckBoxIndicatorSize: 20,
         CheckBoxIndicatorCornerRadius: new CornerRadius(3),
         InputMinHeight: 32,

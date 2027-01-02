@@ -182,11 +182,16 @@ public sealed class WclThemeTests
 
         try
         {
+            Assert.Equal(32d, button.MinHeight);
+            Assert.Equal(new Thickness(11, 5, 11, 6), button.Padding);
+            Assert.Same(application.Resources["Wcl.Accent"], button.Background);
+
             var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
             Assert.NotNull(center);
             window.MouseMove(center!.Value);
             Dispatcher.UIThread.RunJobs();
             Assert.Contains(":pointerover", button.Classes);
+            Assert.Same(application.Resources["Wcl.AccentHover"], button.Background);
             Assert.Equal(
                 Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentHoverForeground"]).Color,
                 Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color);
@@ -197,12 +202,19 @@ public sealed class WclThemeTests
             window.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.Contains(":pressed", button.Classes);
+            Assert.Same(application.Resources["Wcl.AccentPressed"], button.Background);
             Assert.Equal(
                 Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentPressedForeground"]).Color,
                 Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color);
             Assert.True(ContrastRatio(
                 Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color,
                 Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color) >= 4.5d);
+
+            button.IsEnabled = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":disabled", button.Classes);
+            Assert.Same(application.Resources["Wcl.DisabledSurface"], button.Background);
+            Assert.Same(application.Resources["Wcl.DisabledForeground"], button.Foreground);
         }
         finally
         {
@@ -298,13 +310,28 @@ public sealed class WclThemeTests
             Assert.Equal(new Thickness(1), indicator.BorderThickness);
             Assert.Equal(new Size(20, 20), indicator.Bounds.Size);
             Assert.Equal(120, checkBox.MinWidth);
-            Assert.Equal(new Thickness(8, 5, 0, 0), contentPresenter.Margin);
+            Assert.Equal(new Thickness(0), contentPresenter.Margin);
+            Assert.Equal(VerticalAlignment.Center, checkBox.VerticalContentAlignment);
+            var layout = Assert.Single(surface.GetVisualDescendants().OfType<Grid>());
+            Assert.Equal(8d, layout.ColumnSpacing);
             var indicatorOrigin = indicator.TranslatePoint(new Point(0, 0), surface);
             var contentOrigin = contentPresenter.TranslatePoint(new Point(0, 0), surface);
             Assert.NotNull(indicatorOrigin);
             Assert.NotNull(contentOrigin);
             Assert.Equal(1d, indicatorOrigin!.Value.X, 2);
             Assert.Equal(29d, contentOrigin!.Value.X, 2);
+
+            var indicatorInLayout = indicator.TranslatePoint(new Point(0, 0), layout);
+            var presenterInLayout = contentPresenter.TranslatePoint(new Point(0, 0), layout);
+            Assert.NotNull(indicatorInLayout);
+            Assert.NotNull(presenterInLayout);
+            Assert.Equal((layout.Bounds.Height - indicator.Bounds.Height) / 2d, indicatorInLayout!.Value.Y, 1);
+            Assert.Equal((layout.Bounds.Height - contentPresenter.Bounds.Height) / 2d, presenterInLayout!.Value.Y, 1);
+
+            checkBox.Padding = new Thickness(12, 0, 0, 0);
+            Assert.Equal(12d, layout.ColumnSpacing);
+            checkBox.Padding = new Thickness(8, 0, 0, 0);
+            Assert.Equal(8d, layout.ColumnSpacing);
 
             Assert.True(checkBox.Focus(NavigationMethod.Pointer));
             Dispatcher.UIThread.RunJobs();
@@ -820,14 +847,14 @@ public sealed class WclThemeTests
     {
         var metrics = WclMetrics.Default;
 
-        Assert.Equal(36, metrics.ButtonMinHeight);
+        Assert.Equal(32, metrics.ButtonMinHeight);
         Assert.Equal(80, metrics.ButtonMinWidth);
-        Assert.Equal(new Thickness(16, 8), metrics.ButtonPadding);
+        Assert.Equal(new Thickness(11, 5, 11, 6), metrics.ButtonPadding);
         Assert.Equal(32, metrics.CheckBoxMinHeight);
         Assert.Equal(new Thickness(8, 0), metrics.CheckBoxMargin);
         Assert.Equal(default, metrics.CheckBoxOutlineInset);
         Assert.Equal(120, metrics.CheckBoxMinWidth);
-        Assert.Equal(new Thickness(8, 5, 0, 0), metrics.CheckBoxPadding);
+        Assert.Equal(new Thickness(8, 0, 0, 0), metrics.CheckBoxPadding);
         Assert.Equal(20, metrics.CheckBoxIndicatorSize);
         Assert.Equal(32, metrics.InputMinHeight);
         Assert.Equal(120, metrics.ComboBoxMinWidth);
@@ -854,13 +881,13 @@ public sealed class WclThemeTests
         var application = Application.Current!;
         WclTheme.Apply(application, WclThemeVariant.Light);
 
-        Assert.Equal(36d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
+        Assert.Equal(32d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinHeight"]));
         Assert.Equal(80d, Assert.IsType<double>(application.Resources["Wcl.ButtonMinWidth"]));
-        Assert.Equal(new Thickness(16, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
+        Assert.Equal(new Thickness(11, 5, 11, 6), Assert.IsType<Thickness>(application.Resources["Wcl.ButtonPadding"]));
         Assert.Equal(new Thickness(8, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxMargin"]));
         Assert.Equal(default, Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxOutlineInset"]));
         Assert.Equal(120d, Assert.IsType<double>(application.Resources["Wcl.CheckBoxMinWidth"]));
-        Assert.Equal(new Thickness(8, 5, 0, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
+        Assert.Equal(new Thickness(8, 0, 0, 0), Assert.IsType<Thickness>(application.Resources["Wcl.CheckBoxPadding"]));
         Assert.Equal(new Thickness(12, 6), Assert.IsType<Thickness>(application.Resources["Wcl.MenuItemPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.ListGroupHeaderPadding"]));
         Assert.Equal(new Thickness(12, 8), Assert.IsType<Thickness>(application.Resources["Wcl.GridViewHeaderPadding"]));
@@ -2060,7 +2087,7 @@ public sealed class WclThemeTests
         Assert.Equal("Run", presenter.Content);
         Assert.Equal(new Thickness(20, 10), surface.Padding);
         Assert.Equal(button.Background, surface.Background);
-        Assert.Equal(36d, button.MinHeight);
+        Assert.Equal(32d, button.MinHeight);
         Assert.Equal(80d, button.MinWidth);
         Assert.Equal(
             new[] { "Segoe UI Variable", "Segoe UI", "Source Sans 3", "Open Sans", "Noto Sans", "Inter", "IBM Plex Sans", "sans-serif" },
@@ -2100,7 +2127,7 @@ public sealed class WclThemeTests
         Assert.Equal(new Thickness(0), checkmark.Margin);
         Assert.Equal(new Thickness(8, 0), checkBox.Margin);
         Assert.Equal(default, checkBoxSurface.Margin);
-        Assert.Equal(new Thickness(8, 5, 0, 0), checkBox.Padding);
+        Assert.Equal(new Thickness(8, 0, 0, 0), checkBox.Padding);
         Assert.Equal(new Thickness(1), checkBoxSurface.BorderThickness);
         Assert.Equal(new CornerRadius(4), checkBoxSurface.CornerRadius);
         Assert.Equal(checkBox.Background, checkBoxSurface.Background);

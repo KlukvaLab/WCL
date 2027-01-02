@@ -495,6 +495,15 @@ public sealed class WclRenderBuilder
         {
             var runtimeButton = new WclAvaloniaButtonProxy(new Wcl.Controls.WclButton());
             ApplyElementStyle(runtimeButton, element);
+            // Apply the WinUI baseline only when neither a local value nor a Style
+            // setter supplied Padding. Setting it before ApplyElementStyle would turn
+            // the default into a local value and incorrectly mask an explicit setter.
+            if (!runtimeButton.HasValueSource(FrameworkElement.PaddingProperty))
+            {
+                var buttonPadding = Wcl.Controls.WclButton.DefaultPadding;
+                runtimeButton.Padding = new WclThickness(buttonPadding.Left, buttonPadding.Top,
+                    buttonPadding.Right, buttonPadding.Bottom);
+            }
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeButton.NativeControl.Name = element.Name;
             if (element.Children.Count > 1)
                 throw new WclException("Button can contain at most one child element.", element.Source);
@@ -530,6 +539,11 @@ public sealed class WclRenderBuilder
                 Margin = new WclThickness(inset, 0, inset, 0)
             };
             ApplyElementStyle(runtimeCheckBox, element);
+            // The runtime proxy forwards Padding to native Avalonia. Use the same
+            // default content gap as WCL's CheckBox template, without masking Style
+            // setters or a local XAML Padding value.
+            if (!runtimeCheckBox.HasValueSource(FrameworkElement.PaddingProperty))
+                runtimeCheckBox.Padding = new WclThickness(Wcl.Controls.WclCheckBox.DefaultContentSpacing, 0, 0, 0);
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeCheckBox.NativeControl.Name = element.Name;
             if (element.Children.Count > 1)
                 throw new WclException("CheckBox can contain at most one content element.", element.Source);
