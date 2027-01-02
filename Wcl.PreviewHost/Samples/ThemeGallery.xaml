@@ -88,7 +88,8 @@
                            FontSize="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontSize}"
                            LineHeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.LineHeight}"
                            FontWeight="{StaticResource Wcl.TypeRamp.BodyLargeStrong.FontWeight}" />
-                <TextBox HorizontalAlignment="Stretch" Text="Editable WCL text" PlaceholderText="Enter a value" />
+                <TextBox HorizontalAlignment="Stretch" PlaceholderText="Enter a value" />
+                <TextBox HorizontalAlignment="Stretch" Text="Editable WCL text" />
                 <TextBox HorizontalAlignment="Stretch" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
                          Text="Multiline input keeps the native Avalonia editing template while using WCL palette tokens." />
             </StackPanel>

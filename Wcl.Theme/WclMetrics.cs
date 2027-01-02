@@ -71,6 +71,12 @@ public sealed record WclMetrics(
     public BoxShadows ComboBoxPopupShadow { get; init; } =
         new(BoxShadow.Parse("0 4 16 0 #55000000"));
 
+    /// <summary>Gets the WinUI-derived inner spacing of TextBox content.</summary>
+    public Thickness TextBoxPadding { get; init; } = WclTextBox.DefaultPadding;
+
+    /// <summary>Gets the WinUI focused TextBox border geometry (left, top, right, bottom).</summary>
+    public Thickness TextBoxFocusedBorderThickness { get; init; } = new(1, 1, 1, 2);
+
     /// <summary>Gets the default inner spacing of a WCL Card surface.</summary>
     public Thickness CardPadding { get; init; } = WclCard.DefaultPadding;
 

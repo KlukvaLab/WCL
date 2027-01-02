@@ -79,6 +79,7 @@ public static class WclTheme
         application.Resources["Wcl.WindowBackground"] = themeState.WindowBackground;
         application.Resources["Wcl.Surface"] = themeState.Surface;
         application.Resources["Wcl.Foreground"] = themeState.Foreground;
+        application.Resources["Wcl.PlaceholderForeground"] = themeState.PlaceholderForeground;
         application.Resources["Wcl.Accent"] = themeState.Accent;
         application.Resources["Wcl.AccentHover"] = themeState.AccentHover;
         application.Resources["Wcl.AccentPressed"] = themeState.AccentPressed;
@@ -110,6 +111,8 @@ public static class WclTheme
         application.Resources["Wcl.InputMinHeight"] = metrics.InputMinHeight;
         application.Resources["Wcl.ComboBoxMinWidth"] = metrics.ComboBoxMinWidth;
         application.Resources["Wcl.InputPadding"] = metrics.InputPadding;
+        application.Resources["Wcl.TextBoxPadding"] = metrics.TextBoxPadding;
+        application.Resources["Wcl.TextBoxFocusedBorderThickness"] = metrics.TextBoxFocusedBorderThickness;
         application.Resources["Wcl.ComboBoxItemMinHeight"] = metrics.ComboBoxItemMinHeight;
         application.Resources["Wcl.ComboBoxItemPadding"] = metrics.ComboBoxItemPadding;
         application.Resources["Wcl.MenuItemMinHeight"] = metrics.MenuItemMinHeight;
@@ -734,9 +737,10 @@ public static class WclTheme
                 new Setter(TemplatedControl.FontWeightProperty, bodyFontWeight),
                 new Setter(TextBox.LineHeightProperty, bodyTypography.LineHeight),
                 new Setter(Layoutable.MinHeightProperty, metrics.InputMinHeight),
-                new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding),
+                new Setter(TemplatedControl.PaddingProperty, metrics.TextBoxPadding),
                 new Setter(TemplatedControl.BackgroundProperty, themeState.Surface),
                 new Setter(TemplatedControl.ForegroundProperty, themeState.Foreground),
+                new Setter(TextBox.PlaceholderForegroundProperty, themeState.PlaceholderForeground),
                 new Setter(TemplatedControl.BorderBrushProperty, themeState.Border),
                 new Setter(TemplatedControl.BorderThicknessProperty, metrics.BorderThickness),
                 new Setter(TemplatedControl.CornerRadiusProperty, metrics.ControlCornerRadius),
@@ -766,7 +770,7 @@ public static class WclTheme
                 Setters =
             {
                 new Setter(Border.BackgroundProperty, themeState.HoverSurface),
-                new Setter(Border.BorderBrushProperty, themeState.AccentHover)
+                new Setter(Border.BorderBrushProperty, themeState.Border)
             }
             });
 
@@ -775,8 +779,9 @@ public static class WclTheme
             {
                 Setters =
             {
+                new Setter(Border.BackgroundProperty, themeState.Surface),
                 new Setter(Border.BorderBrushProperty, themeState.Accent),
-                new Setter(Border.BorderThicknessProperty, metrics.BorderThickness)
+                new Setter(Border.BorderThicknessProperty, metrics.TextBoxFocusedBorderThickness)
             }
             });
 
@@ -793,7 +798,7 @@ public static class WclTheme
             themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box")
                 .Template().Descendant().OfType<ScrollViewer>().Name("PART_ScrollViewer"))
             {
-                Setters = { new Setter(TemplatedControl.PaddingProperty, metrics.InputPadding) }
+                Setters = { new Setter(TemplatedControl.PaddingProperty, metrics.TextBoxPadding) }
             });
 
             themeStyles.Add(new Style(selector => selector.OfType<TextBox>().Class("wcl-text-box").Class(":disabled"))
@@ -802,6 +807,7 @@ public static class WclTheme
                 {
                     new Setter(TemplatedControl.BackgroundProperty, themeState.DisabledSurface),
                     new Setter(TemplatedControl.ForegroundProperty, themeState.DisabledForeground),
+                    new Setter(TextBox.PlaceholderForegroundProperty, themeState.DisabledForeground),
                     new Setter(TemplatedControl.BorderBrushProperty, themeState.DisabledForeground),
                     new Setter(TextBox.CaretBrushProperty, themeState.DisabledForeground)
                 }
@@ -922,6 +928,7 @@ public static class WclTheme
         public SolidColorBrush WindowBackground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Surface { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Foreground { get; } = new(Color.Parse("#00000000"));
+        public SolidColorBrush PlaceholderForeground { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush Accent { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentHover { get; } = new(Color.Parse("#00000000"));
         public SolidColorBrush AccentPressed { get; } = new(Color.Parse("#00000000"));
@@ -1045,6 +1052,7 @@ public static class WclTheme
             WindowBackground.Color = Color.Parse(palette.WindowBackground);
             Surface.Color = Color.Parse(palette.Surface);
             Foreground.Color = Color.Parse(palette.Foreground);
+            PlaceholderForeground.Color = Color.Parse(palette.PlaceholderForeground);
             Border.Color = Color.Parse(palette.Border);
             HoverSurface.Color = Color.Parse(palette.HoverSurface);
             PressedSurface.Color = Color.Parse(palette.PressedSurface);

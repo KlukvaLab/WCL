@@ -19,16 +19,19 @@ public sealed record WclPalette(
     string Selection,
     string AccentFocusRing)
 {
+    /// <summary>Secondary text color used by TextBox placeholder and watermark content.</summary>
+    public string PlaceholderForeground { get; init; } = "#FF666666";
+
     public static WclPalette For(WclThemeVariant variant) => variant switch
     {
         WclThemeVariant.Light => new(
             "#FFF3F3F3", "#FFFFFFFF", "#FF1A1A1A", "#FF0067C0",
             "#FF005A9E", "#FF004578", "#FFFFFFFF", "#FF707070", "#FFF8F8F8", "#FFE5E5E5", "#FFE0E0E0",
-            "#FF8A8A8A", "#800067C0", "#FFFFFFFF"),
+            "#FF8A8A8A", "#800067C0", "#FFFFFFFF") { PlaceholderForeground = "#FF666666" },
         WclThemeVariant.Dark => new(
             "#FF202020", "#FF2B2B2B", "#FFF4F4F4", "#FF60CDFF",
             "#FF3A8FBF", "#FF246080", "#FF101010", "#FF909090", "#FF353535", "#FF404040", "#FF3A3A3A",
-            "#FF888888", "#7060CDFF", "#FF202020"),
+            "#FF888888", "#7060CDFF", "#FF202020") { PlaceholderForeground = "#FFB8B8B8" },
         _ => throw new ArgumentOutOfRangeException(nameof(variant))
     };
 
@@ -84,7 +87,10 @@ public sealed record WclPalette(
             DisabledSurface: dark ? "#FF1A1A1A" : "#FFF0F0F0",
             DisabledForeground: dark ? "#FFAAAAAA" : "#FF595959",
             Selection: ToHex(accent),
-            AccentFocusRing: ToHex(GetContrastingForeground(accent)));
+            AccentFocusRing: ToHex(GetContrastingForeground(accent)))
+        {
+            PlaceholderForeground = ToHex(foreground)
+        };
     }
 
     /// <summary>Returns a palette with the optional system accent replacing only accent-derived tokens.</summary>

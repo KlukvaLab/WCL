@@ -655,6 +655,14 @@ public sealed class WclRenderBuilder
         {
             var runtimeTextBox = new WclAvaloniaTextBoxProxy(new Wcl.Controls.WclTextBox());
             ApplyElementStyle(runtimeTextBox, element);
+            // Apply the WinUI TextBox padding as a fallback only. A local XAML value
+            // or Style setter keeps precedence over the native control's theme default.
+            if (!runtimeTextBox.HasValueSource(FrameworkElement.PaddingProperty))
+            {
+                var padding = Wcl.Controls.WclTextBox.DefaultPadding;
+                runtimeTextBox.Padding = new WclThickness(padding.Left, padding.Top,
+                    padding.Right, padding.Bottom);
+            }
             if (!string.IsNullOrWhiteSpace(element.Name)) runtimeTextBox.NativeControl.Name = element.Name;
             ApplyRuntimeLeafProperties(runtimeTextBox, element);
             return runtimeTextBox;

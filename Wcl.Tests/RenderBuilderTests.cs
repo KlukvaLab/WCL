@@ -850,6 +850,47 @@ public sealed class RenderBuilderTests
     }
 
     [Fact]
+    public void RuntimeTextBoxProxyPreservesTheWinUiDefaultPadding()
+    {
+        const string xaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <StackPanel>
+                    <TextBox Text="Edit text" />
+                </StackPanel>
+            </Window>
+            """;
+
+        var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml));
+        var presenter = Assert.IsType<WclRenderPresenter>(window.Content);
+        var root = Assert.IsType<WclStackPanel>(presenter.RuntimeRoot);
+        var runtimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(Assert.Single(root.VisualChildren));
+        var nativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(
+            runtimeTextBox.GetType().GetProperty("NativeControl")!.GetValue(runtimeTextBox));
+
+        Assert.Equal(new WclThickness(10, 5, 6, 6), runtimeTextBox.Padding);
+        Assert.Equal(new Thickness(10, 5, 6, 6), nativeTextBox.Padding);
+
+        const string styledXaml = """
+            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Window.Resources>
+                    <Style TargetType="TextBox">
+                        <Setter Property="Padding" Value="3,4,5,6" />
+                    </Style>
+                </Window.Resources>
+                <StackPanel><TextBox Text="Styled" /></StackPanel>
+            </Window>
+            """;
+        var styledWindow = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(styledXaml));
+        var styledPresenter = Assert.IsType<WclRenderPresenter>(styledWindow.Content);
+        var styledRoot = Assert.IsType<WclStackPanel>(styledPresenter.RuntimeRoot);
+        var styledRuntimeTextBox = Assert.IsAssignableFrom<Wcl.Runtime.WclTextBox>(Assert.Single(styledRoot.VisualChildren));
+        var styledNativeTextBox = Assert.IsType<Wcl.Controls.WclTextBox>(
+            styledRuntimeTextBox.GetType().GetProperty("NativeControl")!.GetValue(styledRuntimeTextBox));
+        Assert.Equal(new WclThickness(3, 4, 5, 6), styledRuntimeTextBox.Padding);
+        Assert.Equal(new Thickness(3, 4, 5, 6), styledNativeTextBox.Padding);
+    }
+
+    [Fact]
     public void RuntimeTextBoxAppliesTextWrappingToNativeEditor()
     {
         const string xaml = """

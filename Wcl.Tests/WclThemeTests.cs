@@ -581,13 +581,28 @@ public sealed class WclThemeTests
             Assert.True(textBox.Focus(NavigationMethod.Pointer));
             Dispatcher.UIThread.RunJobs();
             Assert.DoesNotContain(":focus-visible", textBox.Classes);
-            Assert.Equal(new Thickness(1), surface.BorderThickness);
+            Assert.Equal(new Thickness(1, 1, 1, 2), surface.BorderThickness);
+            Assert.Equal(new Thickness(10, 5, 6, 6), textBox.Padding);
+            var editorScrollViewer = Assert.Single(textBox.GetVisualDescendants().OfType<ScrollViewer>(),
+                viewer => viewer.Name == "PART_ScrollViewer");
+            Assert.Equal(new Thickness(10, 5, 6, 6), editorScrollViewer.Padding);
+            Assert.Equal(32d, textBox.MinHeight);
+            Assert.Equal(new CornerRadius(4), textBox.CornerRadius);
 
             Assert.True(other.Focus(NavigationMethod.Pointer));
+            var hoverPoint = textBox.TranslatePoint(new Point(textBox.Bounds.Width / 2, textBox.Bounds.Height / 2), window);
+            Assert.NotNull(hoverPoint);
+            window.MouseMove(hoverPoint!.Value);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(":pointerover", textBox.Classes);
+            Assert.Same(application.Resources["Wcl.HoverSurface"], surface.Background);
+            Assert.Same(application.Resources["Wcl.Border"], surface.BorderBrush);
+
             Assert.True(textBox.Focus(NavigationMethod.Tab));
             Dispatcher.UIThread.RunJobs();
             Assert.Contains(":focus-visible", textBox.Classes);
             Assert.Equal(new Thickness(2), surface.BorderThickness);
+            Assert.Same(application.Resources["Wcl.Accent"], surface.BorderBrush);
         }
         finally
         {
@@ -725,6 +740,7 @@ public sealed class WclThemeTests
             Assert.Same(disabledSurface, textBoxSurface.Background);
             Assert.Same(disabledForeground, textBoxSurface.BorderBrush);
             Assert.Same(disabledForeground, textBox.Foreground);
+            Assert.Same(disabledForeground, textBox.PlaceholderForeground);
             Assert.Equal(originalStylesCount, application.Styles.Count);
 
             WclTheme.SetAccentColor(application, Color.Parse("#FF0C75DE"));
@@ -859,6 +875,8 @@ public sealed class WclThemeTests
         Assert.Equal(32, metrics.InputMinHeight);
         Assert.Equal(120, metrics.ComboBoxMinWidth);
         Assert.Equal(new Thickness(12, 8), metrics.InputPadding);
+        Assert.Equal(new Thickness(10, 5, 6, 6), metrics.TextBoxPadding);
+        Assert.Equal(new Thickness(1, 1, 1, 2), metrics.TextBoxFocusedBorderThickness);
         Assert.Equal(32, metrics.ComboBoxItemMinHeight);
         Assert.Equal(32, metrics.MenuItemMinHeight);
         Assert.Equal(new Thickness(12, 6), metrics.MenuItemPadding);
@@ -906,6 +924,8 @@ public sealed class WclThemeTests
         Assert.Equal(14d, Assert.IsType<double>(runtimeTextSize));
         Assert.Equal(20d, Assert.IsType<double>(runtimeTextLineHeight));
         Assert.Equal(new Thickness(1), Assert.IsType<Thickness>(application.Resources["Wcl.BorderThickness"]));
+        Assert.Equal(new Thickness(10, 5, 6, 6), Assert.IsType<Thickness>(application.Resources["Wcl.TextBoxPadding"]));
+        Assert.Equal(new Thickness(1, 1, 1, 2), Assert.IsType<Thickness>(application.Resources["Wcl.TextBoxFocusedBorderThickness"]));
         Assert.Equal(new Thickness(2), Assert.IsType<Thickness>(application.Resources["Wcl.FocusBorderThickness"]));
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentFocusRing"]).Color);
         Assert.Equal(Color.Parse("#FFFFFFFF"), Assert.IsType<SolidColorBrush>(application.Resources["Wcl.AccentForeground"]).Color);
@@ -2311,11 +2331,14 @@ public sealed class WclThemeTests
         Assert.Equal(global::Avalonia.Media.TextWrapping.Wrap, textBox.TextWrapping);
         Assert.Equal(0, textBox.SelectionStart);
         Assert.Equal(8, textBox.SelectionEnd);
-        Assert.Equal(new Thickness(12, 8), textBox.Padding);
+        var placeholderBrush = Assert.IsType<SolidColorBrush>(textBox.PlaceholderForeground);
+        Assert.Same(application.Resources["Wcl.PlaceholderForeground"], placeholderBrush);
+        Assert.Equal(Color.Parse(WclPalette.For(WclThemeVariant.Dark).PlaceholderForeground), placeholderBrush.Color);
+        Assert.Equal(new Thickness(10, 5, 6, 6), textBox.Padding);
         var textScrollViewer = Assert.Single(
             textBox.GetVisualDescendants().OfType<ScrollViewer>(),
             scrollViewer => scrollViewer.Name == "PART_ScrollViewer");
-        Assert.Equal(new Thickness(12, 8), textScrollViewer.Padding);
+        Assert.Equal(new Thickness(10, 5, 6, 6), textScrollViewer.Padding);
         Assert.Equal(new Thickness(1), textBox.BorderThickness);
         Assert.Equal(new CornerRadius(4), textBox.CornerRadius);
         Assert.Equal(
@@ -2323,7 +2346,10 @@ public sealed class WclThemeTests
             Assert.IsType<SolidColorBrush>(textBox.CaretBrush).Color);
         Assert.NotNull(textBox.SelectionBrush);
         Assert.NotNull(textBox.SelectionForegroundBrush);
-
+        WclTheme.Apply(application, WclThemeVariant.Light);
+        Assert.Same(placeholderBrush, textBox.PlaceholderForeground);
+        Assert.Equal(Color.Parse(WclPalette.For(WclThemeVariant.Light).PlaceholderForeground), placeholderBrush.Color);
+        WclTheme.Apply(application, WclThemeVariant.Dark);
 
         var plainTextBox = new TextBox();
         var plainWindow = new Window { Width = 200, Height = 80, Content = plainTextBox };
