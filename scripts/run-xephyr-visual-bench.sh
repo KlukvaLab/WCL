@@ -14,7 +14,7 @@ if [[ -z "${DISPLAY:-}" ]]; then
     exit 1
 fi
 
-for command_name in Xephyr xauth dotnet; do
+for command_name in Xephyr xauth xdpyinfo dotnet; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "Required command not found: $command_name" >&2
         exit 1
@@ -53,7 +53,9 @@ cleanup() {
     fi
     rm -f "$auth_file"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 cookie="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 xauth -f "$auth_file" add "$display" MIT-MAGIC-COOKIE-1 "$cookie"
@@ -64,12 +66,7 @@ xephyr_pid=$!
 
 ready=0
 for _ in $(seq 1 60); do
-    if command -v xdpyinfo >/dev/null 2>&1; then
-        if DISPLAY="$display" XAUTHORITY="$auth_file" xdpyinfo >/dev/null 2>&1; then
-            ready=1
-            break
-        fi
-    elif [[ -S "$socket_path" ]]; then
+    if DISPLAY="$display" XAUTHORITY="$auth_file" xdpyinfo >/dev/null 2>&1; then
         ready=1
         break
     fi

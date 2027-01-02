@@ -20,6 +20,8 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Validate Xephyr launcher syntax
+        run: bash -n scripts/run-xephyr-visual-bench.sh
       - name: Restore
         run: dotnet restore Wcl.sln
       - name: Build complete solution

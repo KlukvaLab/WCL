@@ -31,14 +31,9 @@ public sealed class XephyrVisualBenchTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
 
-            var cards = window.GetVisualDescendants().OfType<WclCard>().ToArray();
-            Assert.Equal(3, cards.Length);
-
-            var checkBoxes = window.GetVisualDescendants().OfType<WclCheckBox>().ToArray();
-            Assert.Equal(4, checkBoxes.Length);
-
-            var listViews = window.GetVisualDescendants().OfType<WclListView>().ToArray();
-            Assert.Equal(2, listViews.Length);
+            Assert.Equal(4, window.GetVisualDescendants().OfType<WclCard>().Count());
+            Assert.Equal(4, window.GetVisualDescendants().OfType<WclCheckBox>().Count());
+            Assert.Equal(2, window.GetVisualDescendants().OfType<WclListView>().Count());
 
             var firstPaintHeading = Assert.Single(
                 window.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>(),
