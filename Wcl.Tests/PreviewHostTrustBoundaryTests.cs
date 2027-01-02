@@ -41,6 +41,15 @@ public sealed class PreviewHostTrustBoundaryTests
 
         var trace = PreviewOptions.Parse(["--xaml", "view.xaml", "--layout-trace"]);
         Assert.True(trace.LayoutTrace);
+
+        var demoSample = Path.Combine(AppContext.BaseDirectory, "Samples", "XephyrVisualBench.xaml");
+        var demoData = PreviewOptions.Parse(["--xaml", demoSample, "--demo-data"]);
+        Assert.True(demoData.DemoData);
+        Assert.False(demoData.AllowDocumentEvents);
+        Assert.Throws<ArgumentException>(() =>
+            PreviewOptions.Parse(["--xaml", "view.xaml", "--demo-data"]));
+        Assert.Throws<ArgumentException>(() =>
+            PreviewOptions.Parse(["--xaml", demoSample, "--demo-data", "--allow-document-events"]));
     }
 
     [Fact]
