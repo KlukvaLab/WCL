@@ -60,7 +60,7 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Margin, Padding and page insets"
                            FontSize="18" FontWeight="SemiBold" />
-                <Border Margin="8" Padding="12" BorderThickness="1" CornerRadius="4">
+                <Card Margin="8" Padding="12" BorderThickness="1" CornerRadius="4">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -71,8 +71,8 @@
                         <TextBlock Grid.Column="1" Text="CONTENT AREA" HorizontalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="RIGHT EDGE" />
                     </Grid>
-                </Border>
-                <TextBlock Text="The outer Border margin is 8 epx and its inner padding is 12 epx. The page ScrollViewer keeps a larger right inset for the vertical scrollbar."
+                </Card>
+                <TextBlock Text="The outer Card margin is 8 epx and its inner padding is 12 epx. The page ScrollViewer keeps a larger right inset for the vertical scrollbar."
                            TextWrapping="Wrap" />
             </StackPanel>
 

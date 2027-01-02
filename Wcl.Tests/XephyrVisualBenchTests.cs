@@ -31,7 +31,7 @@ public sealed class XephyrVisualBenchTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
 
-            Assert.Equal(4, window.GetVisualDescendants().OfType<WclCard>().Count());
+            Assert.Equal(5, window.GetVisualDescendants().OfType<WclCard>().Count());
             Assert.Equal(4, window.GetVisualDescendants().OfType<WclCheckBox>().Count());
             Assert.Equal(2, window.GetVisualDescendants().OfType<WclListView>().Count());
 
