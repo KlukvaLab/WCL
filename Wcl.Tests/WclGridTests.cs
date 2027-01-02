@@ -448,6 +448,58 @@ public sealed class WclGridTests
     }
 
     [Fact]
+    public void StarMinimumIsAppliedInWinUiSortedAllocationOrder()
+    {
+        var grid = new WclGrid();
+        var first = new WclColumnDefinition(WclGridLength.Star());
+        var constrained = new WclColumnDefinition(WclGridLength.Star()) { MinWidth = 60 };
+        var last = new WclColumnDefinition(WclGridLength.Star());
+        grid.ColumnDefinitions.Add(first);
+        grid.ColumnDefinitions.Add(constrained);
+        grid.ColumnDefinitions.Add(last);
+
+        grid.Measure(new WclSize(100, 50));
+        grid.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.Equal(100d / 3d, first.ActualWidth, 6);
+        Assert.Equal(60, constrained.ActualWidth);
+        Assert.Equal(100d - (100d / 3d) - 60d, last.ActualWidth, 6);
+        Assert.Equal(100, first.ActualWidth + constrained.ActualWidth + last.ActualWidth, 6);
+    }
+
+    [Fact]
+    public void StarWeightsBelowWinUiFloatEpsilonResolveToMinimumOnly()
+    {
+        var grid = new WclGrid();
+        var nearZero = new WclColumnDefinition(WclGridLength.Star(1e-8)) { MinWidth = 5 };
+        var normal = new WclColumnDefinition(WclGridLength.Star());
+        grid.ColumnDefinitions.Add(nearZero);
+        grid.ColumnDefinitions.Add(normal);
+
+        grid.Measure(new WclSize(100, 50));
+        grid.Arrange(new WclRect(0, 0, 100, 50));
+
+        Assert.Equal(5, nearZero.ActualWidth);
+        Assert.Equal(95, normal.ActualWidth);
+    }
+
+    [Fact]
+    public void HugeStarWeightsAreCappedBeforeAllocationToAvoidOverflow()
+    {
+        var grid = new WclGrid();
+        var first = new WclColumnDefinition(WclGridLength.Star(double.MaxValue));
+        var second = new WclColumnDefinition(WclGridLength.Star(double.MaxValue / 2));
+        grid.ColumnDefinitions.Add(first);
+        grid.ColumnDefinitions.Add(second);
+
+        grid.Measure(new WclSize(300, 50));
+        grid.Arrange(new WclRect(0, 0, 300, 50));
+
+        Assert.Equal(150, first.ActualWidth);
+        Assert.Equal(150, second.ActualWidth);
+    }
+
+    [Fact]
     public void StarMaximumRedistributesRemainingSpaceToOtherStars()
     {
         var grid = new WclGrid();

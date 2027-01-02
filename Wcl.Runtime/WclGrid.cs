@@ -430,60 +430,6 @@ public sealed partial class WclGrid : WclPanel
         }).ToList();
     }
 
-    private static void ResolveStars(List<Track> tracks, double available)
-    {
-        if (double.IsPositiveInfinity(available)) return;
-        var stars = tracks.Where(x => x.EffectiveType == WclGridUnitType.Star).ToArray();
-        if (stars.Length == 0) return;
-        var fixedSize = tracks.Where(x => x.EffectiveType != WclGridUnitType.Star)
-            .Sum(x => x.EffectiveType == WclGridUnitType.Auto ? x.EffectiveMinimum : x.Size);
-        var remaining = Math.Max(0, available - fixedSize);
-        var active = stars.ToList();
-        var assigned = new Dictionary<Track, double>();
-
-        while (active.Count > 0)
-        {
-            var weight = active.Sum(x => x.Length.Value);
-            if (weight <= 0)
-            {
-                foreach (var track in active) assigned[track] = track.EffectiveMinimum;
-                break;
-            }
-
-            var changed = false;
-            foreach (var track in active.ToArray())
-            {
-                var proposed = remaining * track.Length.Value / weight;
-                var effectiveMaximum = Math.Max(track.Maximum, track.EffectiveMinimum);
-                if (proposed < track.EffectiveMinimum)
-                {
-                    assigned[track] = track.EffectiveMinimum;
-                    remaining = Math.Max(0, remaining - track.EffectiveMinimum);
-                    active.Remove(track);
-                    changed = true;
-                }
-                else if (proposed > effectiveMaximum)
-                {
-                    assigned[track] = effectiveMaximum;
-                    remaining = Math.Max(0, remaining - effectiveMaximum);
-                    active.Remove(track);
-                    changed = true;
-                }
-            }
-            if (changed) continue;
-            foreach (var track in active)
-            {
-                var effectiveMaximum = Math.Max(track.Maximum, track.EffectiveMinimum);
-                assigned[track] = Math.Clamp(remaining * track.Length.Value / weight,
-                    track.EffectiveMinimum, effectiveMaximum);
-            }
-            break;
-        }
-
-        foreach (var track in stars)
-            track.Size = assigned.GetValueOrDefault(track, track.EffectiveMinimum);
-    }
-
     private static void RestoreMeasuredTrackState(List<Track> arranged, List<Track> measured)
     {
         for (var i = 0; i < Math.Min(arranged.Count, measured.Count); i++)

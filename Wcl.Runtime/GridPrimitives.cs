@@ -32,7 +32,7 @@ public readonly record struct WclGridLength
     /// <summary>Creates a fixed pixel track.</summary>
     public static WclGridLength Pixel(double value) => Create(value, WclGridUnitType.Pixel);
 
-    /// <summary>Creates a weighted Star track; zero weight is retained for later WinUI-oracle validation.</summary>
+    /// <summary>Creates a weighted Star track; near-zero weights resolve to the track minimum.</summary>
     public static WclGridLength Star(double weight = 1) => Create(weight, WclGridUnitType.Star);
 
     private static WclGridLength Create(double value, WclGridUnitType unitType)
