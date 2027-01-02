@@ -1424,6 +1424,10 @@ internal sealed class WclAvaloniaScrollViewerProxy : WclScrollViewer, IWclAvalon
         NativeControl.HorizontalScrollBarVisibility = ToAvaloniaVisibility(HorizontalScrollBarVisibility);
         NativeControl.VerticalScrollBarVisibility = ToAvaloniaVisibility(VerticalScrollBarVisibility);
         NativeControl.BringIntoViewOnFocusChange = BringIntoViewOnFocusChange;
+        if (AllowAutoHide is bool allowAutoHide)
+            global::Avalonia.Controls.ScrollViewer.SetAllowAutoHide(NativeControl, allowAutoHide);
+        else
+            NativeControl.ClearValue(global::Avalonia.Controls.ScrollViewer.AllowAutoHideProperty);
         NativeControl.Content = WclAvaloniaControlSync.GetNativeContent(PresentedContent);
         WclAvaloniaControlSync.Sync(this, NativeControl);
     }

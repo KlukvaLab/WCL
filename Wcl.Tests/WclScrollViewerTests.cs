@@ -23,7 +23,8 @@ public sealed class WclScrollViewerTests
                     <ScrollViewer Width="240" Height="120"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Hidden"
-                                  BringIntoViewOnFocusChange="False">
+                                  BringIntoViewOnFocusChange="False"
+                                  AllowAutoHide="False">
                         <TextBlock Text="Scrollable content" Height="420" />
                     </ScrollViewer>
                 </StackPanel>
@@ -38,9 +39,11 @@ public sealed class WclScrollViewerTests
         Assert.Equal(WclScrollBarVisibility.Disabled, runtime.HorizontalScrollBarVisibility);
         Assert.Equal(WclScrollBarVisibility.Hidden, runtime.VerticalScrollBarVisibility);
         Assert.False(runtime.BringIntoViewOnFocusChange);
+        Assert.False(runtime.AllowAutoHide);
         Assert.Equal(ScrollBarVisibility.Disabled, native.HorizontalScrollBarVisibility);
         Assert.Equal(ScrollBarVisibility.Hidden, native.VerticalScrollBarVisibility);
         Assert.False(native.BringIntoViewOnFocusChange);
+        Assert.False(ScrollViewer.GetAllowAutoHide(native));
         Assert.IsType<TextBlock>(native.Content);
         Assert.Equal("Scrollable content", ((TextBlock)native.Content!).Text);
     }
@@ -61,9 +64,16 @@ public sealed class WclScrollViewerTests
         var runtime = Assert.IsAssignableFrom<WclScrollViewer>(Assert.Single(presenter.RuntimeRoot.VisualChildren));
         var native = Assert.IsType<Wcl.Controls.WclScrollViewer>(Assert.Single(presenter.Children));
 
+        var platformDefaultAllowAutoHide = ScrollViewer.GetAllowAutoHide(native);
         runtime.HorizontalScrollBarVisibility = WclScrollBarVisibility.Visible;
         runtime.VerticalScrollBarVisibility = WclScrollBarVisibility.Disabled;
         runtime.BringIntoViewOnFocusChange = false;
+        runtime.AllowAutoHide = true;
+        Assert.True(ScrollViewer.GetAllowAutoHide(native));
+        runtime.AllowAutoHide = false;
+        Assert.False(ScrollViewer.GetAllowAutoHide(native));
+        runtime.AllowAutoHide = null;
+        Assert.Equal(platformDefaultAllowAutoHide, ScrollViewer.GetAllowAutoHide(native));
 
         Assert.Equal(ScrollBarVisibility.Visible, native.HorizontalScrollBarVisibility);
         Assert.Equal(ScrollBarVisibility.Disabled, native.VerticalScrollBarVisibility);
@@ -81,6 +91,7 @@ public sealed class WclScrollViewerTests
                             <Setter Property="HorizontalScrollBarVisibility" Value="Visible" />
                             <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
                             <Setter Property="BringIntoViewOnFocusChange" Value="False" />
+                            <Setter Property="AllowAutoHide" Value="False" />
                         </Style>
                     </StackPanel.Resources>
                     <ScrollViewer Content="Styled content" />
@@ -95,12 +106,14 @@ public sealed class WclScrollViewerTests
 
         Assert.True(runtime.TryFindResource("__wcl_implicit_style__:ScrollViewer", out var styleResource));
         var runtimeStyle = Assert.IsType<WclStyle>(styleResource);
-        Assert.Equal(3, runtimeStyle.Setters.Count);
+        Assert.Equal(4, runtimeStyle.Setters.Count);
         Assert.Equal(WclScrollBarVisibility.Visible, Assert.IsType<WclScrollBarVisibility>(runtimeStyle.Setters[0].Value));
         Assert.True(runtime.HasStyleValue(WclScrollViewer.HorizontalScrollBarVisibilityProperty, runtimeStyle.Setters[0]));
         Assert.Equal(WclScrollBarVisibility.Visible, runtime.HorizontalScrollBarVisibility);
         Assert.Equal(WclScrollBarVisibility.Disabled, runtime.VerticalScrollBarVisibility);
         Assert.False(runtime.BringIntoViewOnFocusChange);
+        Assert.False(runtime.AllowAutoHide);
+        Assert.False(ScrollViewer.GetAllowAutoHide(native));
         Assert.Equal(ScrollBarVisibility.Visible, native.HorizontalScrollBarVisibility);
         Assert.Equal(ScrollBarVisibility.Disabled, native.VerticalScrollBarVisibility);
     }
@@ -113,7 +126,8 @@ public sealed class WclScrollViewerTests
                 <ScrollViewer Content="Direct content"
                               HorizontalScrollBarVisibility="Hidden"
                               VerticalScrollBarVisibility="Visible"
-                              BringIntoViewOnFocusChange="False" />
+                              BringIntoViewOnFocusChange="False"
+                              AllowAutoHide="False" />
             </Window>
             """;
 
@@ -124,6 +138,7 @@ public sealed class WclScrollViewerTests
         Assert.Equal(ScrollBarVisibility.Hidden, scrollViewer.HorizontalScrollBarVisibility);
         Assert.Equal(ScrollBarVisibility.Visible, scrollViewer.VerticalScrollBarVisibility);
         Assert.False(scrollViewer.BringIntoViewOnFocusChange);
+        Assert.False(ScrollViewer.GetAllowAutoHide(scrollViewer));
     }
     [Fact]
     public void RuntimeScrollViewerRejectsMultipleContentChildren()

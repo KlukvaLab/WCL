@@ -1064,6 +1064,13 @@ public class WclScrollViewer : WclControl
         DependencyProperty<bool>.Register<WclScrollViewer>(
             nameof(BringIntoViewOnFocusChange), new PropertyMetadata<bool>(true, propertyChanged: OnScrollPropertyChanged));
 
+    /// <summary>
+    /// Optional override for whether scrollbars may hide while idle. Null preserves the backend's platform default.
+    /// </summary>
+    public static readonly DependencyProperty<bool?> AllowAutoHideProperty =
+        DependencyProperty<bool?>.Register<WclScrollViewer>(
+            nameof(AllowAutoHide), new PropertyMetadata<bool?>(null, propertyChanged: OnScrollPropertyChanged));
+
     /// <summary>Gets or sets the horizontal scrollbar visibility. Defaults to Auto.</summary>
     public WclScrollBarVisibility HorizontalScrollBarVisibility
     {
@@ -1083,6 +1090,15 @@ public class WclScrollViewer : WclControl
     {
         get => GetValue(BringIntoViewOnFocusChangeProperty);
         set => SetValue(BringIntoViewOnFocusChangeProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether scrollbars may hide while idle. Null preserves the backend's platform default.
+    /// </summary>
+    public bool? AllowAutoHide
+    {
+        get => GetValue(AllowAutoHideProperty);
+        set => SetValue(AllowAutoHideProperty, value);
     }
 
     private static void OnScrollPropertyChanged<T>(DependencyObject target, T oldValue, T newValue) =>

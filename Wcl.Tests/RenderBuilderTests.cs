@@ -4464,7 +4464,8 @@ public sealed class RenderBuilderTests
                     <TextBox TextWrapping="{Binding Wrapping}" AcceptsReturn="{Binding AcceptsReturn}" IsReadOnly="{Binding ReadOnly}" MaxLength="{Binding MaxLength}" />
                     <CheckBox IsThreeState="{Binding ThreeState}" />
                     <Button Padding="{Binding ButtonPadding}" />
-                    <ScrollViewer VerticalScrollBarVisibility="{Binding ScrollBars}" />
+                    <ScrollViewer VerticalScrollBarVisibility="{Binding ScrollBars}"
+                                  AllowAutoHide="{Binding AllowAutoHide}" />
                 </StackPanel>
             </Window>
             """;
@@ -4476,7 +4477,8 @@ public sealed class RenderBuilderTests
             MaxLength = 24,
             ThreeState = false,
             ButtonPadding = new WclThickness(2),
-            ScrollBars = WclScrollBarVisibility.Auto
+            ScrollBars = WclScrollBarVisibility.Auto,
+            AllowAutoHide = false
         };
 
         var window = new WclRenderBuilder().BuildRuntimeWindow(WclXamlParser.Parse(xaml), model);
@@ -4507,6 +4509,8 @@ public sealed class RenderBuilderTests
         Assert.Equal(new global::Avalonia.Thickness(2), nativeButton.Padding);
         Assert.Equal(WclScrollBarVisibility.Auto, scrollViewer.VerticalScrollBarVisibility);
         Assert.Equal(global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, nativeScrollViewer.VerticalScrollBarVisibility);
+        Assert.False(scrollViewer.AllowAutoHide);
+        Assert.False(global::Avalonia.Controls.ScrollViewer.GetAllowAutoHide(nativeScrollViewer));
 
         model.Wrapping = WclTextWrapping.Wrap;
         model.AcceptsReturn = true;
@@ -4515,6 +4519,7 @@ public sealed class RenderBuilderTests
         model.ThreeState = true;
         model.ButtonPadding = new WclThickness(12, 6);
         model.ScrollBars = WclScrollBarVisibility.Hidden;
+        model.AllowAutoHide = true;
 
         Assert.Equal(WclTextWrapping.Wrap, textBlock.TextWrapping);
         Assert.Equal(global::Avalonia.Media.TextWrapping.Wrap, nativeText.TextWrapping);
@@ -4532,6 +4537,8 @@ public sealed class RenderBuilderTests
         Assert.Equal(new global::Avalonia.Thickness(12, 6), nativeButton.Padding);
         Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewer.VerticalScrollBarVisibility);
         Assert.Equal(global::Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, nativeScrollViewer.VerticalScrollBarVisibility);
+        Assert.True(scrollViewer.AllowAutoHide);
+        Assert.True(global::Avalonia.Controls.ScrollViewer.GetAllowAutoHide(nativeScrollViewer));
     }
 
     private sealed class ControlBehaviorBindingModel : System.ComponentModel.INotifyPropertyChanged
@@ -4543,6 +4550,8 @@ public sealed class RenderBuilderTests
         private bool _threeState;
         private WclThickness _buttonPadding;
         private WclScrollBarVisibility _scrollBars;
+        private bool _allowAutoHide;
+        public bool AllowAutoHide { get => _allowAutoHide; set { if (_allowAutoHide == value) return; _allowAutoHide = value; Changed(); } }
         public WclThickness ButtonPadding { get => _buttonPadding; set { if (_buttonPadding == value) return; _buttonPadding = value; Changed(); } }
         public WclScrollBarVisibility ScrollBars { get => _scrollBars; set { if (_scrollBars == value) return; _scrollBars = value; Changed(); } }
         public WclTextWrapping Wrapping { get => _wrapping; set { if (_wrapping == value) return; _wrapping = value; Changed(); } }
@@ -4805,6 +4814,7 @@ public sealed class RenderBuilderTests
                         <Setter Property="HorizontalScrollBarVisibility" Value="{DynamicResource StyleHorizontal}" />
                         <Setter Property="VerticalScrollBarVisibility" Value="{DynamicResource StyleVertical}" />
                         <Setter Property="BringIntoViewOnFocusChange" Value="{DynamicResource StyleBringIntoView}" />
+                        <Setter Property="AllowAutoHide" Value="{DynamicResource StyleAllowAutoHide}" />
                     </Style>
                 </Window.Resources>
                 <StackPanel>
@@ -4812,7 +4822,9 @@ public sealed class RenderBuilderTests
                     <CheckBox IsThreeState="{DynamicResource LiveThreeState}" />
                     <ScrollViewer HorizontalScrollBarVisibility="{StaticResource StaticHorizontal}"
                                   VerticalScrollBarVisibility="{DynamicResource LiveVertical}"
-                                  BringIntoViewOnFocusChange="{StaticResource StaticBringIntoView}" />
+                                  BringIntoViewOnFocusChange="{StaticResource StaticBringIntoView}"
+                                  AllowAutoHide="{StaticResource StaticAllowAutoHide}" />
+                    <ScrollViewer AllowAutoHide="{DynamicResource LiveAllowAutoHide}" />
                     <ScrollViewer />
                 </StackPanel>
             </Window>
@@ -4823,6 +4835,9 @@ public sealed class RenderBuilderTests
         resources.Add("StaticHorizontal", WclScrollBarVisibility.Hidden);
         resources.Add("LiveVertical", WclScrollBarVisibility.Disabled);
         resources.Add("StaticBringIntoView", false);
+        resources.Add("StaticAllowAutoHide", false);
+        resources.Add("LiveAllowAutoHide", true);
+        resources.Add("StyleAllowAutoHide", true);
         resources.Add("StyleHorizontal", WclScrollBarVisibility.Auto);
         resources.Add("StyleVertical", WclScrollBarVisibility.Visible);
         resources.Add("StyleBringIntoView", true);
@@ -4841,22 +4856,33 @@ public sealed class RenderBuilderTests
         Assert.Equal(WclScrollBarVisibility.Auto, scrollViewers[1].HorizontalScrollBarVisibility);
         Assert.Equal(WclScrollBarVisibility.Visible, scrollViewers[1].VerticalScrollBarVisibility);
         Assert.True(scrollViewers[1].BringIntoViewOnFocusChange);
+        Assert.False(scrollViewers[0].AllowAutoHide);
+        Assert.True(scrollViewers[1].AllowAutoHide);
+        Assert.True(scrollViewers[2].AllowAutoHide);
 
         resources.Set("LiveThreeState", true);
         resources.Set("LiveVertical", WclScrollBarVisibility.Hidden);
         resources.Set("StyleHorizontal", WclScrollBarVisibility.Disabled);
         resources.Set("StyleBringIntoView", false);
+        resources.Set("LiveAllowAutoHide", false);
+        resources.Set("StyleAllowAutoHide", false);
         Assert.True(checkBoxes[1].IsThreeState);
         Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewers[0].VerticalScrollBarVisibility);
         Assert.Equal(WclScrollBarVisibility.Disabled, scrollViewers[1].HorizontalScrollBarVisibility);
         Assert.False(scrollViewers[1].BringIntoViewOnFocusChange);
+        Assert.False(scrollViewers[1].AllowAutoHide);
+        Assert.False(scrollViewers[2].AllowAutoHide);
 
         window.Show();
         window.Close();
         resources.Set("LiveThreeState", false);
         resources.Set("LiveVertical", WclScrollBarVisibility.Visible);
+        resources.Set("LiveAllowAutoHide", true);
+        resources.Set("StyleAllowAutoHide", true);
         Assert.True(checkBoxes[1].IsThreeState);
         Assert.Equal(WclScrollBarVisibility.Hidden, scrollViewers[0].VerticalScrollBarVisibility);
+        Assert.False(scrollViewers[1].AllowAutoHide);
+        Assert.False(scrollViewers[2].AllowAutoHide);
     }
 
     [Fact]

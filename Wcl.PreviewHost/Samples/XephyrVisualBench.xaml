@@ -77,6 +77,52 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="Scrollbar auto-hide behavior" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Compare the native scrollbar when idle: the left viewer allows auto-hide; the right viewer keeps its scrollbar visible. Scroll and move the pointer away to compare both states."
+                           TextWrapping="Wrap" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,6,0">
+                        <TextBlock Text="Auto-hide allowed" FontWeight="SemiBold" />
+                        <ScrollViewer Height="156" VerticalScrollBarVisibility="Visible"
+                                      HorizontalScrollBarVisibility="Disabled" AllowAutoHide="True"
+                                      Padding="8,6,16,6">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Auto-hide test row 1" />
+                                <TextBlock Text="Auto-hide test row 2" />
+                                <TextBlock Text="Auto-hide test row 3" />
+                                <TextBlock Text="Auto-hide test row 4" />
+                                <TextBlock Text="Auto-hide test row 5" />
+                                <TextBlock Text="Auto-hide test row 6" />
+                                <TextBlock Text="Auto-hide test row 7" />
+                                <TextBlock Text="Auto-hide test row 8" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6" Margin="6,0,0,0">
+                        <TextBlock Text="Always visible" FontWeight="SemiBold" />
+                        <ScrollViewer Height="156" VerticalScrollBarVisibility="Visible"
+                                      HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False"
+                                      Padding="8,6,16,6">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Persistent test row 1" />
+                                <TextBlock Text="Persistent test row 2" />
+                                <TextBlock Text="Persistent test row 3" />
+                                <TextBlock Text="Persistent test row 4" />
+                                <TextBlock Text="Persistent test row 5" />
+                                <TextBlock Text="Persistent test row 6" />
+                                <TextBlock Text="Persistent test row 7" />
+                                <TextBlock Text="Persistent test row 8" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="Control state and focus matrix"
                            FontSize="18" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="10">

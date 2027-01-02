@@ -3134,6 +3134,7 @@ public sealed class WclRenderBuilder
                     "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.HorizontalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "VerticalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.VerticalScrollBarVisibility = BindingEnum<WclScrollBarVisibility>(x, property),
                     "BringIntoViewOnFocusChange" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.BringIntoViewOnFocusChange = BindingBoolean(x, property),
+                    "AllowAutoHide" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer => x => scrollViewer.AllowAutoHide = BindingBoolean(x, property),
                     "IsThreeState" when runtimeElement is Wcl.Runtime.WclCheckBox checkBox => x => checkBox.IsThreeState = BindingBoolean(x, property),
                     "ItemsSource" when runtimeElement is Wcl.Runtime.WclItemsControl itemsControl => x => itemsControl.ItemsSource = x as System.Collections.IEnumerable ?? (x is null ? null : throw new WclException("ItemsSource binding must resolve to an IEnumerable.", property.Source)),
                     "ItemsSource" when runtimeElement is Wcl.Runtime.WclListView listView => x => listView.ItemsSource = x as System.Collections.IEnumerable ?? (x is null ? null : throw new WclException("ItemsSource binding must resolve to an IEnumerable.", property.Source)),
@@ -3304,6 +3305,13 @@ public sealed class WclRenderBuilder
                             ? bool.Parse(value)
                             : ResolveResourceValue(property) is bool bringIntoView
                                 ? bringIntoView
+                                : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean.", property.Source);
+                        break;
+                    case "AllowAutoHide" when runtimeElement is Wcl.Runtime.WclScrollViewer scrollViewer:
+                        scrollViewer.AllowAutoHide = property.StaticResourceReference is null
+                            ? bool.Parse(value)
+                            : ResolveResourceValue(property) is bool allowAutoHide
+                                ? allowAutoHide
                                 : throw new WclException($"StaticResource '{property.StaticResourceReference.Key}' must resolve to a Boolean.", property.Source);
                         break;
                     case "Text" when runtimeElement is WclTextBlock textBlock:
@@ -3918,6 +3926,9 @@ public sealed class WclRenderBuilder
                     case "BringIntoViewOnFocusChange" when control is global::Avalonia.Controls.ScrollViewer scrollViewer:
                         scrollViewer.BringIntoViewOnFocusChange = bool.Parse(value);
                         break;
+                    case "AllowAutoHide" when control is global::Avalonia.Controls.ScrollViewer scrollViewer:
+                        global::Avalonia.Controls.ScrollViewer.SetAllowAutoHide(scrollViewer, bool.Parse(value));
+                        break;
                     case "IsEnabled":
                         control.IsEnabled = bool.Parse(value);
                         break;
@@ -4426,7 +4437,7 @@ public sealed class WclRenderBuilder
             "ComboBox" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ItemsControl" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "ItemsSource", "DisplayMemberPath", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "ListView" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "SelectedIndex", "ItemsSource", "DisplayMemberPath", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
-            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
+            "ScrollViewer" => new[] { "Width", "Height", "Margin", "Padding", "Background", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "HorizontalScrollBarVisibility", "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "AllowAutoHide", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             "TextBlock" => new[] { "Width", "Height", "Margin", "Padding", "Foreground", "RenderTransform", "RenderTransformOrigin", "HorizontalAlignment", "VerticalAlignment", "Visibility", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Text", "TextWrapping", "FontSize", "FontWeight", "LineHeight", "Focusable", "TabIndex", "FocusManager.IsFocusScope", "AutomationProperties.Name", "AutomationProperties.HelpText", "AutomationProperties.AutomationId" },
             _ => throw new WclException($"Style TargetType '{definition.TargetType}' is not supported.", definition.Source)
         };
@@ -4457,7 +4468,7 @@ public sealed class WclRenderBuilder
                 => targetType == "TextBox",
             "IsChecked" or "IsThreeState" => targetType == "CheckBox",
             "SelectedIndex" => targetType is "ComboBox" or "ListView",
-            "BringIntoViewOnFocusChange" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility"
+            "BringIntoViewOnFocusChange" or "AllowAutoHide" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility"
                 => targetType == "ScrollViewer",
             _ => false
         };
@@ -4496,6 +4507,7 @@ public sealed class WclRenderBuilder
                         "SelectedIndex" when resource is int selectedIndex => selectedIndex,
                         "IsThreeState" when resource is bool isThreeState => isThreeState,
                         "BringIntoViewOnFocusChange" when resource is bool bringIntoView => bringIntoView,
+                        "AllowAutoHide" when resource is bool allowAutoHide => allowAutoHide,
                         "FocusManager.IsFocusScope" when resource is bool isFocusScope => isFocusScope,
                         "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" when resource is WclScrollBarVisibility scrollVisibility => scrollVisibility,
                         _ => throw new WclException($"StaticResource '{staticResource.Key}' has an incompatible type for Style Setter '{setter.Property}'.", setter.Source)
@@ -4519,7 +4531,7 @@ public sealed class WclRenderBuilder
                         "IsChecked" or "IsThreeState" => bool.Parse(setter.Value),
                         "SelectedIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
                         "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" => ParseStyleEnum<WclScrollBarVisibility>(setter.Value),
-                        "BringIntoViewOnFocusChange" => bool.Parse(setter.Value),
+                        "BringIntoViewOnFocusChange" or "AllowAutoHide" => bool.Parse(setter.Value),
                         "Opacity" => ParseStyleOpacity(setter.Value),
                         "Focusable" => bool.Parse(setter.Value),
                         "TabIndex" => int.Parse(setter.Value, NumberStyles.Integer, CultureInfo.InvariantCulture),
@@ -4810,6 +4822,11 @@ public sealed class WclRenderBuilder
                         bringIntoViewResource.Key,
                         value => dynamicScrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.BringIntoViewOnFocusChangeProperty, setter, value),
                         runtimeDispatcher, diagnosticSink, source.ToString())); break;
+                case "AllowAutoHide" when setter.Value is WclDynamicResourceReference allowAutoHideResource && target is Wcl.Runtime.WclScrollViewer dynamicAutoHideScrollViewer:
+                    pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<bool>(
+                        allowAutoHideResource.Key,
+                        value => dynamicAutoHideScrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.AllowAutoHideProperty, setter, value),
+                        runtimeDispatcher, diagnosticSink, source.ToString())); break;
                 case "HorizontalScrollBarVisibility" when setter.Value is WclDynamicResourceReference horizontalVisibilityResource && target is Wcl.Runtime.WclScrollViewer horizontalScrollViewer:
                     pendingDynamicResourceBindings.Add(() => target.BindDynamicResource<WclScrollBarVisibility>(
                         horizontalVisibilityResource.Key,
@@ -4865,6 +4882,8 @@ public sealed class WclRenderBuilder
                     verticalViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.VerticalScrollBarVisibilityProperty, setter, verticalVisibility); break;
                 case "BringIntoViewOnFocusChange" when setter.Value is bool bringIntoView && target is Wcl.Runtime.WclScrollViewer scrollViewer:
                     scrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.BringIntoViewOnFocusChangeProperty, setter, bringIntoView); break;
+                case "AllowAutoHide" when setter.Value is bool allowAutoHide && target is Wcl.Runtime.WclScrollViewer autoHideScrollViewer:
+                    autoHideScrollViewer.SetValueFromStyle(Wcl.Runtime.WclScrollViewer.AllowAutoHideProperty, setter, allowAutoHide); break;
                 case "AcceptsReturn" when setter.Value is bool acceptsReturn && target is Wcl.Runtime.WclTextBox acceptsReturnTextBox:
                     acceptsReturnTextBox.SetValueFromStyle(Wcl.Runtime.WclTextBox.AcceptsReturnProperty, setter, acceptsReturn); break;
                 case "TextWrapping" when setter.Value is WclTextWrapping wrapping && target is Wcl.Runtime.WclTextBox textBox:
@@ -5162,6 +5181,10 @@ public sealed class WclRenderBuilder
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
                     key, value => scrollViewer.BringIntoViewOnFocusChange = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
                 return true;
+            case "AllowAutoHide" when runtimeElement is Wcl.Runtime.WclScrollViewer autoHideScrollViewer:
+                pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<bool>(
+                    key, value => autoHideScrollViewer.AllowAutoHide = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
+                return true;
             case "HorizontalScrollBarVisibility" when runtimeElement is Wcl.Runtime.WclScrollViewer horizontalScrollViewer:
                 pendingDynamicResourceBindings.Add(() => runtimeElement.BindDynamicResource<WclScrollBarVisibility>(
                     key, value => horizontalScrollViewer.HorizontalScrollBarVisibility = value, runtimeDispatcher, diagnosticSink, property.Source.ToString()));
@@ -5209,7 +5232,7 @@ public sealed class WclRenderBuilder
                 return true;
             default:
                 throw new WclException(
-                    $"DynamicResource is currently supported only for Background, Foreground, Content, Padding, PlaceholderText, AcceptsReturn, TextWrapping, FontSize, FontWeight, LineHeight, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
+                    $"DynamicResource is currently supported only for Background, Foreground, Content, Padding, PlaceholderText, AcceptsReturn, TextWrapping, FontSize, FontWeight, LineHeight, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, AllowAutoHide, Margin, Width, Height, Opacity, IsHitTestVisible and ClipToBounds, not '{property.Name}'.",
                     property.Source);
         }
     }
@@ -5386,10 +5409,10 @@ public sealed class WclRenderBuilder
     private static void EnsureStaticResourcePropertySupported(WclProperty property)
     {
         if (property.StaticResourceReference is not null &&
-            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "FontSize" or "FontWeight" or "LineHeight" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
+            property.Name is not ("Background" or "Foreground" or "Content" or "Padding" or "PlaceholderText" or "AcceptsReturn" or "TextWrapping" or "IsReadOnly" or "MaxLength" or "IsChecked" or "SelectedIndex" or "IsThreeState" or "HorizontalScrollBarVisibility" or "VerticalScrollBarVisibility" or "BringIntoViewOnFocusChange" or "AllowAutoHide" or "FocusManager.IsFocusScope" or "Margin" or "Width" or "Height" or "Opacity" or "FontSize" or "FontWeight" or "LineHeight" or "RenderTransform" or "RenderTransformOrigin" or "Style"))
         {
             throw new WclException(
-                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, Margin, Width, Height, Opacity, FontSize, FontWeight and LineHeight, or Style, not '{property.Name}'.",
+                $"StaticResource is currently supported only for Background, Foreground, Padding, PlaceholderText, AcceptsReturn, TextWrapping, IsReadOnly, MaxLength, IsChecked, SelectedIndex, IsThreeState, HorizontalScrollBarVisibility, VerticalScrollBarVisibility, BringIntoViewOnFocusChange, AllowAutoHide, Margin, Width, Height, Opacity, FontSize, FontWeight and LineHeight, or Style, not '{property.Name}'.",
                 property.Source);
         }
     }

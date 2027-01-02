@@ -103,7 +103,7 @@ public static class WclCompatibilityRegistry
                 new[] { "Content", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "RenderTransform", "RenderTransformOrigin" }),
             ["ScrollViewer"] = Create("ScrollViewer", "WCL.ScrollViewer", WclControlKind.ScrollViewer,
                 new[] { "Style", "Width", "Height", "Margin", "Padding", "Content", "HorizontalScrollBarVisibility",
-                    "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "HorizontalAlignment",
+                    "VerticalScrollBarVisibility", "BringIntoViewOnFocusChange", "AllowAutoHide", "HorizontalAlignment",
                     "VerticalAlignment", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "Opacity", "Visibility", "RenderTransform", "RenderTransformOrigin" }),
             ["MenuFlyoutItem"] = Create("MenuFlyoutItem", "WCL.MenuFlyoutItem", WclControlKind.MenuFlyoutItem,
                 new[] { "Text", "Icon", "IsEnabled", "IsHitTestVisible", "ClipToBounds", "KeyboardAcceleratorTextOverride" }, new[] { "Click" }),
